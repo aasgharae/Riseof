@@ -258,43 +258,28 @@ export default {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);
         const body = await request.json();
-        if (body?.action !== "collect") {
-          return json({ error: "unsupported_command", supported: ["collect"] }, 400, cors);
+        const action = body?.action;
+        const supported = ["collect", "upgrade", "train"];
+        if (!supported.includes(action)) {
+          return json({ error: "unsupported_command", supported }, 400, cors);
         }
         const world = typeof body.world === "string" && /^[a-z0-9-]{1,32}$/.test(body.world) ? body.world : "main";
+        const requestId = body.requestId;
+        if (typeof requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
+          return json({ error: "valid_request_id_required" }, 400, cors);
+        }
         const sql = neon(env.DATABASE_URL);
-        // Atomic server-side production: client cannot submit resources, elapsed time, or building levels.
-        // Rates mirror app.js: food 10, wood 8, stone 6, iron 4 per building level per second.
         const rows = await sql.query(
-          `UPDATE players p
-           SET state = jsonb_set(
-             jsonb_set(
-               COALESCE(p.state, '{}'::jsonb),
-               '{resources}',
-               jsonb_build_object(
-                 'food', floor(COALESCE((p.state#>>'{resources,food}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 10) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='farm'),0))::bigint,
-                 'wood', floor(COALESCE((p.state#>>'{resources,wood}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 8) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='lumber'),0))::bigint,
-                 'stone', floor(COALESCE((p.state#>>'{resources,stone}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 6) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='quarry'),0))::bigint,
-                 'iron', floor(COALESCE((p.state#>>'{resources,iron}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 4) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='ironmine'),0))::bigint
-               )
-             ),
-             '{lastTickAt}', to_jsonb(now()::text)
-           ),
-           last_active_at=now()
-           FROM worlds w
-           WHERE p.user_id=$1::uuid AND p.world_id=w.id AND w.slug=$2 AND w.status='active'
-           RETURNING p.id::text AS player_id,p.display_name,p.state,w.slug AS world,now() AS server_time`,
-          [user.id, world]
+          "SELECT rise_apply_command($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb) AS result",
+          [user.id, world, requestId, action, JSON.stringify(body.payload || {})]
         );
-        if (!rows.length) return json({ error: "player_not_found_in_world" }, 404, cors);
-        const wallets = await sql.query("SELECT gold FROM wallets WHERE player_id=$1::uuid", [rows[0].player_id]);
-        return json({ snapshot: { ...rows[0], gold: wallets[0]?.gold ?? 0 }, action: "collect" }, 200, cors);
+        return json({ snapshot: rows[0].result, action }, 200, cors);
       }
       return json({ error: "not_found" }, 404, cors);
     } catch (error) {
       const known = new Set([
         "invalid_init_data","invalid_hash","hash_mismatch","init_data_expired","invalid_user",
-        "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short","channel_membership_required"
+        "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short","channel_membership_required",\n        "player_not_found_in_world","building_not_found","building_busy","building_max_level","insufficient_resources",\n        "invalid_train_count","barracks_not_found","unknown_troop","troop_locked","training_queue_full","unsupported_command"
       ]);
       const code = known.has(error?.message) ? error.message : "internal_error";
       const status = code === "internal_error" ? 500 : (code === "channel_membership_required" ? 403 : 400);
