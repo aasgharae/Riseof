@@ -1,9 +1,9 @@
 export const CONFIG={seasonLength:45,dayMs:86400000,tickMs:1000};
 
-// ---- منابع اولیه: خیلی بالا برای تست آزادانه (v3) ----
-export const START_RESOURCES={food:2000000000,wood:1500000000,stone:1200000000,iron:800000000,gold:0};
-export const SEASON_START_RESOURCES={food:100000,wood:75000,stone:50000,iron:25000};
-export const STORAGE_BASE=50000000000;
+// ---- اقتصاد متعادل: شروع محدود و رشد تدریجی ----
+export const START_RESOURCES={food:2500,wood:1800,stone:1300,iron:800,gold:0};
+export const SEASON_START_RESOURCES={food:2200,wood:1600,stone:1100,iron:700};
+export const STORAGE_BASE=10000;
 export const BATCH_OPTIONS=[1,10,100,1000,10000];
 export const MAX_LEVEL=30;
 
@@ -85,14 +85,14 @@ export function buildingProd(t,l){
   if(t==='ironmine')return{iron:12*l};
   return{};}
 
-// cost grows ~55% per level; NO gold cost anywhere
-export function upgradeCost(t,l){const m=Math.pow(1.55,l);
-  return{food:Math.floor(100*m),wood:Math.floor(90*m),stone:Math.floor(60*m),iron:Math.floor(20*m)};}
+// هزینه ارتقا با رشد کنترل‌شده؛ سکه در هزینه ساختمان‌ها مصرف نمی‌شود.
+export function upgradeCost(t,l){const m=Math.pow(1.32,l);
+  return{food:Math.floor(260*m),wood:Math.floor(230*m),stone:Math.floor(180*m),iron:Math.floor(130*m)};}
 
 // each upgrade takes 18% longer than the previous one
 export function upgradeTime(t,l){const d=BUILD_DEFS[t];return Math.ceil(d.baseTime*Math.pow(1.18,l)*10);}
 // ظرفیت مستقل مخفیگاه برای هر منبع؛ سطح ۳۰ = ۱٫۵۵ میلیون از هر منبع
-export function hideoutCap(level){return level<=0?0:50000+50000*Math.min(30,level);}
+export function hideoutCap(level){return level<=0?0:500+750*Math.min(30,level);}
 export function formatDuration(sec){sec=Math.max(0,Math.ceil(sec||0));if(sec<60)return sec+'ث';const m=Math.ceil(sec/60);if(m<60)return m+'د';const h=Math.ceil(m/60);if(h<24)return h+'س';return Math.ceil(h/24)+'روز';}
 
 // ---- gold speed-up: the ONLY use of gold ----
