@@ -24,7 +24,7 @@ export async function validateTelegramInitData(initData, botToken, options = {})
   const receivedHash = fromHex(params.get("hash") || "");
   if (!receivedHash) throw new Error("invalid_hash");
   const pairs = [...params.entries()].filter(([key]) => key !== "hash")
-    .sort(([a],[b]) => a.localeCompare(b))
+    .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([key,value]) => key + "=" + value);
   const checkString = encoder.encode(pairs.join("\n"));
   // Telegram Mini Apps: secret_key = HMAC_SHA256(key=bot_token, data="WebAppData")
