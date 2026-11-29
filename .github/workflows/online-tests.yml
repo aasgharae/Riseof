@@ -1,0 +1,25 @@
+name: RISE online foundation tests
+
+on:
+  push:
+    branches:
+      - online/cloudflare-foundation
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test existing offline game
+        run: npm test
+      - name: Test online auth and sessions
+        working-directory: online
+        run: |
+          npm install
+          npm test
