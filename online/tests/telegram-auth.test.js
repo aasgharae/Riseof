@@ -1,8 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { webcrypto } from "node:crypto";
 import { validateTelegramInitData } from "../worker/lib/telegram-auth.js";
-globalThis.crypto = webcrypto;
 const encoder = new TextEncoder();
 async function hmac(keyBytes,data) {
   const key=await crypto.subtle.importKey("raw",keyBytes,{name:"HMAC",hash:"SHA-256"},false,["sign"]);
