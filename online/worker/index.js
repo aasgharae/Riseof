@@ -25,8 +25,9 @@ function json(data, status = 200, headers = {}) {
 }
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
-  const allowed = (env.APP_ORIGIN || "").replace(/\/$/, "");
-  if (!origin || !allowed || origin.replace(/\/$/, "") !== allowed) return {};
+  let allowed = "";
+  try { allowed = new URL(env.APP_ORIGIN || "").origin; } catch {}
+  if (!origin || !allowed || new URL(origin).origin !== allowed) return {};
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET,POST,OPTIONS",
