@@ -1,0 +1,28 @@
+// Client adapter for the RISE online API. Server owns all game calculations.
+const TOKEN_KEY = "rise_online_session_v1";
+export function createRiseApi(baseUrl) {
+  const base = String(baseUrl || "").replace(/\/$/,"");
+  if (!base) throw new Error("آدرس API آنلاین RISE تنظیم نشده است.");
+  async function request(path, options = {}) {
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    const headers = new Headers(options.headers || {});
+    if (options.body) headers.set("content-type","application/json");
+    if (token) headers.set("authorization","Bearer " + token);
+    const response = await fetch(base + path,{...options,headers});
+    const payload = await response.json().catch(()=>({}));
+    if(!response.ok) throw new Error(payload.error || "درخواست به سرور ناموفق بود.");
+    return payload;
+  }
+  return {
+    async loginWithTelegram(initData) {
+      const result = await request("/api/auth/telegram",{method:"POST",body:JSON.stringify({initData})});
+      sessionStorage.setItem(TOKEN_KEY,result.token);
+      return result;
+    },
+    me:()=>request("/api/me"),
+    worlds:()=>request("/api/worlds"),
+    snapshot:(world="main")=>request("/api/game/snapshot?world="+encodeURIComponent(world)),
+    command:(command)=>request("/api/game/command",{method:"POST",body:JSON.stringify(command)}),
+    logout:()=>sessionStorage.removeItem(TOKEN_KEY)
+  };
+}
