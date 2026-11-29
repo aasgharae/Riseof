@@ -70,3 +70,5 @@
 ## تست
 
    npm test
+
+Cloudflare deployment trigger - 2026-11-29
