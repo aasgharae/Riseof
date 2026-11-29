@@ -13,7 +13,7 @@ export function newId(S){S.nextId=(S.nextId||1000)+1;return 't'+S.nextId;}
 
 // ساخت یک قلعه NPC (هم برای جهان اول، هم جایگزین‌ها)
 export function buildTribe(id,name,x,y,level,rng,buff=1){
-  const garrison=genGarrison(level,rng),LV=Math.pow(level,NPC_LOOT_EXP);
+  const garrison=genGarrison(level,rng),LV=Math.pow(level,0.85);
   const t={id,name,faction:null,factionName:'',color:'#b08a5a',x,y,level,wall:Math.floor(level/4),garrison,
     power:Math.floor(armyPower(garrison)),kills:0,
     loot:{food:Math.floor(220*LV*(0.8+rng()*0.5)),wood:Math.floor(180*LV*(0.8+rng()*0.5)),
