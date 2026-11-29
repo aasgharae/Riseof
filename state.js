@@ -2,7 +2,7 @@ import{START_RESOURCES,STORAGE_BASE,WORLD_W,WORLD_H,NPC,NPC_POWER_EXP,NPC_POWER_
 export const SAVE_KEY='village_rise_v9';
 export const LEGACY_KEY='village_rise_v8';
 export function freshState(){return{v:9,day:1,resources:{...START_RESOURCES},
-homePos:{x:WORLD_W*0.5,y:WORLD_H*0.5},
+economyV:2,homePos:{x:WORLD_W*0.5,y:WORLD_H*0.5},
 buildings:[
 {id:'keep-1',type:'keep',x:13,y:8,level:1},{id:'farm-1',type:'farm',x:8,y:6,level:1},
 {id:'farm-2',type:'farm',x:18,y:6,level:1},{id:'lumber-1',type:'lumber',x:6,y:10,level:1},
@@ -37,6 +37,12 @@ export function migrateNpcPower(S){
 export function ensureDefaults(S){
   if(!S || typeof S !== 'object') S=freshState();
   S.resources=S.resources&&typeof S.resources==='object'?S.resources:{...START_RESOURCES};
+  if((S.economyV||0)<2){
+    const max=Math.max(0,...Object.values(S.resources).map(v=>Number(v)||0));
+    const divisor=max>10000000?1000000:(max>100000?100:1);
+    for(const k of ['food','wood','stone','iron'])S.resources[k]=Math.max(0,Math.floor((Number(S.resources[k])||0)/divisor));
+    S.economyV=2;
+  }
   S.buildings=Array.isArray(S.buildings)?S.buildings:[];
   S.upgrades=Array.isArray(S.upgrades)?S.upgrades:[];
   S.troops=S.troops&&typeof S.troops==='object'?S.troops:{};
@@ -94,6 +100,6 @@ function loadRaw(){try{const s=localStorage.getItem(SAVE_KEY);
 }catch(e){}const f=freshState();save(f);return f;}
 export const load=()=>ensureDefaults(loadRaw());
 export function save(s){try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));}catch(e){}}
-export function storageCap(s){const k=(s.buildings.find(b=>b.type==='keep')?.level||1);return STORAGE_BASE+k*1000000;}
+export function storageCap(s){const k=(s.buildings.find(b=>b.type==='keep')?.level||1);return STORAGE_BASE+k*5000;}
 export function troopCap(s){return Infinity;}
 export function addLog(s,kind,text,detail){const e={t:Date.now(),id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,text};if(detail)e.d=detail;s.log.unshift(e);if(s.log.length>120)s.log.length=120;}
