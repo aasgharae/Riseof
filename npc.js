@@ -16,8 +16,8 @@ export function buildTribe(id,name,x,y,level,rng,buff=1){
   const garrison=genGarrison(level,rng),LV=Math.pow(level,NPC_LOOT_EXP);
   const t={id,name,faction:null,factionName:'',color:'#b08a5a',x,y,level,wall:Math.floor(level/4),garrison,
     power:Math.floor(armyPower(garrison)),kills:0,
-    loot:{food:Math.floor(3000*LV*(0.8+rng()*0.5)),wood:Math.floor(2500*LV*(0.8+rng()*0.5)),
-      stone:Math.floor(2000*LV*(0.8+rng()*0.5)),iron:Math.floor(1200*LV*(0.8+rng()*0.5))}};
+    loot:{food:Math.floor(220*LV*(0.8+rng()*0.5)),wood:Math.floor(180*LV*(0.8+rng()*0.5)),
+      stone:Math.floor(140*LV*(0.8+rng()*0.5)),iron:Math.floor(90*LV*(0.8+rng()*0.5))}};
   t.kills=npcKillsInit(garrison,rng);
   t.spies=Math.floor(level*6*(0.6+rng()*0.8));
   if(buff!==1)scaleTribe(t,buff);
