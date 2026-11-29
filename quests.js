@@ -35,7 +35,7 @@ export const ACH=[
  {id:'hideoutLevel',key:'hideoutLevel',ic:'🕳️',name:'امین منابع',cat:'اقتصادی',goals:[5,10,20,30],t:n=>'مخفیگاه را به سطح '+n+' برسان'},
  {id:'hospitalLevel',key:'hospitalLevel',ic:'🏥',name:'درمانگر بزرگ',cat:'پشتیبانی',goals:[5,10,20,30],t:n=>'بیمارستان را به سطح '+n+' برسان'},
  {id:'buildingsLevel',key:'buildingsLevel',ic:'🏗️',name:'معمار امپراتوری',cat:'عمرانی',goals:[30,70,140,250],t:n=>'مجموع سطوح ساختمان‌ها به '+n+' برسد'},
- {id:'resourceStock',key:'resourceStock',ic:'📦',name:'انباردار',cat:'اقتصادی',goals:[1000000,10000000,50000000,100000000],t:n=>'موجودی منابع به '+n+' برسد'},
+ {id:'resourceStock',key:'resourceStock',ic:'📦',name:'انباردار',cat:'اقتصادی',goals:[5000,15000,40000,100000],t:n=>'موجودی منابع به '+n+' برسد'},
  {id:'goldStock',key:'goldStock',ic:'🪙',name:'خزانه‌دار',cat:'اقتصادی',goals:[500,2500,10000,50000],t:n=>'موجودی سکه به '+n+' برسد'},
  {id:'commanderCount',key:'commanderCount',ic:'🎖️',name:'شورای فرماندهی',cat:'نظامی',goals:[1,2,3,4],t:n=>n+' فرمانده آزاد کن'},
  {id:'campCount',key:'campCount',ic:'⛺',name:'استاد کمین',cat:'اکتشاف',goals:[1,2,3,5],t:n=>'هم‌زمان '+n+' کمپ داشته باش'},
@@ -88,7 +88,7 @@ function makeSet(S,pool,count,seed,mult){
   for(let i=0;i<count;i++){
     const p=pool[idx.splice((rng()*idx.length)|0,1)[0]],tier=(rng()*p.goals.length)|0,goal=p.goals[tier];
     out.push({key:p.key,goal,ic:p.ic,label:p.t(goal),base:getStat(S,p.key),claimed:false,
-      reward:{gold:Math.floor((250+tier*150)*mult),food:Math.floor(600000*(1+tier)*mult),wood:Math.floor(450000*(1+tier)*mult),iron:Math.floor(180000*(1+tier)*mult)}});}
+      reward:{gold:Math.floor((35+tier*25)*mult),food:Math.floor(350*(1+tier)*mult),wood:Math.floor(280*(1+tier)*mult),iron:Math.floor(120*(1+tier)*mult)}});}
   return out;}
 export function ensureQuests(S,now=Date.now()){
   S.stats=S.stats||{};
@@ -107,7 +107,7 @@ export function claimAch(S,id){
   const a=ACH.find(x=>x.id===id);if(!a)return null;
   const tier=S.quests.ach[id]||0,goal=a.goals[tier];
   if(goal==null||getStat(S,a.key)<goal)return null;
-  const rw={gold:ACH_GOLD[Math.min(tier,ACH_GOLD.length-1)],food:2000000*(tier+1),iron:600000*(tier+1)};
+  const rw={gold:ACH_GOLD[Math.min(tier,ACH_GOLD.length-1)],food:700*(tier+1),iron:250*(tier+1)};
   S.quests.ach[id]=tier+1;pay(S,rw);return rw;}
 export function countClaimable(S){
   if(!S.quests)return 0;let n=0;
@@ -128,7 +128,7 @@ export function questsHTML(S,tab,fmt,now=Date.now()){
   if(tab==='ach'){
     return tabs+ACH.map(a=>{const t=q.ach[a.id]||0,goal=a.goals[t],max=goal==null;
       const cur=max?a.goals[a.goals.length-1]:achProgress(S,a,goal),pct=max?100:Math.floor(cur/goal*100);
-      const rw={gold:ACH_GOLD[Math.min(t,ACH_GOLD.length-1)],food:2000000*(t+1),iron:600000*(t+1)};
+      const rw={gold:ACH_GOLD[Math.min(t,ACH_GOLD.length-1)],food:700*(t+1),iron:250*(t+1)};
       return '<div class="achievement-card"><div class="ach-head"><span class="ach-icon">'+a.ic+'</span><b>'+a.name+'</b><span class="ach-cat">'+(a.cat||'افتخار')+'</span><span class="lvl">مرحله '+Math.min(t+1,a.goals.length)+'/'+a.goals.length+'</span></div>'
        +(max?'<div class="q">🏅 همه مراحل کامل شد</div>':'<div class="q">'+a.t(fmt(goal))+' — '+fmt(cur)+'/'+fmt(goal)+'</div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="q">🎁 '+rwStr(rw,fmt)
         +(cur>=goal?' <button class="btn sm gold" onclick="claimA(\''+a.id+'\')">🎁 دریافت</button>':'')+'</div>')+'</div>';}).join('');}
