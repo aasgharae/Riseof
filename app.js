@@ -41,7 +41,7 @@ S.resources.gold = Math.max(0, Number(ONLINE.snapshot.gold) || 0);
 S.profile = S.profile || {};
 S.profile.name = ONLINE.user.name || ONLINE.snapshot.display_name || 'فرمانروا';
 save(S);
-const cv=$('cv'),R=new Renderer(cv);R.setState(S);
+const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
 
 // ---- جهان: ۶۰۰ قلعه، ۵ قبیله، گنج و غار در مرکز ----
 (function populate(){
@@ -49,6 +49,7 @@ const cv=$('cv'),R=new Renderer(cv);R.setState(S);
   const home=findHome(terr);
   // The first 600 deterministic land positions are NPC castles; later positions are reserved for real players.
   const spots=placeCastles(terr,CASTLE_COUNT+1000,555).filter(p=>Math.hypot(p.x-home.x,p.y-home.y)>11);
+  window.__RISE_PLAYER_SPOTS__=spots;
   if(!S.tribes.length){
     S.homePos=home;
     const rng=makeRng(20240907);
@@ -997,11 +998,26 @@ R.onTap=(hit)=>{
   if(hit.kind==='boss'){openSheet('boss');return;}
   if(hit.kind==='camp'){useCamp(hit.camp.id);return;}
   if(hit.kind==='minimap'){R.centerOn(hit.wx,hit.wy);R.hl=null;return;}
+  if(hit.kind==='onlinePlayer'){toast('🏰 '+hit.player.name+' • بازیکن جهان اصلی');return;}
   if(hit.kind==='tribe'){window.mapMenu(hit.tribe.id);}
   if(hit.kind==='site'){openDetail(hit.site.id);}
   if(hit.kind==='building'){const t=hit.b.type;openSheet(t==='barracks'?'train':t==='hospital'?'hospital':t==='muster'?'attack':'build');}
   if(hit.kind==='home'){setViewUI('castle');}};
 $('btnView').onclick=()=>window.toggleView();
+
+// فهرست قلعه‌های بازیکنان واقعی هر ۱۵ ثانیه از سرور تازه می‌شود.
+async function refreshOnlineMap(){
+  try{
+    const map=await ONLINE.api.map('main');
+    const spots=window.__RISE_PLAYER_SPOTS__||[];
+    R.otherPlayers=(map.players||[])
+      .filter(p=>p.player_id!==ONLINE.player.id)
+      .map(p=>{const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
+        return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id}:null;})
+      .filter(Boolean);
+  }catch(error){console.warn('online_map_refresh_failed',error?.message||error);}
+}
+setInterval(refreshOnlineMap,15000);
 
 // ================= tick =================
 let tickN=0;
