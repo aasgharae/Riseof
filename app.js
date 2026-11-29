@@ -77,7 +77,7 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
     return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id}:null;
   }).filter(Boolean);
   ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
-  R.setState(S);R.bossOn=bossPhase(S)==='active';save(S);
+  R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=bossPhase(S)==='active';save(S);
 })();
 ensurePlayers(S);if(!S.profile)S.profile={name:playerById(S,'me')?.name||'فرمانروا',avatarId:DEFAULT_AVATAR_ID,flag:'🏰',title:'فرمانروای قلمرو',bio:'',unlockedHeroSkins:[],unlockedCastleSkins:[]};
 S.profile.avatarId=BASE_AVATARS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:(HERO_SKINS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:DEFAULT_AVATAR_ID);S.profile.unlockedHeroSkins=Array.isArray(S.profile.unlockedHeroSkins)?S.profile.unlockedHeroSkins:[];S.profile.unlockedCastleSkins=Array.isArray(S.profile.unlockedCastleSkins)?S.profile.unlockedCastleSkins:[];ensureShield(S);initAdmin(S);R.setView('world'); // ورود: دوربین روی قلعه خودت، زوم نزدیک
