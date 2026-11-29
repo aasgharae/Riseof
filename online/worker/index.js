@@ -5,7 +5,7 @@ import { createSession, verifySession } from "./lib/session.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const START_STATE = {
   version: 1,
-  resources: { food: 2200, wood: 1600, stone: 1100, iron: 700 },
+  resources: { food: 100000, wood: 100000, stone: 100000, iron: 100000 },
   buildings: [
     { id: "keep-1", type: "keep", level: 1 },
     { id: "farm-1", type: "farm", level: 1 },
@@ -117,7 +117,7 @@ async function telegramLogin(body, env) {
   );
   if (!players.length) throw new Error("world_not_available");
   await sql.query(
-    "INSERT INTO wallets (player_id,gold) VALUES ($1::uuid,0) ON CONFLICT (player_id) DO NOTHING",
+    "INSERT INTO wallets (player_id,gold) VALUES ($1::uuid,3000) ON CONFLICT (player_id) DO NOTHING",
     [players[0].id]
   );
   if (isNewUser) await sendOwnerNewMemberNotice({
