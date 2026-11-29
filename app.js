@@ -54,7 +54,7 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
     S.homePos=home;
     const rng=makeRng(20240907);
     const maxDist=Math.hypot(WORLD_W,WORLD_H)/2;
-    S.tribes=spots.map((sp,i)=>{
+    S.tribes=spots.slice(0,CASTLE_COUNT).map((sp,i)=>{
       const dRatio=Math.hypot(sp.x-home.x,sp.y-home.y)/maxDist;
       const level=Math.max(1,Math.min(30,tribeLevelAt(dRatio)+Math.floor(rng()*5)-2));
       return buildTribe('t'+i,'قلعه '+EXTRA_NAMES[i%EXTRA_NAMES.length]+' '+(Math.floor(i/EXTRA_NAMES.length)+1),sp.x,sp.y,level,rng,NPC.buff);});
