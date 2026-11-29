@@ -22,6 +22,7 @@ export function createRiseApi(baseUrl) {
     me:()=>request("/api/me"),
     worlds:()=>request("/api/worlds"),
     snapshot:(world="main")=>request("/api/game/snapshot?world="+encodeURIComponent(world)),
+    map:(world="main")=>request("/api/game/map?world="+encodeURIComponent(world)),
     command:(command)=>request("/api/game/command",{method:"POST",body:JSON.stringify({
       ...command,
       requestId:command?.requestId || crypto.randomUUID()
