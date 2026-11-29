@@ -267,7 +267,7 @@ export default {
         const worldSlug = url.searchParams.get("world") || "main";
         const sql = neon(env.DATABASE_URL);
         const rows = await sql.query(
-          "SELECT p.id::text AS player_id,p.display_name,p.clan_id::text,p.last_active_at, " +
+          "SELECT p.id::text AS player_id,p.display_name,p.clan_id::text,p.last_active_at,p.state, " +
           "(row_number() OVER (ORDER BY p.created_at,p.id)-1)::int AS map_slot " +
           "FROM players p JOIN worlds w ON w.id=p.world_id " +
           "WHERE w.slug=$1 AND w.status='active' ORDER BY p.created_at,p.id",
