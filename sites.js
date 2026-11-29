@@ -8,11 +8,11 @@ export const SITE_KINDS={
   ruins:{name:'خرابه‌های باستانی',icon:'🏺',note:'سکه، چوب و غذا'}};
 
 function siteLoot(kind,level,rng){
-  const LV=Math.pow(level,NPC_LOOT_EXP);
+  const LV=Math.pow(level,0.85);
   const j=()=>0.8+rng()*0.5;
-  if(kind==='cave')return{food:Math.floor(4000*LV*j()),wood:Math.floor(3000*LV*j()),stone:Math.floor(14000*LV*j()),iron:Math.floor(9000*LV*j()),gold:Math.floor(60*LV*j())};
-  if(kind==='treasure')return{food:Math.floor(6000*LV*j()),wood:Math.floor(6000*LV*j()),stone:Math.floor(3000*LV*j()),iron:Math.floor(2000*LV*j()),gold:Math.floor(260*LV*j())};
-  return{food:Math.floor(12000*LV*j()),wood:Math.floor(14000*LV*j()),stone:Math.floor(2000*LV*j()),iron:Math.floor(1000*LV*j()),gold:Math.floor(140*LV*j())};}
+  if(kind==='cave')return{food:Math.floor(180*LV*j()),wood:Math.floor(140*LV*j()),stone:Math.floor(520*LV*j()),iron:Math.floor(360*LV*j()),gold:Math.floor(12*LV*j())};
+  if(kind==='treasure')return{food:Math.floor(260*LV*j()),wood:Math.floor(260*LV*j()),stone:Math.floor(140*LV*j()),iron:Math.floor(100*LV*j()),gold:Math.floor(45*LV*j())};
+  return{food:Math.floor(420*LV*j()),wood:Math.floor(480*LV*j()),stone:Math.floor(100*LV*j()),iron:Math.floor(70*LV*j()),gold:Math.floor(25*LV*j())};}
 
 function fillSite(s,rng){
   s.garrison=genGarrison(s.level,rng);
