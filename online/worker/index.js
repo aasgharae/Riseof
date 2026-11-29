@@ -49,13 +49,55 @@ async function requireUser(request, env) {
   if (!rows.length || rows[0].is_banned) return null;
   return rows[0];
 }
+const GAME_CHANNEL = "@rise_of_clans";
+const OWNER_TELEGRAM_ID = "237446410";
+
+async function telegramApi(method, env, payload) {
+  const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/" + method, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error(result.description || "telegram_api_failed");
+  return result.result;
+}
+
+async function isChannelMember(userId, env) {
+  const member = await telegramApi("getChatMember", env, { chat_id: GAME_CHANNEL, user_id: userId });
+  return ["creator", "administrator", "member"].includes(member.status) ||
+    (member.status === "restricted" && member.is_member === true);
+}
+
+async function sendOwnerNewMemberNotice(user, env) {
+  try {
+    const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || "بدون نام";
+    const username = user.username ? "@" + user.username : "ندارد";
+    await telegramApi("sendMessage", env, {
+      chat_id: env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID,
+      text: "🎉 بازیکن جدید به RISE پیوست!\n\n👤 نام: " + name +
+        "\n🔗 نام کاربری: " + username +
+        "\n🆔 شناسه تلگرام: " + user.telegram_id
+    });
+  } catch (error) {
+    console.error("new_member_notice_failed", error?.message || error);
+  }
+}
+
 async function telegramLogin(body, env) {
   const telegramUser = await validateTelegramInitData(body.initData, env.BOT_TOKEN);
+  if (!(await isChannelMember(telegramUser.id, env))) throw new Error("channel_membership_required");
   const sql = neon(env.DATABASE_URL);
-  const users = await sql.query(
+  const inserted = await sql.query(
     "INSERT INTO users (telegram_id, username, first_name, last_name, photo_url, last_seen_at) VALUES ($1::bigint,$2,$3,$4,$5,now()) " +
-    "ON CONFLICT (telegram_id) DO UPDATE SET username=EXCLUDED.username, first_name=EXCLUDED.first_name, last_name=EXCLUDED.last_name, photo_url=EXCLUDED.photo_url, last_seen_at=now() " +
-    "RETURNING id::text, telegram_id::text, username, first_name, is_banned",
+    "ON CONFLICT (telegram_id) DO NOTHING " +
+    "RETURNING id::text, telegram_id::text, username, first_name, last_name, is_banned",
+    [telegramUser.id, telegramUser.username, telegramUser.first_name, telegramUser.last_name, telegramUser.photo_url]
+  );
+  const isNewUser = inserted.length > 0;
+  const users = isNewUser ? inserted : await sql.query(
+    "UPDATE users SET username=$2, first_name=$3, last_name=$4, photo_url=$5, last_seen_at=now() " +
+    "WHERE telegram_id=$1::bigint RETURNING id::text, telegram_id::text, username, first_name, last_name, is_banned",
     [telegramUser.id, telegramUser.username, telegramUser.first_name, telegramUser.last_name, telegramUser.photo_url]
   );
   const user = users[0];
@@ -78,6 +120,12 @@ async function telegramLogin(body, env) {
     "INSERT INTO wallets (player_id,gold) VALUES ($1::uuid,0) ON CONFLICT (player_id) DO NOTHING",
     [players[0].id]
   );
+  if (isNewUser) await sendOwnerNewMemberNotice({
+    telegram_id: user.telegram_id,
+    first_name: telegramUser.first_name,
+    last_name: telegramUser.last_name,
+    username: telegramUser.username
+  }, env);
   const token = await createSession({ sub: user.id, tg: user.telegram_id }, env.SESSION_SECRET);
   return {
     token,
@@ -96,15 +144,26 @@ async function telegramWebhook(request, env) {
   if (!message?.chat?.id || typeof message.text !== "string") return json({ ok: true });
   const text = message.text.trim();
   let reply = "به RISE خوش آمدی. برای شروع، بازی را از دکمه زیر باز کن.";
-  if (text === "/help") reply = "برای ورود به بازی از دکمه «ورود به RISE» استفاده کن. حساب بازی با شناسه امن تلگرام ساخته می‌شود.";
+  if (text === "/help") reply = "برای ورود به بازی باید عضو کانال رسمی RISE باشی: " + "https://t.me/rise_of_clans";
   const payload = { chat_id: message.chat.id, text: reply };
   if (text.startsWith("/start")) {
-    payload.reply_markup = {
-      inline_keyboard: [[{
-        text: "⚔️ ورود به RISE",
-        web_app: { url: env.TELEGRAM_WEBAPP_URL || env.APP_ORIGIN }
-      }]]
-    };
+    let joined = false;
+    try { joined = await isChannelMember(message.from.id, env); } catch (error) {
+      console.error("channel_check_failed", error?.message || error);
+    }
+    if (!joined) {
+      payload.text = "برای ورود به RISE ابتدا عضو کانال رسمی بازی شو و بعد دوباره /start را بزن.";
+      payload.reply_markup = {
+        inline_keyboard: [[{ text: "📢 عضویت در کانال RISE", url: "https://t.me/rise_of_clans" }]]
+      };
+    } else {
+      payload.reply_markup = {
+        inline_keyboard: [[{
+          text: "⚔️ ورود به RISE",
+          web_app: { url: env.TELEGRAM_WEBAPP_URL || env.APP_ORIGIN }
+        }]]
+      };
+    }
   }
   const sent = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/sendMessage", {
     method: "POST",
@@ -205,10 +264,11 @@ export default {
     } catch (error) {
       const known = new Set([
         "invalid_init_data","invalid_hash","hash_mismatch","init_data_expired","invalid_user",
-        "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short"
+        "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short","channel_membership_required"
       ]);
       const code = known.has(error?.message) ? error.message : "internal_error";
-      return json({ error: code }, code === "internal_error" ? 500 : 400, cors);
+      const status = code === "internal_error" ? 500 : (code === "channel_membership_required" ? 403 : 400);
+      return json({ error: code }, status, cors);
     }
   }
 };
