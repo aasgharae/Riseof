@@ -76,6 +76,17 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
     const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
     return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id}:null;
   }).filter(Boolean);
+  const realBoardPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
+    const st=p.state&&typeof p.state==='object'?p.state:{};
+    const troops=st.troops&&typeof st.troops==='object'?st.troops:{};
+    const buildings=Array.isArray(st.buildings)?st.buildings:[];
+    const keep=buildings.find(x=>x.type==='keep');
+    return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
+      displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:armyPower(troops),
+      kills:Number(st.kills)||0,level:Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
+      clanName:'',blocked:false,chatBanned:false,season:1};
+  });
+  S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
   ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
   R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=bossPhase(S)==='active';save(S);
 })();
@@ -749,7 +760,7 @@ if(cur==='board'){
     const row=e=>{const medal=['🥇','🥈','🥉'][e.rank-1]||('#'+e.rank);
       const a=key==='power'?'⚔'+fmt(e.power):'☠'+fmt(e.kills),b=key==='power'?'☠'+fmt(e.kills):'⚔'+fmt(e.power);
       const av=avatarById(e.avatarId||DEFAULT_AVATAR_ID);const pic=av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>';const former=(S.seasonHallOfFame||[]).some(se=>se.champions?.some(ch=>ch.id===e.id&&ch.rank===1));
-      return '<div class="res'+(e.me?' me':'')+'" onclick="'+(e.me?'goHome()':'jumpTo(\''+e.id+'\')')+'"><span class="rank">'+medal+'</span>'+pic+'<span class="fdot" style="background:'+e.color+'"></span>'
+      return '<div class="res'+(e.me?' me':'')+'" '+(e.me?'onclick="goHome()"':'')+'><span class="rank">'+medal+'</span>'+pic+'<span class="fdot" style="background:'+e.color+'"></span>'
         +'<div><b>'+e.name+(former?' 🏆':'')+'</b><br><span style="color:var(--dim);font-size:12px">'+e.fac+(e.me?'Lv'+e.level:' • Lv'+e.level)+'</span></div>'
         +'<div class="meta"><b style="color:var(--gold)">'+a+'</b><br><span style="font-size:11.5px">'+b+'</span></div></div>';};
     B.innerHTML=tabs+'<div class="card hero"><div class="bhead">🏆 <b>رتبه شما: #'+me.rank+'</b><span class="lvl">از '+l.length+' فرمانده</span></div><div class="q">'+(key==='power'?'⚔ قدرت ارتش: ':'☠ کشته‌ها: ')+'<b>'+fmt(key==='power'?me.power:me.kills)+'</b></div></div>'
@@ -1015,6 +1026,18 @@ async function refreshOnlineMap(){
       .map(p=>{const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
         return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id}:null;})
       .filter(Boolean);
+    const rows=map.players||[];
+    const boardRows=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
+      const st=p.state&&typeof p.state==='object'?p.state:{};
+      const troops=st.troops&&typeof st.troops==='object'?st.troops:{};
+      const keep=(Array.isArray(st.buildings)?st.buildings:[]).find(x=>x.type==='keep');
+      return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
+        displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:armyPower(troops),
+        kills:Number(st.kills)||0,level:Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
+        clanName:'',blocked:false,chatBanned:false,season:1};
+    });
+    S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
+    if(cur==='board')renderSheet();
   }catch(error){console.warn('online_map_refresh_failed',error?.message||error);}
 }
 setInterval(refreshOnlineMap,15000);
