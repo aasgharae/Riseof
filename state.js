@@ -1,5 +1,10 @@
 import{START_RESOURCES,STORAGE_BASE,WORLD_W,WORLD_H,NPC,NPC_POWER_EXP,NPC_POWER_EXP_OLD,NPC_LOOT_EXP}from'./config.js';
-export const SAVE_KEY='village_rise_v9';
+export let SAVE_KEY='village_rise_v9';
+let ONLINE_PLAYER_ID=null;
+export function setPlayerStorageId(id){
+  ONLINE_PLAYER_ID=String(id||'').replace(/[^a-zA-Z0-9_-]/g,'');
+  SAVE_KEY=ONLINE_PLAYER_ID?'village_rise_v9_'+ONLINE_PLAYER_ID:'village_rise_v9';
+}
 export const LEGACY_KEY='village_rise_v8';
 export function freshState(){return{v:9,day:1,resources:{...START_RESOURCES},
 economyV:2,homePos:{x:WORLD_W*0.5,y:WORLD_H*0.5},
@@ -115,7 +120,7 @@ export function ensureDefaults(S){
 }
 function loadRaw(){try{const s=localStorage.getItem(SAVE_KEY);
   if(s){const o=JSON.parse(s);if(o.v===9){if(!o.log)o.log=[];if(o.kills==null)o.kills=0;return o;}}
-  const old=localStorage.getItem(LEGACY_KEY);
+  const old=ONLINE_PLAYER_ID?null:localStorage.getItem(LEGACY_KEY);
   if(old){const m=migrateV8(JSON.parse(old));if(m){save(m);return m;}}
 }catch(e){}const f=freshState();save(f);return f;}
 export const load=()=>ensureDefaults(loadRaw());
