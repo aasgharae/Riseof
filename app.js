@@ -47,9 +47,10 @@ const cv=$('cv'),R=new Renderer(cv);R.setState(S);
 (function populate(){
   const terr=R.terr;
   const home=findHome(terr);
+  // The first 600 deterministic land positions are NPC castles; later positions are reserved for real players.
+  const spots=placeCastles(terr,CASTLE_COUNT+1000,555).filter(p=>Math.hypot(p.x-home.x,p.y-home.y)>11);
   if(!S.tribes.length){
     S.homePos=home;
-    const spots=placeCastles(terr,CASTLE_COUNT+12,555).filter(p=>Math.hypot(p.x-home.x,p.y-home.y)>11).slice(0,CASTLE_COUNT);
     const rng=makeRng(20240907);
     const maxDist=Math.hypot(WORLD_W,WORLD_H)/2;
     S.tribes=spots.map((sp,i)=>{
@@ -65,6 +66,15 @@ const cv=$('cv'),R=new Renderer(cv);R.setState(S);
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}
   for(const t of S.tribes)if(t.spies==null)t.spies=Math.floor(t.level*6*0.8);
   for(const x of S.sites){if(x.spies==null)x.spies=Math.floor(x.level*5*0.8);if(x.item==null)x.item=Math.random()<0.13;}
+  const onlinePlayers=ONLINE.map.players.slice().sort((a,b)=>a.map_slot-b.map_slot);
+  const ownOnline=onlinePlayers.find(p=>p.player_id===ONLINE.player.id);
+  const ownSlot=Number(ownOnline?.map_slot);
+  const ownSpot=Number.isInteger(ownSlot)&&spots[CASTLE_COUNT+ownSlot]?spots[CASTLE_COUNT+ownSlot]:home;
+  S.homePos={x:ownSpot.x,y:ownSpot.y};
+  R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
+    const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
+    return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id}:null;
+  }).filter(Boolean);
   ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
   R.setState(S);R.bossOn=bossPhase(S)==='active';save(S);
 })();
