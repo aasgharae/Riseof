@@ -67,6 +67,7 @@ DECLARE
   v_level integer;
   v_base numeric;
   v_seconds numeric;
+  v_queue_start timestamptz;
   v_bar text;
   v_existing jsonb;
   v_gold bigint;
@@ -96,10 +97,10 @@ BEGIN
                      NULLIF(v_state->>'createdAt','')::timestamptz, v_now);
   v_elapsed := GREATEST(0, LEAST(2592000, EXTRACT(EPOCH FROM (v_now-v_last))));
   v_delta := jsonb_build_object(
-    'food', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*0.5) FROM jsonb_array_elements(v_buildings) b WHERE b->>'type'='farm'),0)),
-    'wood', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*0.4) FROM jsonb_array_elements(v_buildings) b WHERE b->>'type'='lumber'),0)),
-    'stone', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*0.3) FROM jsonb_array_elements(v_buildings) b WHERE b->>'type'='quarry'),0)),
-    'iron', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*0.2) FROM jsonb_array_elements(v_buildings) b WHERE b->>'type'='ironmine'),0))
+    'food', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*10) FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'type'='farm'),0)),
+    'wood', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*8) FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'type'='lumber'),0)),
+    'stone', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*6) FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'type'='quarry'),0)),
+    'iron', floor(v_elapsed * COALESCE((SELECT sum((b->>'level')::numeric*4) FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'type'='ironmine'),0))
   );
   FOREACH v_key IN ARRAY ARRAY['food','wood','stone','iron'] LOOP
     v_resources := jsonb_set(v_resources, ARRAY[v_key],
@@ -110,39 +111,47 @@ BEGIN
 
   -- Finish due building upgrades.
   v_existing := '[]'::jsonb;
-  FOR v_building IN SELECT value FROM jsonb_array_elements(v_upgrades) LOOP
+  FOR v_building IN SELECT x.value FROM jsonb_array_elements(v_upgrades) AS x(value) LOOP
     IF COALESCE((v_building->>'finishAt')::timestamptz, v_now + interval '100 years') <= v_now THEN
       v_buildings := (SELECT COALESCE(jsonb_agg(CASE WHEN b->>'id'=v_building->>'id'
         THEN jsonb_set(b,'{level}',to_jsonb(COALESCE((b->>'level')::int,1)+1),true) ELSE b END),'[]'::jsonb)
-        FROM jsonb_array_elements(v_buildings) b);
+        FROM jsonb_array_elements(v_buildings) AS x(b));
     ELSE
       v_existing := v_existing || jsonb_build_array(v_building);
     END IF;
   END LOOP;
   v_upgrades := v_existing;
 
-  -- Finish the first due training item in each barracks queue.
+  -- Settle every completed training item, in strict queue order, for each barracks.
   FOR v_bar, v_queue IN SELECT key,value FROM jsonb_each(v_training) LOOP
-    IF jsonb_typeof(v_queue)='array' AND jsonb_array_length(v_queue)>0 THEN
-      v_building := v_queue->0;
-      IF COALESCE((v_building->>'finishAt')::timestamptz, v_now + interval '100 years') <= v_now THEN
-        v_tid := v_building->>'tid'; v_count := COALESCE((v_building->>'count')::int,0);
+    IF jsonb_typeof(v_queue)='array' THEN
+      WHILE jsonb_array_length(v_queue)>0 LOOP
+        v_building := v_queue->0;
+        EXIT WHEN COALESCE(NULLIF(v_building->>'finishAt','')::timestamptz,
+                           v_now + interval '100 years') > v_now;
+        v_tid := v_building->>'tid';
+        v_count := COALESCE((v_building->>'count')::int,0);
         IF v_tid IS NOT NULL AND v_count>0 THEN
           v_state := jsonb_set(v_state,ARRAY['troops',v_tid],
             to_jsonb(COALESCE((v_state#>>ARRAY['troops',v_tid])::int,0)+v_count),true);
         END IF;
-        v_training := jsonb_set(v_training,ARRAY[v_bar],(v_queue - 0),true);
-      END IF;
+        v_queue := v_queue - 0;
+      END LOOP;
+      v_training := jsonb_set(v_training,ARRAY[v_bar],v_queue,true);
     END IF;
   END LOOP;
 
   IF p_action='collect' THEN
     NULL;
   ELSIF p_action='upgrade' THEN
+    IF jsonb_typeof(COALESCE(p_payload,'{}'::jsonb)) <> 'object'
+       OR NULLIF(btrim(p_payload->>'buildingId'),'') IS NULL THEN
+      RAISE EXCEPTION 'building_not_found';
+    END IF;
     v_tid := p_payload->>'buildingId';
-    SELECT b INTO v_building FROM jsonb_array_elements(v_buildings) b WHERE b->>'id'=v_tid;
+    SELECT b INTO v_building FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'id'=v_tid;
     IF v_building IS NULL THEN RAISE EXCEPTION 'building_not_found'; END IF;
-    IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_upgrades) u WHERE u->>'id'=v_tid) THEN RAISE EXCEPTION 'building_busy'; END IF;
+    IF EXISTS(SELECT 1 FROM jsonb_array_elements(v_upgrades) AS x(u) WHERE u->>'id'=v_tid) THEN RAISE EXCEPTION 'building_busy'; END IF;
     v_level := COALESCE((v_building->>'level')::int,1);
     IF v_level>=30 THEN RAISE EXCEPTION 'building_max_level'; END IF;
     v_cost := jsonb_build_object('food',floor(260*power(1.32,v_level)),'wood',floor(230*power(1.32,v_level)),
@@ -160,12 +169,21 @@ BEGIN
       'startedAt',v_now::text,'finishAt',(v_now+make_interval(secs=>v_seconds))::text));
     v_state := jsonb_set(v_state,'{resources}',v_resources,true);
   ELSIF p_action='train' THEN
+    IF jsonb_typeof(COALESCE(p_payload,'{}'::jsonb)) <> 'object'
+       OR NULLIF(btrim(p_payload->>'troopId'),'') IS NULL THEN
+      RAISE EXCEPTION 'unknown_troop';
+    END IF;
     v_tid := p_payload->>'troopId';
-    v_count := COALESCE((p_payload->>'count')::int,0);
+    BEGIN
+      v_count := (p_payload->>'count')::int;
+    EXCEPTION WHEN invalid_text_representation OR numeric_value_out_of_range THEN
+      RAISE EXCEPTION 'invalid_train_count';
+    END;
+    v_count := COALESCE(v_count,0);
     v_bar := COALESCE(p_payload->>'barracksId','bar-1');
     IF v_count<1 OR v_count>500 THEN RAISE EXCEPTION 'invalid_train_count'; END IF;
-    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_buildings) b WHERE b->>'id'=v_bar AND b->>'type'='barracks') THEN RAISE EXCEPTION 'barracks_not_found'; END IF;
-    v_level := COALESCE((SELECT (b->>'level')::int FROM jsonb_array_elements(v_buildings) b WHERE b->>'id'=v_bar),1);
+    IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'id'=v_bar AND b->>'type'='barracks') THEN RAISE EXCEPTION 'barracks_not_found'; END IF;
+    v_level := COALESCE((SELECT (b->>'level')::int FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'id'=v_bar),1);
     v_cost := CASE v_tid
       WHEN 'swordsman' THEN jsonb_build_object('food',60,'iron',20,'time',15,'unlock',1)
       WHEN 'spearman' THEN jsonb_build_object('food',50,'wood',30,'time',14,'unlock',1)
@@ -190,9 +208,17 @@ BEGIN
     END LOOP;
     v_queue := COALESCE(v_training->v_bar,'[]'::jsonb);
     IF jsonb_array_length(v_queue)>=20 THEN RAISE EXCEPTION 'training_queue_full'; END IF;
+    IF jsonb_typeof(v_queue) <> 'array' THEN RAISE EXCEPTION 'training_queue_full'; END IF;
     v_seconds := COALESCE((v_cost->>'time')::numeric,20)*v_count;
+    IF jsonb_array_length(v_queue)>0 THEN
+      v_building := v_queue->(jsonb_array_length(v_queue)-1);
+      v_queue_start := GREATEST(v_now,
+        COALESCE(NULLIF(v_building->>'finishAt','')::timestamptz,v_now));
+    ELSE
+      v_queue_start := v_now;
+    END IF;
     v_queue := v_queue || jsonb_build_array(jsonb_build_object('tid',v_tid,'count',v_count,
-      'startedAt',v_now::text,'finishAt',(v_now+make_interval(secs=>v_seconds))::text));
+      'startedAt',v_queue_start::text,'finishAt',(v_queue_start+make_interval(secs=>v_seconds))::text));
     v_training := jsonb_set(v_training,ARRAY[v_bar],v_queue,true);
     v_state := jsonb_set(v_state,'{resources}',v_resources,true);
   ELSE
