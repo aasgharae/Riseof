@@ -1,8 +1,8 @@
 export const CONFIG={seasonLength:45,dayMs:86400000,tickMs:1000};
 
 // ---- اقتصاد متعادل: شروع محدود و رشد تدریجی ----
-export const START_RESOURCES={food:2500,wood:1800,stone:1300,iron:800,gold:0};
-export const SEASON_START_RESOURCES={food:2200,wood:1600,stone:1100,iron:700};
+export const START_RESOURCES={food:100000,wood:100000,stone:100000,iron:100000,gold:3000};
+export const SEASON_START_RESOURCES={food:100000,wood:100000,stone:100000,iron:100000,gold:3000};
 export const STORAGE_BASE=10000;
 export const BATCH_OPTIONS=[1,10,100,1000,10000];
 export const MAX_LEVEL=30;
