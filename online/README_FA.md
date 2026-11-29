@@ -17,12 +17,12 @@
 - GET /api/worlds — جهان‌های فعال
 - GET /api/game/snapshot?world=main — snapshot بازیکن
 - POST /telegram/webhook — وب‌هوک ربات با بررسی secret header
-- POST /api/game/command با `{"action":"collect","world":"main"}` — تولید منابع را فقط با زمان و سطح ساختمان‌های ثبت‌شده در دیتابیس محاسبه و ذخیره می‌کند؛ حداکثر زمان آفلاین هر بار ۳۰ روز است. سایر فرمان‌ها هنوز غیرفعال‌اند.
+- POST /api/game/command با actionهای `collect`، `upgrade` و `train` — تولید، هزینه و صف ارتقا/آموزش را با ساعت سرور و state دیتابیس محاسبه می‌کند. هر فرمان باید `requestId` یکتای UUID داشته باشد؛ درخواست تکراری همان نتیجه قبلی را برمی‌گرداند.
 
 ## راه‌اندازی
 
 1. در Neon یک پروژه PostgreSQL بساز.
-2. فایل migrations/0001_init.sql را در SQL Editor دیتابیس اجرا کن.
+2. به‌ترتیب فایل‌های `migrations/0001_init.sql` و `migrations/0002_game_engine.sql` را در SQL Editor دیتابیس اجرا کن. مهاجرت دوم جدول‌های فرمان‌های تکرارناپذیر، قبیله، اعضا، لشکرکشی و تابع اتمیک موتور بازی را می‌سازد.
 3. در این پوشه اجرا کن:
 
    npm install
