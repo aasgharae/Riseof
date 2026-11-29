@@ -22,8 +22,13 @@ export function createRiseApi(baseUrl) {
     me:()=>request("/api/me"),
     worlds:()=>request("/api/worlds"),
     snapshot:(world="main")=>request("/api/game/snapshot?world="+encodeURIComponent(world)),
-    command:(command)=>request("/api/game/command",{method:"POST",body:JSON.stringify(command)}),
-    collect:(world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"collect",world})}),
+    command:(command)=>request("/api/game/command",{method:"POST",body:JSON.stringify({
+      ...command,
+      requestId:command?.requestId || crypto.randomUUID()
+    })}),
+    collect:(world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"collect",world,requestId:crypto.randomUUID()})}),
+    upgrade:(buildingId,world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"upgrade",world,requestId:crypto.randomUUID(),payload:{buildingId}})}),
+    train:(troopId,count,barracksId="bar-1",world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"train",world,requestId:crypto.randomUUID(),payload:{troopId,count,barracksId}})}),
     logout:()=>sessionStorage.removeItem(TOKEN_KEY)
   };
 }
