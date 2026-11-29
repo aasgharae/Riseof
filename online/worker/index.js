@@ -261,6 +261,20 @@ export default {
         if (!rows.length) return json({ error: "player_not_found_in_world" }, 404, cors);
         return json({ snapshot: rows[0], serverTime: new Date().toISOString() }, 200, cors);
       }
+      if (url.pathname === "/api/game/map" && request.method === "GET") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "unauthorized" }, 401, cors);
+        const worldSlug = url.searchParams.get("world") || "main";
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql.query(
+          "SELECT p.id::text AS player_id,p.display_name,p.clan_id::text,p.last_active_at, " +
+          "(row_number() OVER (ORDER BY p.created_at,p.id)-1)::int AS map_slot " +
+          "FROM players p JOIN worlds w ON w.id=p.world_id " +
+          "WHERE w.slug=$1 AND w.status='active' ORDER BY p.created_at,p.id",
+          [worldSlug]
+        );
+        return json({ players: rows, world: worldSlug, serverTime: new Date().toISOString() }, 200, cors);
+      }
       if (url.pathname === "/api/game/command" && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);
