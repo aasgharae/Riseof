@@ -5,7 +5,7 @@ import { createSession, verifySession } from "./lib/session.js";
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const START_STATE = {
   version: 1,
-  resources: { food: 1000, wood: 800, stone: 500, iron: 250 },
+  resources: { food: 2200, wood: 1600, stone: 1100, iron: 700 },
   buildings: [
     { id: "keep-1", type: "keep", level: 1 },
     { id: "farm-1", type: "farm", level: 1 },
