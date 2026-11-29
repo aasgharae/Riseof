@@ -23,12 +23,12 @@ function fromBase64Url(value) {
 async function verifyTelegramThirdParty(params, botToken) {
   const signature = fromBase64Url(params.get("signature") || "");
   const botId = String(botToken || "").split(":")[0];
-  if (!signature || !/^\\d{5,15}$/.test(botId)) return false;
+  if (!signature || !/^\d{5,15}$/.test(botId)) return false;
   const pairs = [...params.entries()]
     .filter(([key]) => key !== "hash" && key !== "signature")
     .sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([key,value]) => key + "=" + value);
-  const checkString = encoder.encode(botId + ":WebAppData\\n" + pairs.join("\\n"));
+  const checkString = encoder.encode(botId + ":WebAppData\n" + pairs.join("\n"));
   const publicKey = Uint8Array.from(
     "e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d".match(/../g),
     byte => parseInt(byte, 16)
