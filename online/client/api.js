@@ -23,6 +23,7 @@ export function createRiseApi(baseUrl) {
     worlds:()=>request("/api/worlds"),
     snapshot:(world="main")=>request("/api/game/snapshot?world="+encodeURIComponent(world)),
     command:(command)=>request("/api/game/command",{method:"POST",body:JSON.stringify(command)}),
+    collect:(world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"collect",world})}),
     logout:()=>sessionStorage.removeItem(TOKEN_KEY)
   };
 }
