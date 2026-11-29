@@ -1,6 +1,7 @@
+import{connectRiseOnline}from'./online/client/bootstrap.js';
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
-import{SAVE_KEY,freshState,load,save,storageCap,addLog}from'./state.js';
+import{SAVE_KEY,freshState,load,save,storageCap,addLog,setPlayerStorageId}from'./state.js';
 import{armyPower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
 import{hospitalLevel,woundedCount,healingCount,addWounded,healCost,healTime}from'./hospital.js';
 import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid}from'./npc.js';
@@ -20,7 +21,26 @@ import{findPath}from'./js/pathfinding.js';
 import{placeCastles,findHome}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
 import{rankBoard,factionBoard,npcKillsInit,npcTick}from'./leaderboard.js';
+let ONLINE;
+try {
+  ONLINE = await connectRiseOnline();
+  document.getElementById('onlineGate')?.remove();
+} catch (error) {
+  const gate = document.getElementById('onlineGate');
+  if (gate) {
+    gate.hidden = false;
+    const message = gate.querySelector('[data-online-message]');
+    if (message) message.textContent = error?.message || 'ورود به حساب آنلاین انجام نشد.';
+  }
+  throw error;
+}
+window.__RISE_PLAYER_ID__ = ONLINE.player.id;
+setPlayerStorageId(ONLINE.player.id);
 let S=load();window.__S=S;const $=id=>document.getElementById(id);
+S.resources.gold = Math.max(0, Number(ONLINE.snapshot.gold) || 0);
+S.profile = S.profile || {};
+S.profile.name = ONLINE.user.name || ONLINE.snapshot.display_name || 'فرمانروا';
+save(S);
 const cv=$('cv'),R=new Renderer(cv);R.setState(S);
 
 // ---- جهان: ۶۰۰ قلعه، ۵ قبیله، گنج و غار در مرکز ----
