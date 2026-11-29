@@ -91,6 +91,7 @@ export class Renderer{
     const ppu=this._ppu()*this.zoom;
     const scr=(wx,wy)=>[(wx-this.camX)*ppu+W/2,(wy-this.camY)*ppu+this.cv.height/2];
     const test=(x,y,s)=>{const[px,py]=scr(x,y);s=Math.max(s,26);return isWithinHitRadius(cx*2,cy*2,px,py,s);};
+    for(const player of this.otherPlayers||[]){if(test(player.x,player.y,ppu*1.5))return{kind:'onlinePlayer',player};}
     if(this.S.homePos&&test(this.S.homePos.x,this.S.homePos.y,ppu*1.6))return{kind:'home'};
     if(this.bossOn&&test(BOSS_POS.x,BOSS_POS.y-ppu*1.5,ppu*3))return{kind:'boss'};
     for(const k of this.S.camps||[]){if(test(k.x,k.y,ppu*1.2))return{kind:'camp',camp:k};}
@@ -308,6 +309,20 @@ export class Renderer{
       c.beginPath();c.arc(px,py-ppu*0.4,r,0,7);c.stroke();
       c.strokeStyle='rgba(255,209,102,.35)';c.lineWidth=10;
       c.beginPath();c.arc(px,py-ppu*0.4,r,0,7);c.stroke();
+    }
+    // قلعه‌های بازیکنان واقعی جهان مشترک
+    for(const player of this.otherPlayers||[]){
+      const[px,py]=scr(player.x,player.y);
+      if(px<-120||px>W+120||py<-120||py>H+120)continue;
+      const color='#65c9ff';
+      if(near){
+        drawCastle(c,px,py,ppu*1.5,color,this.t,0,1);
+        if(this.zoom>=0.35)this._label2(c,'👤 '+player.name,'بازیکن واقعی',px,py+ppu*1.5*0.72,'#9fe5ff',ppu);
+      }else{
+        c.fillStyle=color;c.strokeStyle='#062a42';c.lineWidth=3;
+        c.beginPath();c.arc(px,py,Math.max(8,ppu*1.35),0,7);c.fill();c.stroke();
+        c.fillStyle='#062a42';c.font='bold 13px Vazirmatn';c.textAlign='center';c.fillText('P',px,py+4);
+      }
     }
     // قلعه خودت
     if(this.S.homePos){
