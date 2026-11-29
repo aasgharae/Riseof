@@ -41,6 +41,26 @@ export function ensureDefaults(S){
     const max=Math.max(0,...Object.values(S.resources).map(v=>Number(v)||0));
     const divisor=max>10000000?1000000:(max>100000?100:1);
     for(const k of ['food','wood','stone','iron'])S.resources[k]=Math.max(0,Math.floor((Number(S.resources[k])||0)/divisor));
+    // غنیمت‌های ذخیره‌شده‌ی قلعه‌ها و مکان‌های قدیمی نیز با اقتصاد جدید هم‌مقیاس شوند.
+    for(const t of S.tribes||[]){
+      const lv=Math.max(1,Number(t.level)||1),f=Math.pow(lv,-0.6)/1.8;
+      const ratios={food:220/3000,wood:180/2500,stone:140/2000,iron:90/1200};
+      for(const k of Object.keys(ratios))if(t.loot?.[k]!=null)t.loot[k]=Math.floor(t.loot[k]*f*ratios[k]);
+    }
+    for(const site of S.sites||[]){
+      const lv=Math.max(1,Number(site.level)||1),f=Math.pow(lv,-0.6);
+      const ratios=site.kind==='cave'?{food:180/4000,wood:140/3000,stone:520/14000,iron:360/9000,gold:12/60}
+        :site.kind==='treasure'?{food:260/6000,wood:260/6000,stone:140/3000,iron:100/2000,gold:45/260}
+        :{food:420/12000,wood:480/14000,stone:100/2000,iron:70/1000,gold:25/140};
+      for(const k of Object.keys(ratios))if(site.loot?.[k]!=null)site.loot[k]=Math.floor(site.loot[k]*f*ratios[k]);
+    }
+    // پاداش مأموریت‌های در حال انجام نیز از مقادیر قدیمی به مقیاس جدید تبدیل شود.
+    for(const list of [S.quests?.daily,S.quests?.weekly])for(const q of list||[])if(q.reward){
+      if(q.reward.food!=null)q.reward.food=Math.floor(q.reward.food*(350/600000));
+      if(q.reward.wood!=null)q.reward.wood=Math.floor(q.reward.wood*(280/450000));
+      if(q.reward.iron!=null)q.reward.iron=Math.floor(q.reward.iron*(120/180000));
+      if(q.reward.gold!=null)q.reward.gold=Math.floor(q.reward.gold*(35/250));
+    }
     S.economyV=2;
   }
   S.buildings=Array.isArray(S.buildings)?S.buildings:[];
