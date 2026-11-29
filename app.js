@@ -973,7 +973,6 @@ R.onTap=(hit)=>{
   if(hit.kind==='home'){setViewUI('castle');}};
 $('btnView').onclick=()=>window.toggleView();
 $('btnContinue').onclick=()=>{$('splash').style.display='none';$('game').hidden=false;updTop();};
-$('btnNew').onclick=()=>{localStorage.removeItem(SAVE_KEY);localStorage.removeItem('village_rise_v8');S=freshState();location.reload();};
 $('btnHelp').onclick=()=>{const h=$('helpBox');h.hidden=!h.hidden;};
 
 // ================= tick =================
