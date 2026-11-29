@@ -96,10 +96,10 @@ export function buyShield(){return{ok:false,msg:'خرید محافظت با سک
 
 // ---------- فروشگاه ----------
 export const SHOP={
-  food:{name:'بسته غذا',icon:'🌾',cost:120,amount:5000000},
-  wood:{name:'بسته چوب',icon:'🪵',cost:120,amount:5000000},
-  stone:{name:'بسته سنگ',icon:'🪨',cost:150,amount:4000000},
-  iron:{name:'بسته آهن',icon:'⛓️',cost:200,amount:3000000}};
+  food:{name:'بسته غذا',icon:'🌾',cost:120,amount:2500},
+  wood:{name:'بسته چوب',icon:'🪵',cost:120,amount:2200},
+  stone:{name:'بسته سنگ',icon:'🪨',cost:150,amount:1800},
+  iron:{name:'بسته آهن',icon:'⛓️',cost:200,amount:1300}};
 export function buyItem(S,key){
   const it=SHOP[key];if(!it)return{ok:false,msg:'نامعتبر'};
   if(S.resources.gold<it.cost)return{ok:false,msg:'سکه کافی نیست ('+it.cost+'🪙)'};
