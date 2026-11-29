@@ -16,7 +16,8 @@ const START_STATE = {
     { id: "hideout-1", type: "hideout", level: 1 }
   ],
   troops: {},
-  createdAt: null
+  createdAt: null,
+  lastTickAt: null
 };
 
 function json(data, status = 200, headers = {}) {
@@ -103,7 +104,8 @@ async function telegramLogin(body, env) {
   const user = users[0];
   if (!user || user.is_banned) throw new Error("account_unavailable");
 
-  const state = JSON.stringify({ ...START_STATE, createdAt: new Date().toISOString() });
+  const createdAt = new Date().toISOString();
+  const state = JSON.stringify({ ...START_STATE, createdAt, lastTickAt: createdAt });
   await sql.query(
     "INSERT INTO players (user_id,world_id,display_name,state) " +
     "SELECT $1::uuid,w.id,$2,$3::jsonb FROM worlds w WHERE w.slug='main' AND w.status='active' " +
@@ -255,10 +257,38 @@ export default {
       if (url.pathname === "/api/game/command" && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);
-        return json({
-          error: "gameplay_migration_in_progress",
-          message: "فرمان‌های تغییردهنده بازی تا انتقال کامل منطق به سرور غیرفعال هستند."
-        }, 501, cors);
+        const body = await request.json();
+        if (body?.action !== "collect") {
+          return json({ error: "unsupported_command", supported: ["collect"] }, 400, cors);
+        }
+        const world = typeof body.world === "string" && /^[a-z0-9-]{1,32}$/.test(body.world) ? body.world : "main";
+        const sql = neon(env.DATABASE_URL);
+        // Atomic server-side production: client cannot submit resources, elapsed time, or building levels.
+        // Rates mirror app.js: food 10, wood 8, stone 6, iron 4 per building level per second.
+        const rows = await sql.query(
+          `UPDATE players p
+           SET state = jsonb_set(
+             jsonb_set(
+               COALESCE(p.state, '{}'::jsonb),
+               '{resources}',
+               jsonb_build_object(
+                 'food', floor(COALESCE((p.state#>>'{resources,food}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 10) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='farm'),0))::bigint,
+                 'wood', floor(COALESCE((p.state#>>'{resources,wood}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 8) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='lumber'),0))::bigint,
+                 'stone', floor(COALESCE((p.state#>>'{resources,stone}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 6) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='quarry'),0))::bigint,
+                 'iron', floor(COALESCE((p.state#>>'{resources,iron}')::numeric,0) + GREATEST(0, LEAST(2592000, extract(epoch from (now() - COALESCE(NULLIF(p.state->>'lastTickAt','')::timestamptz, NULLIF(p.state->>'createdAt','')::timestamptz, now()))))) * COALESCE((SELECT SUM(GREATEST(0,(b->>'level')::int) * 4) FROM jsonb_array_elements(COALESCE(p.state->'buildings','[]'::jsonb)) b WHERE b->>'type'='ironmine'),0))::bigint
+               )
+             ),
+             '{lastTickAt}', to_jsonb(now()::text)
+           ),
+           last_active_at=now()
+           FROM worlds w
+           WHERE p.user_id=$1::uuid AND p.world_id=w.id AND w.slug=$2 AND w.status='active'
+           RETURNING p.id::text AS player_id,p.display_name,p.state,w.slug AS world,now() AS server_time`,
+          [user.id, world]
+        );
+        if (!rows.length) return json({ error: "player_not_found_in_world" }, 404, cors);
+        const wallets = await sql.query("SELECT gold FROM wallets WHERE player_id=$1::uuid", [rows[0].player_id]);
+        return json({ snapshot: { ...rows[0], gold: wallets[0]?.gold ?? 0 }, action: "collect" }, 200, cors);
       }
       return json({ error: "not_found" }, 404, cors);
     } catch (error) {
