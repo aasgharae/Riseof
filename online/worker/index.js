@@ -118,10 +118,16 @@ async function telegramLogin(body, env) {
     [user.id]
   );
   if (!players.length) throw new Error("world_not_available");
-  await sql.query(
-    "INSERT INTO wallets (player_id,gold) VALUES ($1::uuid,3000) ON CONFLICT (player_id) DO NOTHING",
+  const walletCreated = await sql.query(
+    "INSERT INTO wallets (player_id,gold) VALUES ($1::uuid,3000) ON CONFLICT (player_id) DO NOTHING RETURNING player_id::text",
     [players[0].id]
   );
+  if (walletCreated.length) {
+    await sql.query(
+      "INSERT INTO gold_ledger (player_id,delta,balance_after,reason,reference_id) VALUES ($1::uuid,3000,3000,'welcome_grant','initial_wallet')",
+      [players[0].id]
+    );
+  }
   if (isNewUser) await sendOwnerNewMemberNotice({
     telegram_id: user.telegram_id,
     first_name: telegramUser.first_name,
