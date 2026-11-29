@@ -972,8 +972,6 @@ R.onTap=(hit)=>{
   if(hit.kind==='building'){const t=hit.b.type;openSheet(t==='barracks'?'train':t==='hospital'?'hospital':t==='muster'?'attack':'build');}
   if(hit.kind==='home'){setViewUI('castle');}};
 $('btnView').onclick=()=>window.toggleView();
-$('btnContinue').onclick=()=>{$('splash').style.display='none';$('game').hidden=false;updTop();};
-$('btnHelp').onclick=()=>{const h=$('helpBox');h.hidden=!h.hidden;};
 
 // ================= tick =================
 let tickN=0;
