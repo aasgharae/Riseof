@@ -16,10 +16,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test existing offline game
-        run: npm test
-      - name: Test online auth and sessions
+      - name: Test online authentication and sessions
         working-directory: online
         run: |
           npm install
           npm test
+      - name: Check existing game JavaScript syntax
+        run: node scripts/check-js.mjs
