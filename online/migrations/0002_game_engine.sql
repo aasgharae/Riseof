@@ -207,8 +207,8 @@ BEGIN
       v_resources := jsonb_set(v_resources,ARRAY[v_key],to_jsonb(COALESCE((v_resources->>v_key)::numeric,0)-v_need),true);
     END LOOP;
     v_queue := COALESCE(v_training->v_bar,'[]'::jsonb);
-    IF jsonb_array_length(v_queue)>=20 THEN RAISE EXCEPTION 'training_queue_full'; END IF;
     IF jsonb_typeof(v_queue) <> 'array' THEN RAISE EXCEPTION 'training_queue_full'; END IF;
+    IF jsonb_array_length(v_queue)>=20 THEN RAISE EXCEPTION 'training_queue_full'; END IF;
     v_seconds := COALESCE((v_cost->>'time')::numeric,20)*v_count;
     IF jsonb_array_length(v_queue)>0 THEN
       v_building := v_queue->(jsonb_array_length(v_queue)-1);
