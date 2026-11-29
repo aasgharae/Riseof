@@ -1,26 +1,30 @@
 // ===== پنل مدیریت جدا از بازی =====
-// زیرساخت کامل آماده است ولی تا ورود به سرور نمایش داده نمی‌شود.
-// فعال‌سازی تستی: افزودن ?admin=1 به آدرس بازی
+// پنل محلی بازی؛ دسترسی نمایشی فقط برای شناسه مالک تلگرام.
 import{save,addLog}from'./state.js';
 import{playerById,createSeason,banPlayer,unbanPlayer,banChat,unbanChat,kickFromSeason,addSys}from'./social.js';
 
-const ADMIN_PASS='admin123';
+const OWNER_TELEGRAM_ID='237446410';
 let S=null,admTab='players';
 
 export function initAdmin(state){
   S=state;
   window.__admin={open:openAdmin};
-  // تا ورود به سرور: فقط با ?admin=1 باز می‌شود
+  // پنل مالک با افزودن ?admin=1 و بازکردن Mini App داخل تلگرام نمایش داده می‌شود.
   if(location.search.indexOf('admin=1')>=0)setTimeout(openAdmin,600);
   const c=document.getElementById('adminClose');
   if(c)c.onclick=()=>{document.getElementById('admin').hidden=true;};
 }
 function openAdmin(){
-  if(!sessionStorage.getItem('adm_ok')){
-    const v=prompt('رمز پنل مدیریت:');
-    if(v!==ADMIN_PASS)return alert('رمز نادرست است');
-    sessionStorage.setItem('adm_ok','1');}
-  document.getElementById('admin').hidden=false;render();}
+  const tg=window.Telegram?.WebApp;
+  const telegramId=String(tg?.initDataUnsafe?.user?.id||'');
+  if(telegramId!==OWNER_TELEGRAM_ID){
+    alert('⛔ دسترسی فقط برای مالک RISE مجاز است. بازی را از داخل ربات تلگرام باز کن.');
+    return;
+  }
+  tg.ready();
+  document.getElementById('admin').hidden=false;
+  render();
+}
 function render(){
   const B=document.getElementById('admBody');if(!B)return;
   let h='<div class="seg">'+[['stats','📊 آمار'],['players','👥 بازیکنان'],['seasons','🏁 فصل‌ها'],['broadcast','📢 همگانی']].map(([k,l])=>'<button class="'+(admTab===k?'on':'')+'" onclick="__admTab(\''+k+'\')">'+l+'</button>').join('')+'</div>';
