@@ -279,7 +279,9 @@ export default {
     } catch (error) {
       const known = new Set([
         "invalid_init_data","invalid_hash","hash_mismatch","init_data_expired","invalid_user",
-        "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short","channel_membership_required",\n        "player_not_found_in_world","building_not_found","building_busy","building_max_level","insufficient_resources",\n        "invalid_train_count","barracks_not_found","unknown_troop","troop_locked","training_queue_full","unsupported_command"
+        "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short","channel_membership_required",
+        "player_not_found_in_world","building_not_found","building_busy","building_max_level","insufficient_resources",
+        "invalid_train_count","barracks_not_found","unknown_troop","troop_locked","training_queue_full","unsupported_command"
       ]);
       const code = known.has(error?.message) ? error.message : "internal_error";
       const status = code === "internal_error" ? 500 : (code === "channel_membership_required" ? 403 : 400);
