@@ -118,6 +118,31 @@ async function telegramWebhook(request, env) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/setup-webhook" && request.method === "GET") {
+      const page = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>راه‌اندازی ربات RISE</title><body style="font-family:sans-serif;max-width:520px;margin:40px auto;padding:20px;line-height:2"><h2>اتصال ربات RISE</h2><p>مقدار Secret با نام TELEGRAM_WEBHOOK_SECRET را از Cloudflare وارد کن. توکن ربات لازم نیست؛ روی سرور می‌ماند.</p><input id="secret" type="password" autocomplete="off" placeholder="TELEGRAM_WEBHOOK_SECRET" style="box-sizing:border-box;width:100%;padding:12px"><button id="go" style="margin-top:12px;padding:12px 20px">ثبت اتصال</button><pre id="out" style="white-space:pre-wrap"></pre><script>document.getElementById('go').onclick=async()=>{const b=document.getElementById('go'),o=document.getElementById('out');b.disabled=true;o.textContent='در حال اتصال...';try{const r=await fetch('/setup-webhook',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({secret:document.getElementById('secret').value})});const j=await r.json();o.textContent=j.ok?'اتصال با موفقیت ثبت شد. حالا در تلگرام /start را برای ربات بفرست.':('خطا: '+(j.error||'نامشخص'));}catch(e){o.textContent='خطا در ارتباط؛ دوباره تلاش کن.';}b.disabled=false;};</script></body></html>`;
+      return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (url.pathname === "/setup-webhook" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        if (!env.TELEGRAM_WEBHOOK_SECRET || body.secret !== env.TELEGRAM_WEBHOOK_SECRET) return json({ error: "unauthorized" }, 401);
+        if (!env.BOT_TOKEN) return json({ error: "bot_not_configured" }, 503);
+        const response = await fetch("https://api.telegram.org/bot" + env.BOT_TOKEN + "/setWebhook", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            url: new URL("/telegram/webhook", request.url).toString(),
+            secret_token: env.TELEGRAM_WEBHOOK_SECRET,
+            allowed_updates: ["message"]
+          })
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) return json({ error: "telegram_setup_failed", description: result.description || "Telegram rejected the request" }, 502);
+        return json({ ok: true, description: result.description || "Webhook was set" });
+      } catch {
+        return json({ error: "setup_failed" }, 500);
+      }
+    }
     if (url.pathname === "/telegram/webhook" && request.method === "POST") {
       try { return await telegramWebhook(request, env); }
       catch { return json({ error: "webhook_failed" }, 500); }
