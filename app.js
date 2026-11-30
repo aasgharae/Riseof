@@ -1091,7 +1091,10 @@ function onlineLeaderboardPayload(){
 }
 async function refreshOnlineMap(){
   try{
-    await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
+    try{
+      const synced=await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
+      if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
+    }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     const map=await ONLINE.api.map('main');
     const spots=window.__RISE_PLAYER_SPOTS__||[];
     R.otherPlayers=(map.players||[])
