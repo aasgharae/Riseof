@@ -85,6 +85,7 @@ export class Renderer{
   zoomBy(f){this.zoom=Math.min(this.maxZoom,Math.max(this.minZoom,this.zoom*f));}
   hitTest(cx,cy){
     if(!this.S)return null;
+    const px2=cx*2,py2=cy*2;
     if(this.view!=='world'){const W=this.cv.width,H=this.cv.height,u=this._ppu()*this.zoom;
       return this.scene.hit(this.S,cx*2,cy*2,W,H,u,{x:this.ccx,y:this.ccy});}
     const W=this.cv.width;
