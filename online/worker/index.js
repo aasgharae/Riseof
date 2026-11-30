@@ -288,7 +288,28 @@ export default {
         if (!env.DATABASE_URL) return json({ ok: true, database: "not_configured" }, 200, cors);
         const sql = neon(env.DATABASE_URL);
         await sql.query("SELECT 1");
-        return json({ ok: true, database: "connected", service: "rise-online-api" }, 200, cors);
+        const schema = await sql.query(
+          "SELECT " +
+          "to_regclass('public.users') IS NOT NULL AS users, " +
+          "to_regclass('public.worlds') IS NOT NULL AS worlds, " +
+          "to_regclass('public.players') IS NOT NULL AS players, " +
+          "to_regclass('public.social_clans') IS NOT NULL AS social_clans, " +
+          "to_regclass('public.social_clan_members') IS NOT NULL AS social_clan_members, " +
+          "to_regclass('public.social_clan_requests') IS NOT NULL AS social_clan_requests, " +
+          "to_regclass('public.chat_messages') IS NOT NULL AS chat_messages, " +
+          "to_regclass('public.system_settings') IS NOT NULL AS system_settings, " +
+          "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='social_clan_id') AS players_social_clan_id, " +
+          "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='chat_messages' AND column_name='archived_at') AS chat_archive_columns"
+        );
+        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","players_social_clan_id","chat_archive_columns"];
+        const missing = required.filter(key => schema[0]?.[key] !== true);
+        return json({
+          ok: missing.length === 0,
+          database: "connected",
+          schema: missing.length ? "incomplete" : "ready",
+          missing,
+          service: "rise-online-api"
+        }, missing.length ? 503 : 200, cors);
       }
       if (url.pathname === "/api/auth/telegram" && request.method === "POST") {
         if (!env.DATABASE_URL || !env.BOT_TOKEN || !env.SESSION_SECRET) return json({ error: "server_not_configured" }, 503, cors);
@@ -394,9 +415,25 @@ export default {
         const rows = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
         if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
         if (rows[0].social_clan_id) return json({error:"already_in_clan"},409,cors);
-        const created = await sql.query("INSERT INTO social_clans(world_id,name,name_key,owner_player_id) VALUES($1::uuid,$2,lower($2),$3::uuid) RETURNING id::text,name",[rows[0].world_id,name,rows[0].player_id]);
-        await sql.query("INSERT INTO social_clan_members(clan_id,player_id,role) VALUES($1::uuid,$2::uuid,'owner')",[created[0].id,rows[0].player_id]);
-        await sql.query("UPDATE players SET social_clan_id=$2::uuid WHERE id=$1::uuid",[rows[0].player_id,created[0].id]);
+        const created = await sql.query(
+          "WITH new_clan AS (" +
+          " INSERT INTO social_clans(world_id,name,name_key,owner_player_id) " +
+          " SELECT $1::uuid,$2,lower($2),$3::uuid " +
+          " WHERE EXISTS(SELECT 1 FROM players WHERE id=$3::uuid AND world_id=$1::uuid AND social_clan_id IS NULL) " +
+          " RETURNING id,name,owner_player_id" +
+          "), new_member AS (" +
+          " INSERT INTO social_clan_members(clan_id,player_id,role) " +
+          " SELECT id,owner_player_id,'owner' FROM new_clan RETURNING clan_id" +
+          "), linked AS (" +
+          " UPDATE players p SET social_clan_id=c.id FROM new_clan c " +
+          " JOIN new_member m ON m.clan_id=c.id WHERE p.id=c.owner_player_id " +
+          " RETURNING p.social_clan_id" +
+          ") " +
+          "SELECT c.id::text AS id,c.name FROM new_clan c " +
+          "JOIN new_member m ON m.clan_id=c.id JOIN linked l ON l.social_clan_id=c.id",
+          [rows[0].world_id,name,rows[0].player_id]
+        );
+        if (!created.length) return json({error:"already_in_clan"},409,cors);
         return json({clan:created[0]},201,cors);
       }
       const clanAction = url.pathname.match(/^\/api\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick)$/i);
