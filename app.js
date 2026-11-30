@@ -1107,7 +1107,8 @@ async function refreshOnlineMap(){
         clanName:p.clan_name||'',clanId:p.clan_id||null,online:!!p.online,blocked:false,chatBanned:false,season:1};
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
-    if(cur==='board'||(cur==='msgs'&&msgsTab==='inbox'))renderSheet();
+    if(cur==='board')renderSheet();
+    else if(cur==='msgs'&&msgsTab==='inbox'&&$('privateComposeInput')!==document.activeElement&&$('privatePeerSelect')!==document.activeElement)renderSheet();
   }catch(error){console.warn('online_map_refresh_failed',error?.message||error);}
 }
 refreshOnlineMap();
