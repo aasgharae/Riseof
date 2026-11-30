@@ -30,14 +30,16 @@ function migrateV8(o){
   return o;}
 // قدرت NPCها در فاز ۳٫۳ بالا رفت: قلعه‌ها و گنج‌های سیوهای قدیمی یک‌بار بازمقیاس می‌شوند
 export function migrateNpcPower(S){
-  if(S.npcPowerV===2)return S;
+  if(S.npcPowerV===3)return S;
+  const priorExp=S.npcPowerV===2?2.3:1.75;
+  const priorBuff=S.npcPowerV===2?2.6:1;
   const sc=(t,f,lf)=>{for(const id in (t.garrison||{}))t.garrison[id]=Math.max(1,Math.round(t.garrison[id]*f));
     if(t.power!=null)t.power=Math.max(10,Math.floor(t.power*f));if(t.base!=null)t.base=Math.floor(t.base*f);
     for(const r in (t.loot||{}))t.loot[r]=Math.floor(t.loot[r]*lf);};
-  for(const t of S.tribes||[]){const L=Math.max(1,t.level||1);sc(t,Math.pow(L,NPC_POWER_EXP-NPC_POWER_EXP_OLD),Math.pow(L,NPC_LOOT_EXP-1));}
-  for(const t of S.sites||[]){const L=Math.max(1,t.level||1);sc(t,Math.pow(L,NPC_POWER_EXP-NPC_POWER_EXP_OLD)*NPC.buff,Math.pow(L,NPC_LOOT_EXP-1));}
-  for(const r of S.respawns||[]){const L=Math.max(1,r.level||1);if(r.minPower)r.minPower=Math.floor(r.minPower*Math.pow(L,NPC_POWER_EXP-NPC_POWER_EXP_OLD));}
-  S.intel={};S.npcPowerV=2;return S;}
+  for(const t of S.tribes||[]){const L=Math.max(1,t.level||1);sc(t,Math.pow(L,NPC_POWER_EXP-priorExp),Math.pow(L,NPC_LOOT_EXP-1));}
+  for(const t of S.sites||[]){const L=Math.max(1,t.level||1);sc(t,Math.pow(L,NPC_POWER_EXP-priorExp)*(NPC.buff/priorBuff),Math.pow(L,NPC_LOOT_EXP-1));}
+  for(const r of S.respawns||[]){const L=Math.max(1,r.level||1);if(r.minPower)r.minPower=Math.floor(r.minPower*Math.pow(L,NPC_POWER_EXP-priorExp));}
+  S.intel={};S.npcPowerV=3;return S;}
 // فیلدهای نسخه ۴ (بیمارستان، حمله NPC، گنج، ماموریت) برای سیوهای قدیمی
 export function ensureDefaults(S){
   if(!S || typeof S !== 'object') S=freshState();
