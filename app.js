@@ -398,10 +398,16 @@ function onlineMessagesHtml(messages){
   return messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">هنوز پیامی نیست؛ شروع‌کننده باش.</div>';
 }
 function escSocial(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+let onlineClanRenderSeq=0;
 async function renderOnlineClan(){
-  const B=$('sheetBody');B.innerHTML='<div class="card">در حال دریافت قبیله‌های جهان…</div>';
+  const seq=++onlineClanRenderSeq;
+  const B=$('sheetBody');
+  if(!B||cur!=='clan'||$('sheet').hidden)return;
+  B.innerHTML='<div class="card">در حال دریافت قبیله‌های جهان…</div>';
   try{
-    const data=await waitOnlineSocial(ONLINE.api.clans('main'));window.__onlineClanData=data;
+    const data=await waitOnlineSocial(ONLINE.api.clans('main'));
+    if(seq!==onlineClanRenderSeq||cur!=='clan'||$('sheet').hidden)return;
+    window.__onlineClanData=data;
     const mine=(data.clans||[]).find(x=>x.id===data.myClanId);
     let h='';
     if(!mine){
@@ -416,8 +422,11 @@ async function renderOnlineClan(){
       }
       h+='<div class="bhead">اعضای قبیله</div>'+(data.members||[]).map(m=>'<div class="res"><div><b>'+escSocial(m.display_name)+'</b><br><span style="font-size:11px;color:var(--dim)">'+(m.role==='owner'?'👑 بنیان‌گذار':'عضو')+'</span></div>'+(mine.owner_player_id===data.playerId&&m.player_id!==data.playerId?'<div class="meta"><button class="btn sm" onclick="onlineClanTransfer(\''+m.player_id+'\')">انتقال مالکیت</button> <button class="btn sm ghost" onclick="onlineClanKick(\''+m.player_id+'\')">اخراج</button></div>':'')+'</div>').join('');
     }
-    B.innerHTML=h;
-  }catch(e){B.innerHTML='<div class="card">خطا در دریافت قبیله‌ها: '+escSocial(e.message)+'</div>';}
+    if(seq===onlineClanRenderSeq&&cur==='clan'&&!$('sheet').hidden)B.innerHTML=h;
+  }catch(e){
+    if(seq===onlineClanRenderSeq&&cur==='clan'&&!$('sheet').hidden)
+      B.innerHTML='<div class="card">خطا در دریافت قبیله‌ها: '+escSocial(e.message)+'</div>';
+  }
 }
 window.onlineClanCreate=async()=>{if(window.__onlineClanCreating)return;const input=$('onlineClanName'),btn=$('onlineClanCreateBtn'),name=input?.value.trim();if(!name)return toast('نام قبیله را وارد کن');const body=$('sheetBody'),card=$('sheetCard'),bodyTop=body?.scrollTop||0,cardTop=card?.scrollTop||0;window.__onlineClanCreating=true;if(btn){btn.disabled=true;btn.textContent='در حال ساخت…';}input?.blur();try{await ONLINE.api.createClan(name);toast('قبیله ساخته شد');await renderOnlineClan();refreshOnlineMap();}catch(e){if(String(e.message).includes('already_in_clan')){toast('عضویت قبلی قبیله بازیابی شد');await renderOnlineClan();refreshOnlineMap();}else{toast('خطا: '+e.message+(e.stage?' • مرحله: '+e.stage:''));}}finally{window.__onlineClanCreating=false;const nextBtn=$('onlineClanCreateBtn');if(nextBtn){nextBtn.disabled=false;nextBtn.textContent='تأسیس';}requestAnimationFrame(()=>{if(body)body.scrollTop=bodyTop;if(card)card.scrollTop=cardTop;});}};
 window.onlineClanRequest=async id=>{try{await ONLINE.api.clanAction(id,'request');toast('درخواست عضویت ثبت شد');renderOnlineClan();}catch(e){toast('خطا: '+e.message);}};
@@ -1215,6 +1224,6 @@ setInterval(()=>{
   if(tickN%120===0){const sys=['📢 رویداد: غارت گنج‌ها تا امشب ۲۰٪ سکه‌ی بیشتر دارد 💎','📢 نکته: کمپ‌ها حمله‌ی غافلگیرانه می‌دهند ⛺','📢 فصل به پایان می‌رسد — رتبه‌ات را بالا ببر! 🏁'];
     S.sysMsgs.push({t:Date.now(),text:sys[Math.floor(Math.random()*sys.length)]});if(S.sysMsgs.length>40)S.sysMsgs=S.sysMsgs.slice(-40);}
   save(S);updTop();
-  if(cur&&!$('sheet').hidden&&!['detail','search','board','quests','msgs'].includes(cur)&&document.activeElement?.tagName!=='INPUT')renderSheet();},1000);
+  if(cur&&!$('sheet').hidden&&!['detail','search','board','quests','msgs','clan','clanchat'].includes(cur)&&document.activeElement?.tagName!=='INPUT')renderSheet();},1000);
 (function loop(){R.draw();requestAnimationFrame(loop);})();
 updTop();
