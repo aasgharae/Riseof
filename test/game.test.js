@@ -62,6 +62,7 @@ test('army helpers count correctly',()=>{
 
 test('leaderboard ranks power and kills, player included',()=>{
  const S={buildings:[{type:'keep',level:3}],troops:{swordsman:1000},kills:500,factionKills:{},
+  players:[{id:'a',name:'A',isRealPlayer:true,power:5000,kills:100},{id:'b',name:'B',isRealPlayer:true,power:20000,kills:900}],
   tribes:[{id:'a',name:'A',power:5000,kills:100,level:5,faction:'wolf',garrison:{spearman:10}},
           {id:'b',name:'B',power:20000,kills:900,level:9,faction:'wolf',garrison:{spearman:10}}]};
  const p=rankBoard(S,'power');
