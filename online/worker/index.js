@@ -364,6 +364,22 @@ export default {
         );
         return json({ players: rows, world: worldSlug, serverTime: new Date().toISOString() }, 200, cors);
       }
+      if (url.pathname === "/api/game/gold/spend" && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const body = await request.json();
+        const amount = Number(body.amount);
+        const requestId = body.requestId;
+        const world = typeof body.world === "string" && /^[a-z0-9-]{1,32}$/.test(body.world) ? body.world : "main";
+        const reason = String(body.reason || "");
+        if (!Number.isSafeInteger(amount) || amount < 1 || amount > 100000000) return json({error:"invalid_gold_amount"},400,cors);
+        if (typeof requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) return json({error:"valid_request_id_required"},400,cors);
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql.query("SELECT rise_spend_gold($1::uuid,$2::text,$3::uuid,$4::bigint,$5::text) AS result",
+          [user.id,world,requestId,amount,reason]);
+        const result = rows[0]?.result || {};
+        return json(result,result.ok?200:(result.error==="insufficient_gold"?409:400),cors);
+      }
       if (url.pathname === "/api/game/command" && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);
@@ -632,7 +648,8 @@ export default {
         "invalid_init_data","invalid_hash","hash_mismatch","init_data_expired","invalid_user",
         "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short","channel_membership_required",
         "player_not_found_in_world","building_not_found","building_busy","building_max_level","insufficient_resources",
-        "invalid_train_count","barracks_not_found","unknown_troop","troop_locked","training_queue_full","unsupported_command"
+        "invalid_train_count","barracks_not_found","unknown_troop","troop_locked","training_queue_full","unsupported_command",
+        "invalid_gold_amount","invalid_gold_reason","wallet_not_found"
       ]);
       const code = known.has(error?.message) ? error.message : "internal_error";
       const status = code === "internal_error" ? 500 : (code === "channel_membership_required" ? 403 : 400);
