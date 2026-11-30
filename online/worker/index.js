@@ -295,8 +295,7 @@ async function handleAdminTelegramCommand(message, commandText, env) {
     let changed;
     if (!resourceCommand) {
       changed = await adminSql.query(
-        "WITH wallet AS (INSERT INTO wallets(player_id,gold) VALUES($1::uuid,0) ON CONFLICT(player_id) DO NOTHING), " +
-        "updated AS (UPDATE wallets SET gold=gold+$2::bigint,updated_at=now() WHERE player_id=$1::uuid AND gold+$2::bigint>=0 RETURNING gold) " +
+        "WITH updated AS (UPDATE wallets SET gold=gold+$2::bigint,updated_at=now() WHERE player_id=$1::uuid AND gold+$2::bigint>=0 RETURNING gold) " +
         "INSERT INTO gold_ledger(player_id,delta,balance_after,reason,reference_id) " +
         "SELECT $1::uuid,$2::bigint,gold,'admin_adjustment',$3 FROM updated RETURNING balance_after",
         [target.player_id,delta,"telegram_admin:"+actor+":"+Date.now()]
