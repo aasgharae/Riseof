@@ -368,7 +368,7 @@ window.mapMenu=(id)=>{const t=getTarget(id);if(!t)return;mapMenuTarget=id;const 
 let mapMenuTarget=null,mapMenuPath=null;
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
-  const isAlly=allied(S,mapMenuTarget),isPlayer=!!t.playerId;
+  const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
   const menuEta=mapMenuPath?.ok?Math.ceil(mapMenuPath.cost/legSpeed(selCmd)):'—';
   B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
     +'<div class="q">⚔ پاور '+powTxt(t)+' • 📏'+Math.round(dist(t))+' • ⏱'+menuEta+'ث</div></div>'
@@ -383,12 +383,9 @@ window.quickSpy=(id)=>{const t=getTarget(id);if(!t)return;spyN=Math.max(spyN,10)
 window.openThreadByTribe=(id)=>{const t=getTarget(id);
   if(t&&t.playerId){msgsPeer=t.playerId;msgsTab='thread';markRead(S,t.playerId);openSheet('msgs');}
   else toast('این قلعه NPC است و پیام ندارد');};
-window.inviteClan=(id)=>{const t=getTarget(id);const c=myClan(S);
-  if(!c)return toast('اول قبیله بساز یا به یکی بپیوند (منوی 🏳️)');
-  if(c.owner!=='me')return toast('فقط بنیان‌گذار می‌تواند دعوت کند');
-  if(castleCount(S,c)>=CLAN_MAX_CASTLES)return toast('ظرفیت ۱۵ قلعه پر است');
-  if(!t.playerId)return toast('قلعه‌های NPC قابل دعوت نیستند — فقط بازیکنان');
-  if(joinClan(S,c.id,t.playerId)){toast('🏳 '+t.name+' به قبیله پیوست');renderSheet();}};
+window.inviteClan=async(id)=>{const t=getTarget(id);if(!t?.playerId)return toast('قلعه‌های NPC قابل دعوت نیستند — فقط بازیکنان');
+  if(ONLINE){try{const d=window.__onlineClanData||await ONLINE.api.clans('main'),c=(d.clans||[]).find(x=>x.id===d.myClanId);if(!c)return toast('اول قبیله بساز یا به یکی بپیوند');if(c.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(c.member_count>=CLAN_MAX_CASTLES)return toast('ظرفیت ۱۵ قلعه پر است');await ONLINE.api.clanAction(c.id,'invite',{playerId:t.playerId});toast('🏳 '+t.name+' به قبیله اضافه شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('دعوت ناموفق بود: '+e.message);}return;}
+  const c=myClan(S);if(!c)return toast('اول قبیله بساز یا به یکی بپیوند (منوی 🏳️)');if(c.owner!=='me')return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(castleCount(S,c)>=CLAN_MAX_CASTLES)return toast('ظرفیت ۱۵ قلعه پر است');if(joinClan(S,c.id,t.playerId)){toast('🏳 '+t.name+' به قبیله پیوست');renderSheet();}};
 
 // ---------- قبیله ----------
 // درخواست‌های اجتماعی محدود می‌شوند تا رابط کاربری روی پاسخ کند سرور قفل نماند.
