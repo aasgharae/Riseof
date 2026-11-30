@@ -9,3 +9,6 @@ TELEGRAM_WEBAPP_URL = "https://aasgharae.github.io/Riseof/"
 
 # Configure secrets with wrangler secret put:
 # DATABASE_URL, BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, SESSION_SECRET
+
+[triggers]
+crons = ["*/1 * * * *"]
