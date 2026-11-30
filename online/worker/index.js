@@ -282,6 +282,7 @@ export default {
       catch { return json({ error: "webhook_failed" }, 500); }
     }
     const cors = corsHeaders(request, env);
+    let diagnosticStage = "route_dispatch";
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     try {
       if (url.pathname === "/api/health" && request.method === "GET") {
@@ -406,16 +407,20 @@ export default {
         return json({clans,myClanId:me[0].social_clan_id,members,requests,playerId:me[0].player_id},200,cors);
       }
       if (url.pathname === "/api/social/clans" && request.method === "POST") {
+        diagnosticStage = "clan_create_auth";
         const user = await requireUser(request, env);
         if (!user) return json({error:"unauthorized"},401,cors);
+        diagnosticStage = "clan_create_read_body";
         const body = await request.json();
         const name = String(body.name || "").trim().replace(/\s+/g," ");
         if (name.length < 3 || name.length > 24) return json({error:"invalid_clan_name"},400,cors);
         const sql = neon(env.DATABASE_URL);
+        diagnosticStage = "clan_create_load_player";
         const rows = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
         if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
         if (rows[0].social_clan_id) return json({error:"already_in_clan"},409,cors);
         // Repair a membership left behind by the previous multi-statement creator.
+        diagnosticStage = "clan_create_check_membership";
         const dangling = await sql.query(
           "SELECT clan_id::text AS clan_id FROM social_clan_members WHERE player_id=$1::uuid LIMIT 1",
           [rows[0].player_id]
@@ -427,6 +432,7 @@ export default {
           );
           return json({error:"already_in_clan",clanId:dangling[0].clan_id,repaired:true},409,cors);
         }
+        diagnosticStage = "clan_create_insert";
         const created = await sql.query(
           "WITH new_clan AS (" +
           " INSERT INTO social_clans(world_id,name,name_key,owner_player_id) " +
@@ -536,6 +542,7 @@ export default {
       console.error("rise_worker_request_failed", {
         path: url.pathname,
         method: request.method,
+        stage: diagnosticStage,
         message: error?.message || String(error),
         code: error?.code || null,
         detail: error?.detail || null,
@@ -551,7 +558,7 @@ export default {
       ]);
       const code = known.has(error?.message) ? error.message : "internal_error";
       const status = code === "internal_error" ? 500 : (code === "channel_membership_required" ? 403 : 400);
-      return json({ error: code }, status, cors);
+      return json({ error: code, ...(url.pathname === "/api/social/clans" && request.method === "POST" ? { stage: diagnosticStage } : {}) }, status, cors);
     }
   }
 };
