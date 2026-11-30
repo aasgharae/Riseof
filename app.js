@@ -392,7 +392,34 @@ window.inviteClan=(id)=>{const t=getTarget(id);const c=myClan(S);
   if(joinClan(S,c.id,t.playerId)){toast('🏳 '+t.name+' به قبیله پیوست');renderSheet();}};
 
 // ---------- قبیله ----------
-function renderClan(){const B=$('sheetBody');const c=myClan(S);
+function escSocial(v){return String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+async function renderOnlineClan(){
+  const B=$('sheetBody');B.innerHTML='<div class="card">در حال دریافت قبیله‌های جهان…</div>';
+  try{
+    const data=await ONLINE.api.clans('main');window.__onlineClanData=data;
+    const mine=(data.clans||[]).find(x=>x.id===data.myClanId);
+    let h='';
+    if(!mine){
+      h+='<div class="card hero"><div class="bhead">🏳 <b>ساخت قبیله</b><span class="lvl">رایگان</span></div><div class="q">حداکثر ۱۵ عضو • اتحاد واقعی بین بازیکنان • چت مشترک سروری</div><div class="row"><input id="onlineClanName" class="sinput" maxlength="24" placeholder="نام قبیله"><button class="btn" onclick="onlineClanCreate()">تأسیس</button></div></div>';
+      h+='<div class="bhead">🏰 قبیله‌های جهان ('+(data.clans||[]).length+')</div>';
+      h+=(data.clans||[]).length?(data.clans||[]).map(x=>'<div class="res"><div><b>'+escSocial(x.name)+'</b><br><span style="color:var(--dim);font-size:11px">👑 '+escSocial(x.owner_name||'—')+' • '+x.member_count+'/15 عضو</span></div><div class="meta">'+(x.is_member?'<span class="chip">عضو</span>':x.member_count>=15?'<span class="chip">تکمیل</span>':'<button class="btn sm" onclick="onlineClanRequest(\''+x.id+'\')">درخواست عضویت</button>')+'</div></div>').join(''):'<div class="card">هنوز قبیله‌ای ساخته نشده؛ اولین قبیله را تو بساز.</div>';
+    }else{
+      h+='<div class="card hero"><div class="bhead">🏳 <b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/15 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده قبیله</button>'+(mine.owner_player_id===data.playerId?'':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از قبیله</button>')+'</div>';
+      if(mine.owner_player_id===data.playerId){
+        h+='<div class="card"><b>📨 درخواست‌های عضویت ('+(data.requests||[]).length+')</b>';
+        h+=(data.requests||[]).length?data.requests.map(q=>'<div class="res"><b>'+escSocial(q.display_name)+'</b><div class="meta"><button class="btn sm" onclick="onlineClanReview(\''+q.id+'\',\'approve\')">تأیید</button> <button class="btn sm ghost" onclick="onlineClanReview(\''+q.id+'\',\'reject\')">رد</button></div></div>').join(''):'<div class="q">درخواستی در انتظار نیست.</div>';h+='</div>';
+      }
+      h+='<div class="bhead">اعضای قبیله</div>'+(data.members||[]).map(m=>'<div class="res"><div><b>'+escSocial(m.display_name)+'</b><br><span style="font-size:11px;color:var(--dim)">'+(m.role==='owner'?'👑 بنیان‌گذار':'عضو')+'</span></div>'+(mine.owner_player_id===data.playerId&&m.player_id!==data.playerId?'<button class="btn sm ghost" onclick="onlineClanKick(\''+m.player_id+'\')">اخراج</button>':'')+'</div>').join('');
+    }
+    B.innerHTML=h;
+  }catch(e){B.innerHTML='<div class="card">خطا در دریافت قبیله‌ها: '+escSocial(e.message)+'</div>';}
+}
+window.onlineClanCreate=async()=>{const name=$('onlineClanName')?.value.trim();if(!name)return toast('نام قبیله را وارد کن');try{await ONLINE.api.createClan(name);toast('قبیله ساخته شد');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanRequest=async id=>{try{await ONLINE.api.clanAction(id,'request');toast('درخواست عضویت ثبت شد');renderOnlineClan();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanReview=async(id,action)=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m)return;try{await ONLINE.api.clanAction(m.id,action,{requestId:id});renderOnlineClan();toast(action==='approve'?'عضویت تأیید شد':'درخواست رد شد');}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanLeave=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('از قبیله خارج می‌شوی؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'leave');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanKick=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('این بازیکن از قبیله اخراج شود؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'kick',{playerId});renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+function renderClan(){if(ONLINE){renderOnlineClan();return;}const B=$('sheetBody');const c=myClan(S);
   let h='';
   if(!c){
     h+='<div class="card hero"><div class="bhead">🏳 <b>ساخت قبیله</b><span class="lvl">رایگان</span></div>'
@@ -489,7 +516,18 @@ function renderReportDetail(e){const d=e.d||{};
   if(d.notes&&d.notes.length)h+='<div class="card">'+d.notes.map(n=>'<div class="q">'+n+'</div>').join('')+'</div>';
   return h;}
 // ---------- چت گروهی قبیله ----------
-function renderClanChat(){const B=$('sheetBody');const c=myClan(S);
+async function renderOnlineClanChat(){
+  const B=$('sheetBody');B.innerHTML='<div class="card">در حال بارگذاری گفتگوی قبیله…</div>';
+  try{
+    const d=await ONLINE.api.clans('main');if(!d.myClanId){B.innerHTML='<div class="card">ابتدا عضو یک قبیله شو.</div>';return;}
+    window.__onlineClanData=d;const mine=(d.clans||[]).find(x=>x.id===d.myClanId);
+    const result=await ONLINE.api.chatHistory({clanId:d.myClanId});
+    const messages=result.messages||[];
+    B.innerHTML='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به قبیله</button><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">هنوز پیامی نیست؛ شروع‌کننده باش.</div>')+'</div><div class="chatbar"><input id="clanChatIn" maxlength="500" placeholder="پیام به اعضای قبیله…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
+    const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('clanChatIn');if(ci)ci.onkeydown=e=>{if(e.key==='Enter')window.sendClanChat();};
+  }catch(e){B.innerHTML='<div class="card">خطا در چت قبیله: '+escSocial(e.message)+'</div>';}
+}
+function renderClanChat(){if(ONLINE){renderOnlineClanChat();return;}const B=$('sheetBody');const c=myClan(S);
   if(!c){B.innerHTML='<div class="card">برای استفاده از گفتگوی قبیله ابتدا عضو یک قبیله شو.</div>';return;}
   const L=clanChatOf(S,c.id);
   let h='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به قبیله</button><div class="chatwrap"><div class="chatlog">'
@@ -498,7 +536,7 @@ function renderClanChat(){const B=$('sheetBody');const c=myClan(S);
     +'</div><div class="chatbar"><input id="clanChatIn" maxlength="200" placeholder="پیام به قبیله…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
   B.innerHTML=h;S.unreadClan=0;const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;
   const ci=$('clanChatIn');if(ci){ci.onkeydown=e=>{if(e.key==='Enter')window.sendClanChat();};ci.focus();}}
-window.sendClanChat=()=>{const c=myClan(S);if(!c)return;
+window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await ONLINE.api.clans('main');if(!d.myClanId)return;const ci=$('clanChatIn'),message=(ci?.value||'').trim();if(!message)return;try{await ONLINE.api.sendChat({clanId:d.myClanId,message});renderOnlineClanChat();}catch(e){toast('ارسال ناموفق: '+e.message);}return;}const c=myClan(S);if(!c)return;
   const ci=$('clanChatIn');const txt=(ci&&ci.value||'').trim();if(!txt)return;
   pushClanMsg(S,c.id,'شما','#ffd166',txt.replace(/</g,'&lt;'),true);
   // پاسخ دمویی اعضا
@@ -778,7 +816,7 @@ if(cur==='msgs'){
     h+=L.length?L.map(m=>'<div class="msg sys">'+m.text+'<br><span style="font-size:10.5px;color:var(--dim)">'+new Date(m.t).toLocaleString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</span></div>').join('')
       :'<div class="card">پیام سیستمی نداری.</div>';}
   else{ // inbox: لیست بازیکنان
-    const L=others(S).map(p=>({p,u:unreadFor(S,p.id),last:(S.chats[p.id]||[]).at(-1)}))
+    const L=(ONLINE?others(S).filter(p=>p.isRealPlayer):others(S)).map(p=>({p,u:unreadFor(S,p.id),last:(S.chats[p.id]||[]).at(-1)}))
       .sort((a,b)=>(b.last?.t||0)-(a.last?.t||0));
     h+=L.length?L.map(({p,u,last})=>{
       const blocked=p.blocked,cb=p.chatBanned;
@@ -882,18 +920,27 @@ window.doSearch=(q)=>{searchQ=q;renderSheet();};
 window.setMsgsTab=k=>{msgsTab=k;renderSheet();};
 window.openThread=id=>{msgsPeer=id;msgsTab='thread';markRead(S,id);renderSheet();};
 window.__refreshMsgs=()=>{if(cur==='msgs'&&!$('sheet').hidden)renderSheet();};
-window.sendChat=()=>{const inp=$('chatIn');const txt=(inp&&inp.value||'').trim();if(!txt)return;
+window.sendChat=async()=>{const inp=$('chatIn');const txt=(inp&&inp.value||'').trim();if(!txt)return;if(ONLINE){if(!msgsPeer)return;try{await ONLINE.api.sendChat({peerId:msgsPeer,message:txt});renderOnlineThread(msgsPeer);}catch(e){toast('ارسال ناموفق: '+e.message);}return;}
   const p=playerById(S,msgsPeer);if(!p)return;
   if(p.blocked)return toast('⛔ این بازیکن بن است');
   if(S.adminState&&S.adminState.chatBanSelf)return toast('🔇 چت تو مسدود است');
   pushMsg(S,msgsPeer,'شما','#ffd166',txt.replace(/</g,'&lt;'),true);save(S);renderSheet();
-  ambientReply(S,msgsPeer);};
+  if(!ONLINE)ambientReply(S,msgsPeer);};
 window.closeThread=()=>{msgsPeer=null;msgsTab='inbox';renderSheet();};
 // ---------- پنل مدیریت ----------
 function adminGuard(){const key=localStorage.getItem(ADMIN_KEY);if(key==='ok')return true;
   const v=prompt('رمز پنل مدیریت:');if(v==='admin123'){localStorage.setItem(ADMIN_KEY,'ok');return true;}
   toast('رمز نادرست است');return false;}
+async function renderOnlineThread(pid){
+  const B=$('sheetBody'),p=playerById(S,pid);if(!p){B.innerHTML='<div class="card">بازیکن پیدا نشد.</div>';return;}
+  B.innerHTML='<div class="card">در حال دریافت پیام‌ها…</div>';
+  try{const result=await ONLINE.api.chatHistory({peerId:pid}),messages=result.messages||[];
+    B.innerHTML='<div class="card" style="padding:8px 12px"><b>'+escSocial(p.name)+'</b></div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">شروع گفتگو با '+escSocial(p.name)+'</div>')+'</div><div class="chatbar"><input id="chatIn" maxlength="500" placeholder="پیام خصوصی…"><button class="btn" onclick="sendChat()">ارسال</button></div></div>';
+    const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('chatIn');if(ci){ci.onkeydown=e=>{if(e.key==='Enter')window.sendChat();};ci.focus();}
+  }catch(e){B.innerHTML='<div class="card">خطا در دریافت پیام‌ها: '+escSocial(e.message)+'</div>';}
+}
 function renderThread(pid){
+  if(ONLINE){renderOnlineThread(pid);return;}
   const B=$('sheetBody'),p=playerById(S,pid);
   if(!p){closeThread();return;}
   const L=threadOf(S,pid);
