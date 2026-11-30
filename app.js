@@ -124,6 +124,8 @@ window.toggleView=()=>{setViewUI(R.view==='world'?'castle':'world');};
 function canPay(c){for(const k in c)if((S.resources[k]||0)<c[k])return false;return true;}
 function pay(c){for(const k in c)S.resources[k]-=c[k];}
 async function spendOnlineGold(amount,reason){
+  if(window.__RISE_GOLD_SPENDING)return null;
+  window.__RISE_GOLD_SPENDING=true;
   try{
     const result=await ONLINE.api.spendGold(amount,reason,'main');
     if(!result.ok){if(Number.isFinite(Number(result.gold)))S.resources.gold=Number(result.gold);toast('🪙 سکه کافی نیست');updTop();return null;}
@@ -131,7 +133,7 @@ async function spendOnlineGold(amount,reason){
   }catch(e){
     if(Number.isFinite(Number(e.payload?.gold)))S.resources.gold=Number(e.payload.gold);
     toast('خرج سکه ثبت نشد: '+e.message);updTop();return null;
-  }
+  }finally{window.__RISE_GOLD_SPENDING=false;}
 }
 
 // ================= UPGRADES =================
