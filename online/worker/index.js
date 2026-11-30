@@ -170,14 +170,13 @@ async function handleAdminTelegramCommand(message, commandText, env) {
   const actor = String(message.from?.id || "");
   const chatId = message.chat.id;
   const reply = async (text) => telegramApi("sendMessage", env, { chat_id: chatId, text });
+  const adminCommands = new Set(["/helpadmin","/gold","/resource","/player","/ban","/unban","/admins","/admin","/season","/audit"]);
+  if (!adminCommands.has(command)) return false;
   const owner = actor === (env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID);
   const adminSql = neon(env.DATABASE_URL);
   const isAdmin = owner || (await adminSql.query(
     "SELECT 1 FROM game_admins WHERE telegram_id=$1::bigint LIMIT 1", [actor]
   )).length > 0;
-
-  const adminCommands = new Set(["/helpadmin","/gold","/resource","/player","/ban","/unban","/admins","/admin","/season","/audit"]);
-  if (!adminCommands.has(command)) return false;
   if (message.chat.type !== "private") {
     await reply("🔒 دستورات مدیریتی فقط در گفتگوی خصوصی ربات اجرا می‌شوند.");
     return true;
