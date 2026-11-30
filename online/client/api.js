@@ -10,7 +10,7 @@ export function createRiseApi(baseUrl) {
     if (token) headers.set("authorization","Bearer " + token);
     const response = await fetch(base + path,{...options,headers});
     const payload = await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(payload.error || "درخواست به سرور ناموفق بود.");
+    if(!response.ok) { const error=new Error(payload.error || "درخواست به سرور ناموفق بود."); error.payload=payload; throw error; }
     return payload;
   }
   return {
