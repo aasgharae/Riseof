@@ -416,7 +416,7 @@ async function renderOnlineClan(){
     if(!mine){
       h+='<div class="card hero"><div class="bhead">🏳 <b>ساخت قبیله</b><span class="lvl">رایگان</span></div><div class="q">حداکثر ۱۵ عضو • اتحاد واقعی بین بازیکنان • چت مشترک سروری</div><div class="row"><input id="onlineClanName" class="sinput" maxlength="24" placeholder="نام قبیله"><button id="onlineClanCreateBtn" class="btn" onclick="onlineClanCreate()">تأسیس</button></div></div>';
       h+='<div class="bhead">🏰 قبیله‌های جهان ('+(data.clans||[]).length+')</div>';
-      h+=(data.clans||[]).length?(data.clans||[]).map(x=>'<div class="res"><div><b>'+escSocial(x.name)+'</b><br><span style="color:var(--dim);font-size:11px">👑 '+escSocial(x.owner_name||'—')+' • '+x.member_count+'/15 عضو</span></div><div class="meta">'+(x.is_member?'<span class="chip">عضو</span>':x.member_count>=15?'<span class="chip">تکمیل</span>':'<button class="btn sm" onclick="onlineClanRequest(\''+x.id+'\')">درخواست عضویت</button>')+'</div></div>').join(''):'<div class="card">هنوز قبیله‌ای ساخته نشده؛ اولین قبیله را تو بساز.</div>';
+      h+=(data.clans||[]).length?(data.clans||[]).map(x=>'<div class="res"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(x.color||'#d4af37')+';border-radius:7px;padding:5px 8px">'+escSocial(x.emblem||'🏳️')+'</span><div><b>'+escSocial(x.name)+'</b><br><span style="color:var(--dim);font-size:11px">👑 '+escSocial(x.owner_name||'—')+' • '+x.member_count+'/15 عضو</span></div><div class="meta">'+(x.is_member?'<span class="chip">عضو</span>':x.member_count>=15?'<span class="chip">تکمیل</span>':'<button class="btn sm" onclick="onlineClanRequest(\''+x.id+'\')">درخواست عضویت</button>')+'</div></div>').join(''):'<div class="card">هنوز قبیله‌ای ساخته نشده؛ اولین قبیله را تو بساز.</div>';
     }else{
       h+='<div class="card hero"><div class="bhead"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(mine.color||'#d4af37')+';border-radius:8px;padding:5px 9px">'+escSocial(mine.emblem||'🏳️')+'</span><b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/15 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده قبیله</button>'+(mine.owner_player_id===data.playerId?'<button class="btn wide ghost" onclick="onlineClanDisband()">🗑 انحلال قبیله</button>':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از قبیله</button>')+'</div>';
       if(mine.owner_player_id===data.playerId){
@@ -734,6 +734,7 @@ if(cur==='detail'||cur==='campSetup'){
       if(site&&it.aura!==null)h+='<div class="q">🔮 هاله‌ی آیتم: '+(it.aura?'<b style="color:var(--gold)">احتمالاً نشان ارتقا دارد ✨</b>':'احتمالاً ندارد')+' (دقت '+(spyB>=0.9?'۱۰۰':'۶۰')+'٪)</div>';
       h+='<div class="q" style="color:var(--dim)">🕵️ اطلاعات '+Math.floor((now-S.intel[t.id].t)/60000)+' دقیقه پیش — پس از ۱۰ دقیقه منقضی می‌شود</div>';}
     h+='</div>';
+    if(t.isRealPlayer)h+='<div class="card">⚔️ هدف، بازیکن واقعی است. صفحه آماده‌سازی حمله باز می‌شود، اما نبرد بازیکن‌به‌بازیکن هنوز در موتور سروری فعال نشده؛ فعلاً اعزام به این هدف غیرفعال است تا نیرویی از دست نرود.</div>';
     h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
       +'<div class="q">اگر جاسوس‌های دشمن بیشتر یا قوی‌تر باشند، جاسوسی لو می‌رود و جاسوس‌هایت کشته می‌شوند. هزینه: ⚡'+ENERGY.spy+'</div>'
       +'<div class="row"><input class="qin" type="number" min="1" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
@@ -758,7 +759,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<input type="number" min="0" max="'+S.troops[tid]+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
       +'<button class="btn sm ghost" onclick="selMax(\''+tid+'\')">MAX</button></div>';}).join('');
     h+='<div class="card"><div id="selTotals"></div>'
-      +(isSetup?'<button class="btn wide" onclick="deployCamp()">⛺ برپایی کمپ</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
+      +(isSetup?'<button class="btn wide" onclick="deployCamp()">⛺ برپایی کمپ</button>':'<button class="btn wide" '+(t.isRealPlayer?'disabled':'')+' onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'نبرد بازیکن‌به‌بازیکن به‌زودی':'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
   B.innerHTML=h;updateDetailTotals();return;}
 if(cur==='cmd'){
   const c=ensureCmd(S),lv=S.buildings.find(b=>b.type==='keep')?.level||1,busy=busyCmds(S),nextTok=TOKEN_LEVELS.find(L=>!c.granted.includes(L));
