@@ -62,6 +62,7 @@ test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>
   assert.match(wallet,/gold_spend_receipts/);
   assert.match(wallet,/INSERT INTO gold_ledger/);
   assert.match(app,/spendOnlineGold\(amount,reason/);
+  assert.match(app,/__RISE_GOLD_SPENDING/);
   assert.doesNotMatch(app,/S\.resources\.gold\s*-=\s*/);
   assert.match(api,/spendGold:\(amount,reason/);
 });
