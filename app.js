@@ -414,7 +414,7 @@ async function renderOnlineClan(){
     B.innerHTML=h;
   }catch(e){B.innerHTML='<div class="card">خطا در دریافت قبیله‌ها: '+escSocial(e.message)+'</div>';}
 }
-window.onlineClanCreate=async()=>{const name=$('onlineClanName')?.value.trim();if(!name)return toast('نام قبیله را وارد کن');try{await ONLINE.api.createClan(name);toast('قبیله ساخته شد');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanCreate=async()=>{const name=$('onlineClanName')?.value.trim();if(!name)return toast('نام قبیله را وارد کن');try{await ONLINE.api.createClan(name);toast('قبیله ساخته شد');renderOnlineClan();refreshOnlineMap();}catch(e){if(String(e.message).includes('already_in_clan')){toast('عضویت قبلی قبیله بازیابی شد');renderOnlineClan();refreshOnlineMap();}else toast('خطا: '+e.message);}};
 window.onlineClanRequest=async id=>{try{await ONLINE.api.clanAction(id,'request');toast('درخواست عضویت ثبت شد');renderOnlineClan();}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanReview=async(id,action)=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m)return;try{await ONLINE.api.clanAction(m.id,action,{requestId:id});renderOnlineClan();toast(action==='approve'?'عضویت تأیید شد':'درخواست رد شد');}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanLeave=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('از قبیله خارج می‌شوی؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'leave');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
