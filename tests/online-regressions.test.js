@@ -67,6 +67,21 @@ test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>
   assert.match(api,/spendGold:\(amount,reason/);
 });
 
+test('online leaderboard sync validates and stores real-player troop power and monotonic kills',()=>{
+  assert.match(worker,/api\/game\/leaderboard\/sync/);
+  assert.match(worker,/allowedPower = \{ swordsman:12/);
+  assert.match(worker,/GREATEST\(COALESCE\(\(p\.state->'leaderboard'->>'kills'\)::bigint,0\),\$4::bigint\)/);
+  assert.match(app,/syncLeaderboard\(onlineLeaderboardPayload\(\)\)/);
+  assert.match(app,/power:Number\(lb\.power\)/);
+  assert.match(app,/kills:Number\(lb\.kills\)/);
+});
+
+test('leaderboard power includes troops at home, on marches, and in camps',()=>{
+  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/export function ownedArmy/);
+  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/for\(const march of S\.marches\|\|\[\]\)add\(march\.army\)/);
+  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/for\(const camp of S\.camps\|\|\[\]\)add\(camp\.army\)/);
+});
+
 test('social clan lifecycle has atomic owner transfer and disband actions',()=>{
   const migration=fs.readFileSync(new URL('../online/worker/migrations/005_social_integrity.sql',import.meta.url),'utf8');
   assert.match(worker,/\(request\|approve\|reject\|leave\|kick\|transfer\|disband\)/);
