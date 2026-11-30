@@ -123,6 +123,16 @@ function setViewUI(v){R.setView(v);const b=$('btnView');if(b)b.innerHTML='<img s
 window.toggleView=()=>{setViewUI(R.view==='world'?'castle':'world');};
 function canPay(c){for(const k in c)if((S.resources[k]||0)<c[k])return false;return true;}
 function pay(c){for(const k in c)S.resources[k]-=c[k];}
+async function spendOnlineGold(amount,reason){
+  try{
+    const result=await ONLINE.api.spendGold(amount,reason,'main');
+    if(!result.ok){if(Number.isFinite(Number(result.gold)))S.resources.gold=Number(result.gold);toast('🪙 سکه کافی نیست');updTop();return null;}
+    return Number(result.gold)||0;
+  }catch(e){
+    if(Number.isFinite(Number(e.payload?.gold)))S.resources.gold=Number(e.payload.gold);
+    toast('خرج سکه ثبت نشد: '+e.message);updTop();return null;
+  }
+}
 
 // ================= UPGRADES =================
 window.upg=(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
@@ -131,45 +141,32 @@ window.upg=(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
   if(S.upgrades.find(u=>u.id===id))return toast('این ساختمان در حال ارتقاست');
   pay(c);S.upgrades.push({id,type:b.type,left:upgradeTime(b.type,b.level),total:upgradeTime(b.type,b.level)});
   save(S);renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
-window.speedUp=(id)=>{const u=S.upgrades.find(x=>x.id===id);if(!u)return;
-  const cost=speedCost(u.left);if(S.resources.gold<cost)return toast('🪙 سکه کافی نیست ('+cost+' لازم)');
-  S.resources.gold-=cost;S.upgrades=S.upgrades.filter(x=>x.id!==id);
-  const b=S.buildings.find(x=>x.id===id);if(b)b.level++;bump(S,'upgraded');
-  save(S);renderSheet();updTop();toast('⚡ ارتقا فوری تکمیل شد! (-'+cost+'🪙)');};
-window.speedAll=()=>{if(!S.upgrades.length)return toast('ارتقایی در جریان نیست');
+window.speedUp=async(id)=>{const u=S.upgrades.find(x=>x.id===id);if(!u)return;
+  const cost=speedCost(u.left);const balance=await spendOnlineGold(cost,'speed_up');if(balance===null)return;S.resources.gold=balance;
+  S.upgrades=S.upgrades.filter(x=>x.id!==id);const b=S.buildings.find(x=>x.id===id);if(b)b.level++;bump(S,'upgraded');
+  save(S);renderSheet();updTop();toast('⚡ ارتقا فوری تکمیل شد! (-'+cost+'🪙)');};window.speedAll=async()=>{if(!S.upgrades.length)return toast('ارتقایی در جریان نیست');
   let total=0;for(const u of S.upgrades)total+=speedCost(u.left);
-  if(S.resources.gold<total)return toast('🪙 سکه کافی نیست ('+total+' لازم)');
-  S.resources.gold-=total;
+  const balance=await spendOnlineGold(total,'speed_all');if(balance===null)return;S.resources.gold=balance;
   for(const u of S.upgrades){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;}
-  bump(S,'upgraded',S.upgrades.length);S.upgrades=[];save(S);renderSheet();updTop();toast('⚡ همه ارتقاها فوری شد (-'+total+'🪙)');};
-
-// ================= TRAINING =================
-window.train=(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
+  bump(S,'upgraded',S.upgrades.length);S.upgrades=[];save(S);renderSheet();updTop();toast('⚡ همه ارتقاها فوری شد (-'+total+'🪙)');};window.train=(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
   const cost={};for(const k in T.cost)cost[k]=T.cost[k]*count;
   if(!canPay(cost))return toast('منابع کافی نیست');
   pay(cost);const lvl=(S.buildings.find(b=>b.id===barId)?.level||1);
   const total=T.time*Math.pow(count,0.7)/(1+lvl*0.22)*10;
   S.training[barId].push({tid,count,left:total,total});save(S);renderSheet();
   toast('⚔ '+count+'× '+T.name+' به صف رفت');};
-window.instantTrain=(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
-  const cost={};for(const k in T.cost)cost[k]=T.cost[k]*count;
-  if(!canPay(cost))return toast('منابع کافی نیست');
-  const lvl=(S.buildings.find(b=>b.id===barId)?.level||1);
-  const t=T.time*Math.pow(count,0.7)/(1+lvl*0.22)*10;
-  const gc=speedCost(t);if(S.resources.gold<gc)return toast('🪙 سکه کافی نیست ('+gc+' لازم)');
-  S.resources.gold-=gc;pay(cost);S.troops[tid]=(S.troops[tid]||0)+count;bump(S,'trained',count);
-  save(S);renderSheet();updTop();toast('⚡ '+count+'× '+T.name+' لحظه‌ای آماده شد (-'+gc+'🪙)');};
-window.cancelQ=(barId,i)=>{const q=S.training[barId]?.[i];if(!q)return;const T=TROOPS[q.tid];
+window.instantTrain=async(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
+  const cost={};for(const k in T.cost)cost[k]=T.cost[k]*count;if(!canPay(cost))return toast('منابع کافی نیست');
+  const lvl=(S.buildings.find(b=>b.id===barId)?.level||1),t=T.time*Math.pow(count,0.7)/(1+lvl*0.22)*10,gc=speedCost(t);
+  const balance=await spendOnlineGold(gc,'instant_train');if(balance===null)return;S.resources.gold=balance;
+  pay(cost);S.troops[tid]=(S.troops[tid]||0)+count;bump(S,'trained',count);
+  save(S);renderSheet();updTop();toast('⚡ '+count+'× '+T.name+' لحظه‌ای آماده شد (-'+gc+'🪙)');};window.cancelQ=(barId,i)=>{const q=S.training[barId]?.[i];if(!q)return;const T=TROOPS[q.tid];
   for(const k in T.cost)S.resources[k]+=Math.floor(T.cost[k]*q.count*0.7);S.training[barId].splice(i,1);save(S);renderSheet();};
-window.finishQ=(barId)=>{const q=S.training[barId];if(!q||!q.length)return;
+window.finishQ=async(barId)=>{const q=S.training[barId];if(!q||!q.length)return;
   let tLeft=0;for(const j of q)tLeft+=j.left;const gc=speedCost(tLeft);
-  if(S.resources.gold<gc)return toast('🪙 سکه کافی نیست ('+gc+' لازم)');
-  S.resources.gold-=gc;
+  const balance=await spendOnlineGold(gc,'finish_training');if(balance===null)return;S.resources.gold=balance;
   for(const j of q){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'trained',j.count);}
-  S.training[barId]=[];save(S);renderSheet();updTop();toast('⚡ کل صف فوری تحویل شد (-'+gc+'🪙)');};
-
-// ================= HOSPITAL =================
-window.heal=(tid,count)=>{const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
+  S.training[barId]=[];save(S);renderSheet();updTop();toast('⚡ کل صف فوری تحویل شد (-'+gc+'🪙)');};window.heal=(tid,count)=>{const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
   const cost=healCost(tid,n,homeFx(S,'heal')*1.2);if(!canPay(cost))return toast('منابع کافی نیست');
   pay(cost);S.wounded[tid]-=n;if(S.wounded[tid]<=0)delete S.wounded[tid];
   const total=healTime(tid,n,hospitalLevel(S));S.healing.push({tid,count:n,left:total,total});
@@ -179,12 +176,10 @@ window.healAll=()=>{const tids=Object.keys(S.wounded);if(!tids.length)return;
   if(!canPay(tot))return toast('منابع کافی نیست');pay(tot);
   for(const t of tids){const n=S.wounded[t];S.healing.push({tid:t,count:n,left:healTime(t,n,hospitalLevel(S)),total:healTime(t,n,hospitalLevel(S))});}
   S.wounded={};save(S);renderSheet();updTop();toast('🏥 درمان همه مجروحان شروع شد');};
-window.finishHeal=()=>{if(!S.healing.length)return;let left=0;for(const j of S.healing)left+=j.left;
-  const gc=speedCost(left);if(S.resources.gold<gc)return toast('🪙 سکه کافی نیست ('+gc+' لازم)');
-  S.resources.gold-=gc;
+window.finishHeal=async()=>{if(!S.healing.length)return;let left=0;for(const j of S.healing)left+=j.left;
+  const gc=speedCost(left);const balance=await spendOnlineGold(gc,'finish_heal');if(balance===null)return;S.resources.gold=balance;
   for(const j of S.healing){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'healed',j.count);}
-  S.healing=[];save(S);renderSheet();updTop();toast('⚡ همه مجروحان فوری درمان شدند (-'+gc+'🪙)');};
-window.cancelHeal=(i)=>{const j=S.healing[i];if(!j)return;
+  S.healing=[];save(S);renderSheet();updTop();toast('⚡ همه مجروحان فوری تحویل شدند (-'+gc+'🪙)');};window.cancelHeal=(i)=>{const j=S.healing[i];if(!j)return;
   const c=healCost(j.tid,j.count);for(const k in c)S.resources[k]+=Math.floor(c[k]*0.7);
   S.wounded[j.tid]=(S.wounded[j.tid]||0)+j.count;S.healing.splice(i,1);save(S);renderSheet();};
 
@@ -263,10 +258,9 @@ window.doSpy=(id)=>{const t=getTarget(id);if(!t)return;
   if(r.ok){addLog(S,'info','🕵️ جاسوسی از '+t.name+' موفق بود — اطلاعات تا ۱۰ دقیقه معتبر'+(r.lost?' ('+r.lost+' جاسوس از دست رفت)':''));toast('🕵️ جاسوسی موفق: اطلاعات '+t.name+' آشکار شد');}
   else{addLog(S,'lose','🕵️ جاسوسی از '+t.name+' لو رفت — جاسوس‌های دشمن قوی‌تر بودند ('+r.lost+' جاسوس کشته شد)');toast('🕵️ جاسوس‌هایت لو رفتند! جاسوس بیشتر یا قوی‌تر بفرست');}
   save(S);updTop();renderSheet();};
-window.speedMarch=(idx)=>{const m=S.marches[idx];if(!m)return;
-  const gc=speedCost(m.travelLeft);if(S.resources.gold<gc)return toast('🪙 سکه کافی نیست ('+gc+' لازم)');
-  S.resources.gold-=gc;m.travelLeft=0;save(S);toast('⚡ لشکر فوری رسید (-'+gc+'🪙)');};
-window.cancelMarch=(idx)=>{const m=S.marches[idx];if(!m)return;
+window.speedMarch=async(idx)=>{const m=S.marches[idx];if(!m)return;
+  const gc=speedCost(m.travelLeft);const balance=await spendOnlineGold(gc,'march_speed');if(balance===null)return;S.resources.gold=balance;
+  m.travelLeft=0;save(S);updTop();toast('⚡ لشکر فوری رسید (-'+gc+'🪙)');};window.cancelMarch=(idx)=>{const m=S.marches[idx];if(!m)return;
   for(const tid in m.army)S.troops[tid]=(S.troops[tid]||0)+m.army[tid];
   S.marches.splice(idx,1);save(S);renderSheet();toast('لشکر فراخوانده شد');};
 
@@ -463,8 +457,8 @@ function renderShop(){const B=$('sheetBody');
     '<div class="stat" style="cursor:pointer" onclick="doBuy(\''+k+'\')"><div style="font-size:26px">'+it.icon+'</div>'+it.name+'<br><b style="color:var(--gold)">'+it.cost+'🪙</b></div>').join('')+'</div>'
     +'<div class="q" style="justify-content:center;margin-top:8px">روی هر کالا بزن تا با سکه خریده شود • موجودی: '+fmt(S.resources.gold)+'🪙</div>';
   B.innerHTML=h;}
-window.doBuy=k=>{const r=buyItem(S,k);if(!r.ok)return toast(r.msg);
-  updTop();renderSheet();toast('🛒 خرید با موفقیت انجام شد');};
+window.doBuy=async k=>{const item=SHOP[k];if(!item)return;const balance=await spendOnlineGold(item.cost,'clan_shop');if(balance===null)return;S.resources.gold=balance;
+  const r=buyItem(S,k);if(!r.ok){toast(r.msg);return;}updTop();renderSheet();toast('🛒 خرید با موفقیت انجام شد');};
 
 // ---------- تب‌های پیام‌رسان ----------
 const MSG_TABS=[['inbox','چت‌ها'],['reports','گزارش‌ها'],['sys','سیستم']];
@@ -909,7 +903,7 @@ function renderProfile(){
   B.innerHTML=h;
 }
 window.chooseAvatar=id=>{const p=S.profile||{};if(!BASE_AVATARS.some(a=>a.id===id)&&!(p.unlockedHeroSkins||[]).includes(id))return toast('این اسکین هنوز آزاد نشده است');p.avatarId=id;S.profile=p;save(S);renderSheet();updateDrawerUser();};
-window.buyProfileFrame=id=>{const f=PROFILE_FRAMES.find(x=>x.id===id);if(!f)return;const p=S.profile||(S.profile={});p.unlockedFrames=Array.isArray(p.unlockedFrames)?p.unlockedFrames:[];if(!p.unlockedFrames.includes(id)){if(S.resources.gold<f.cost)return toast('سکه کافی نیست');S.resources.gold-=f.cost;p.unlockedFrames.push(id);}p.frameId=id;save(S);updTop();renderSheet();toast('قاب پروفایل فعال شد');};
+window.buyProfileFrame=async id=>{const f=PROFILE_FRAMES.find(x=>x.id===id);if(!f)return;const p=S.profile||(S.profile={});p.unlockedFrames=Array.isArray(p.unlockedFrames)?p.unlockedFrames:[];if(!p.unlockedFrames.includes(id)){const balance=await spendOnlineGold(f.cost,'profile_frame');if(balance===null)return;S.resources.gold=balance;p.unlockedFrames.push(id);}p.frameId=id;save(S);updTop();renderSheet();toast('قاب پروفایل فعال شد');};
 window.chooseCastleSkin=id=>{const p=S.profile||{};if(!(p.unlockedCastleSkins||[]).includes(id))return toast('این اسکین قلعه هنوز آزاد نشده است');p.castleSkinId=id;S.profile=p;save(S);renderSheet();};
 window.saveProfile=()=>{
   const name=$('profileName')?.value.trim()||'';
