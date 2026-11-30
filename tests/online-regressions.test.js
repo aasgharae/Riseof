@@ -84,7 +84,7 @@ test('leaderboard power includes troops at home, on marches, and in camps',()=>{
 
 test('social clan lifecycle has atomic owner transfer and disband actions',()=>{
   const migration=fs.readFileSync(new URL('../online/worker/migrations/005_social_integrity.sql',import.meta.url),'utf8');
-  assert.match(worker,/\(request\|approve\|reject\|leave\|kick\|transfer\|disband\|customize\)/);
+  assert.match(worker,/\(request\|approve\|reject\|leave\|kick\|transfer\|disband\|customize\|invite\)/);
   assert.match(worker,/action === "transfer"/);
   assert.match(worker,/action === "disband"/);
   assert.match(worker,/WITH locked AS/);
