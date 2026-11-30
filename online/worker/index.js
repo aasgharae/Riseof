@@ -176,7 +176,7 @@ async function handleAdminTelegramCommand(message, commandText, env) {
     "SELECT 1 FROM game_admins WHERE telegram_id=$1::bigint LIMIT 1", [actor]
   )).length > 0;
 
-  const adminCommands = new Set(["/helpadmin","/gold","/resource","/player","/ban","/unban","/admins","/admin","/season"]);
+  const adminCommands = new Set(["/helpadmin","/gold","/resource","/player","/ban","/unban","/admins","/admin","/season","/audit"]);
   if (!adminCommands.has(command)) return false;
   if (message.chat.type !== "private") {
     await reply("🔒 دستورات مدیریتی فقط در گفتگوی خصوصی ربات اجرا می‌شوند.");
@@ -194,7 +194,7 @@ async function handleAdminTelegramCommand(message, commandText, env) {
       "/resource wood 5000 PLAYER_ID — افزودن منبع\n" +
       "منابع: food, wood, stone, iron\n" +
       "/player PLAYER_ID — اطلاعات بازیکن\n/ban PLAYER_ID — مسدودکردن\n/unban PLAYER_ID — رفع مسدودی\n" +
-      "/admins — فهرست مدیرها\n" +
+      "/admins — فهرست مدیرها\n/audit 10 — گزارش آخرین عملیات مدیریتی\n" +
       "/admin add TELEGRAM_ID — افزودن مدیر (فقط مالک)\n/admin remove TELEGRAM_ID — حذف مدیر (فقط مالک)\n" +
       "/season 45 — آغاز شماره فصل بعد با مدت ۴۵ روز (فقط مالک؛ پیشرفت بازیکنان پاک نمی‌شود)"
     );
@@ -229,6 +229,27 @@ async function handleAdminTelegramCommand(message, commandText, env) {
       [actor,"admin_"+action,JSON.stringify({telegram_id:target})]
     );
     await reply(action === "add" ? "✅ مدیر اضافه شد: " + target : "✅ دسترسی مدیر حذف شد: " + target);
+    return true;
+  }
+
+  if (command === "/audit") {
+    const limit = Number(parts[1] || 10);
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 20) {
+      await reply("تعداد گزارش باید بین ۱ تا ۲۰ باشد. نمونه: /audit 10");
+      return true;
+    }
+    const rows = await adminSql.query(
+      "SELECT a.action,a.actor_telegram_id::text,a.details,a.created_at,p.display_name " +
+      "FROM admin_audit_log a LEFT JOIN players p ON p.id=a.target_player_id " +
+      "ORDER BY a.created_at DESC LIMIT $1",
+      [limit]
+    );
+    const lines = rows.map(x => {
+      const when = new Date(x.created_at).toLocaleString("fa-IR",{timeZone:"Asia/Tehran"});
+      return "• " + x.action + " | " + (x.display_name || x.details?.telegram_id || "—") +
+        " | مدیر: " + x.actor_telegram_id + " | " + when;
+    });
+    await reply("📋 گزارش عملیات مدیریتی\n\n" + (lines.length ? lines.join("\n") : "گزارشی ثبت نشده است."));
     return true;
   }
 
@@ -489,12 +510,14 @@ export default {
           "to_regclass('public.social_clan_requests') IS NOT NULL AS social_clan_requests, " +
           "to_regclass('public.chat_messages') IS NOT NULL AS chat_messages, " +
           "to_regclass('public.system_settings') IS NOT NULL AS system_settings, " +
+          "to_regclass('public.game_admins') IS NOT NULL AS game_admins, " +
+          "to_regclass('public.admin_audit_log') IS NOT NULL AS admin_audit_log, " +
           "to_regclass('public.gold_spend_receipts') IS NOT NULL AS gold_spend_receipts, " +
           "to_regprocedure('rise_spend_gold(uuid,text,uuid,bigint,text)') IS NOT NULL AS gold_spend_function, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='social_clan_id') AS players_social_clan_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='chat_messages' AND column_name='archived_at') AS chat_archive_columns"
         );
-        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","gold_spend_receipts","gold_spend_function","players_social_clan_id","chat_archive_columns"];
+        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","players_social_clan_id","chat_archive_columns"];
         const missing = required.filter(key => schema[0]?.[key] !== true);
         return json({
           ok: missing.length === 0,
