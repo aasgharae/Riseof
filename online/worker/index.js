@@ -167,7 +167,7 @@ async function telegramWebhook(request, env) {
       "INSERT INTO system_settings(key,value,updated_at) VALUES('chat_archive_chat_id',$1,now()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=now()",
       [String(message.chat.id)]
     );
-    await telegramApi("sendMessage", env, { chat_id: message.chat.id, text: "✅ این گروه به‌عنوان آرشیو رسمی چت‌های RISE ثبت شد. پیام‌های خصوصی، عمومی و قبیله‌ای به اینجا ارسال می‌شوند." });
+    await telegramApi("sendMessage", env, { chat_id: message.chat.id, text: "✅ این گروه به‌عنوان آرشیو رسمی چت‌های RISE ثبت شد. پیام‌های خصوصی و قبیله‌ای به اینجا ارسال می‌شوند." });
     return json({ ok: true, archiveConfigured: true });
   }
   let reply = "به RISE خوش آمدی. برای شروع، بازی را از دکمه زیر باز کن.";
