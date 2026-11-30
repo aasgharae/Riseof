@@ -550,7 +550,7 @@ window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await 
 let msgsTab='inbox',msgsPeer=null,cur='build',atkSort='near',searchQ='',boardTab='power',trainBar='bar-1',trainCls='all',trainQty=100,qTab='daily',selCmd=null,detailCamp=null,spyN=10,campDraft=null,profileTargetTribeId=null,profileTargetId=null;
 function costStr(c){return Object.entries(c).map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+' '+fmt(v)).join('  ');}
 function prodStr(t,l){const p=buildingProd(t,l);const e=Object.entries(p);if(!e.length)return'—';
-  return e.map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+'+'+fmt(v*60)+'/د').join('  ');}
+  return e.map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+'+'+fmt(v*20)+'/د').join('  ');}
 function sortedTribes(){
   let list=[...S.tribes];
   if(atkSort==='near')list.sort((a,b)=>dist(a)-dist(b));
