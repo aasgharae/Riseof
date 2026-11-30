@@ -743,7 +743,7 @@ export default {
 
         if (action === "customize") {
           if (clan.owner_player_id !== me.player_id) return json({error:"clan_owner_only"},403,cors);
-          const name = String(body.name || "").trim().replace(/\\s+/g," ");
+          const name = String(body.name || "").trim().replace(/\s+/g," ");
           const emblem = String(body.emblem || "").trim();
           const color = String(body.color || "").trim();
           if (name.length < 3 || name.length > 24) return json({error:"invalid_clan_name"},400,cors);
