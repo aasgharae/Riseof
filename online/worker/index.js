@@ -153,7 +153,7 @@ async function telegramWebhook(request, env) {
   const message = update.message || update.edited_message;
   if (!message?.chat?.id || typeof message.text !== "string") return json({ ok: true });
   const text = message.text.trim();
-  if (/^\/setarchive(?:@\\w+)?(?:\\s|$)/i.test(text)) {
+  if (/^\/setarchive(?:@\w+)?(?:\s|$)/i.test(text)) {
     if (String(message.from?.id || "") !== OWNER_TELEGRAM_ID) {
       await telegramApi("sendMessage", env, { chat_id: message.chat.id, text: "⛔ فقط مالک بازی می‌تواند مقصد آرشیو را تنظیم کند." });
       return json({ ok: true });
@@ -247,7 +247,6 @@ async function archivePendingChatMessages(env) {
 }
 
 export default {
-  async fetch(request, env) {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
   },
