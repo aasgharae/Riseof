@@ -419,6 +419,7 @@ export default {
       }
       return json({ error: "not_found" }, 404, cors);
     } catch (error) {
+      if (error?.code === "23505") return json({ error: "clan_name_taken_or_membership_conflict" }, 409, cors);
       const known = new Set([
         "invalid_init_data","invalid_hash","hash_mismatch","init_data_expired","invalid_user",
         "account_unavailable","world_not_available","bot_token_not_configured","session_secret_too_short","channel_membership_required",
