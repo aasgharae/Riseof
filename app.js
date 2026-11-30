@@ -1108,7 +1108,13 @@ async function refreshOnlineMap(){
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
     if(cur==='board')renderSheet();
-    else if(cur==='msgs'&&msgsTab==='inbox'&&$('privateComposeInput')!==document.activeElement&&$('privatePeerSelect')!==document.activeElement)renderSheet();
+    else if(cur==='msgs'&&msgsTab==='inbox'&&$('privateComposeInput')!==document.activeElement&&$('privatePeerSelect')!==document.activeElement){
+      const draft=$('privateComposeInput')?.value||'',selected=$('privatePeerSelect')?.value||'';
+      renderSheet();
+      const nextInput=$('privateComposeInput'),nextSelect=$('privatePeerSelect');
+      if(nextInput)nextInput.value=draft;
+      if(nextSelect&&selected)nextSelect.value=selected;
+    }
   }catch(error){console.warn('online_map_refresh_failed',error?.message||error);}
 }
 refreshOnlineMap();
