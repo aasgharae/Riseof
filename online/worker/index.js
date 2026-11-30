@@ -656,9 +656,11 @@ export default {
         if (!me.length) return json({error:"player_not_found_in_world"},404,cors);
         const clans = await sql.query(
           "SELECT c.id::text,c.name,c.owner_player_id::text,op.display_name AS owner_name,COUNT(cm.player_id)::int AS member_count, " +
+          "COALESCE(SUM(COALESCE(NULLIF(p.state->'leaderboard'->>'power','')::bigint,0)),0)::text AS power, " +
           "bool_or(cm.player_id=$2::uuid) AS is_member " +
           "FROM social_clans c JOIN players op ON op.id=c.owner_player_id LEFT JOIN social_clan_members cm ON cm.clan_id=c.id " +
-          "WHERE c.world_id=$1::uuid GROUP BY c.id,op.display_name ORDER BY COUNT(cm.player_id) DESC,c.created_at",
+          "LEFT JOIN players p ON p.id=cm.player_id " +
+          "WHERE c.world_id=$1::uuid GROUP BY c.id,op.display_name ORDER BY COALESCE(SUM(COALESCE(NULLIF(p.state->'leaderboard'->>'power','')::bigint,0)),0) DESC,c.created_at",
           [me[0].world_id,me[0].player_id]);
         const members = me[0].social_clan_id ? await sql.query(
           "SELECT cm.player_id::text,cm.role,p.display_name,p.state FROM social_clan_members cm JOIN players p ON p.id=cm.player_id WHERE cm.clan_id=$1::uuid ORDER BY CASE WHEN cm.role='owner' THEN 0 ELSE 1 END,cm.joined_at",
