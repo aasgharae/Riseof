@@ -1,7 +1,7 @@
 import{connectRiseOnline}from'./online/client/bootstrap.js';
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
-import{SAVE_KEY,freshState,load,save,storageCap,addLog,setPlayerStorageId}from'./state.js';
+import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
 import{armyPower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
 import{hospitalLevel,woundedCount,healingCount,addWounded,healCost,healTime}from'./hospital.js';
 import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid}from'./npc.js';
@@ -114,7 +114,7 @@ function updBadges(){
     mb.hidden=!u;mb.textContent=u>9?'9+':u;}
   if(al){if(inc.length){const r=inc.reduce((a,b)=>a.left<b.left?a:b);al.hidden=false;
     al.textContent='⚠️ حمله '+r.name+' — '+formatDuration(r.left)+' تا رسیدن • ⚔'+fmt(r.power)+' در برابر دفاع شما ⚔'+fmt(armyPower(S.troops));}else al.hidden=true;}}
-function updTop(){updBadges();const cap=storageCap(S);for(const k in S.resources)S.resources[k]=Math.min(S.resources[k],cap);
+function updTop(){updBadges();
 if($('res-food')){$('res-food').innerHTML='<img src="assets/ui/food.svg" alt="">'+fmt(S.resources.food);$('res-wood').innerHTML='<img src="assets/ui/wood.svg" alt="">'+fmt(S.resources.wood);$('res-stone').innerHTML='<img src="assets/ui/stone.svg" alt="">'+fmt(S.resources.stone);$('res-iron').innerHTML='<img src="assets/ui/iron.svg" alt="">'+fmt(S.resources.iron);$('res-gold').innerHTML='<img src="assets/ui/gold.svg" alt="">'+fmt(S.resources.gold);
 const keepLv=S.buildings.find(b=>b.type==='keep')?.level||1;
 $('dayLabel').textContent='🏰Lv'+keepLv+' • ⚔'+fmt(armyPower(S.troops))+' • 👥'+fmt(armyCount(S.troops));}}
@@ -818,6 +818,16 @@ if(cur==='msgs'){
   else{ // inbox: لیست بازیکنان
     const L=(ONLINE?others(S).filter(p=>p.isRealPlayer):others(S)).map(p=>({p,u:unreadFor(S,p.id),last:(S.chats[p.id]||[]).at(-1)}))
       .sort((a,b)=>(b.last?.t||0)-(a.last?.t||0));
+    if(ONLINE){
+      h+='<div class="card hero"><div class="bhead">✉️ <b>ارسال پیام خصوصی جدید</b></div>';
+      if(L.length){
+        h+='<div class="row"><select id="privatePeerSelect" class="sinput" style="flex:1;min-width:0"><option value="">انتخاب بازیکن مقصد…</option>'+L.map(({p})=>'<option value="'+escSocial(p.id)+'">'+escSocial(p.name)+(p.online?' • آنلاین':'')+'</option>').join('')+'</select></div>'
+          +'<div class="row"><input id="privateComposeInput" class="sinput" maxlength="500" placeholder="پیامت را اینجا بنویس…" style="flex:1;min-width:0"><button class="btn" onclick="sendPrivateCompose()">ارسال</button></div>';
+      }else{
+        h+='<div class="q">هنوز بازیکن دیگری در جهان نیست. وقتی بازیکن دیگری وارد جهان شود، می‌توانی از همین‌جا به او پیام بدهی.</div>';
+      }
+      h+='</div>';
+    }
     h+=L.length?L.map(({p,u,last})=>{
       const blocked=p.blocked,cb=p.chatBanned;
       return '<div class="res" onclick="openThread(\''+p.id+'\')">'
@@ -919,6 +929,19 @@ window.setAtkSort2=(k)=>{atkSort=k;renderSheet();};
 window.doSearch=(q)=>{searchQ=q;renderSheet();};
 window.setMsgsTab=k=>{msgsTab=k;renderSheet();};
 window.openThread=id=>{msgsPeer=id;msgsTab='thread';markRead(S,id);renderSheet();};
+window.sendPrivateCompose=async()=>{
+  const peerId=$('privatePeerSelect')?.value||'';
+  const input=$('privateComposeInput');
+  const message=(input?.value||'').trim();
+  if(!peerId)return toast('اول بازیکن مقصد را انتخاب کن');
+  if(!message)return toast('متن پیام را بنویس');
+  if(message.length>500)return toast('حداکثر طول پیام ۵۰۰ نویسه است');
+  try{
+    await ONLINE.api.sendChat({peerId,message});
+    msgsPeer=peerId;msgsTab='thread';renderSheet();
+    toast('پیام خصوصی ارسال شد');
+  }catch(e){toast('ارسال ناموفق: '+e.message);}
+};
 window.__refreshMsgs=()=>{if(cur==='msgs'&&!$('sheet').hidden)renderSheet();};
 window.sendChat=async()=>{const inp=$('chatIn');const txt=(inp&&inp.value||'').trim();if(!txt)return;if(ONLINE){if(!msgsPeer)return;try{await ONLINE.api.sendChat({peerId:msgsPeer,message:txt});if(inp)inp.value='';renderOnlineThread(msgsPeer);}catch(e){toast('ارسال ناموفق: '+e.message);}return;}
   const p=playerById(S,msgsPeer);if(!p)return;
@@ -1084,7 +1107,7 @@ async function refreshOnlineMap(){
         clanName:p.clan_name||'',clanId:p.clan_id||null,online:!!p.online,blocked:false,chatBanned:false,season:1};
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
-    if(cur==='board')renderSheet();
+    if(cur==='board'||(cur==='msgs'&&msgsTab==='inbox'))renderSheet();
   }catch(error){console.warn('online_map_refresh_failed',error?.message||error);}
 }
 refreshOnlineMap();
