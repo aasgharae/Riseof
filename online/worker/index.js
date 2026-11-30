@@ -561,12 +561,12 @@ export default {
             return result.length?json({ok:true},200,cors):json({error:"request_not_found"},404,cors);
           }
           const result = await sql.query(
-            "WITH locked AS (SELECT id FROM social_clans WHERE id=$1::uuid AND world_id=$4::uuid AND owner_player_id=$5::uuid FOR UPDATE), " +
+            "WITH locked AS (SELECT id FROM social_clans WHERE id=$1::uuid AND world_id=$3::uuid AND owner_player_id=$4::uuid FOR UPDATE), " +
             "pending AS (SELECT r.id,r.player_id FROM social_clan_requests r JOIN locked c ON c.id=r.clan_id " +
             "WHERE r.id=$2::uuid AND r.status='pending' FOR UPDATE), " +
             "capacity AS (SELECT COUNT(*)::int AS n FROM social_clan_members WHERE clan_id=$1::uuid), " +
             "candidate AS (SELECT p.id FROM players p JOIN pending q ON q.player_id=p.id,capacity " +
-            "WHERE p.world_id=$4::uuid AND p.social_clan_id IS NULL " +
+            "WHERE p.world_id=$3::uuid AND p.social_clan_id IS NULL " +
             "AND NOT EXISTS(SELECT 1 FROM social_clan_members old WHERE old.player_id=p.id) AND capacity.n<15), " +
             "joined AS (INSERT INTO social_clan_members(clan_id,player_id,role) " +
             "SELECT $1::uuid,id,'member' FROM candidate ON CONFLICT(player_id) DO NOTHING RETURNING player_id), " +
@@ -574,7 +574,7 @@ export default {
             "reviewed AS (UPDATE social_clan_requests r SET status='approved',reviewed_at=now() " +
             "FROM pending q,linked l WHERE r.id=q.id AND r.player_id=l.id RETURNING r.id) " +
             "SELECT id FROM reviewed",
-            [clanId,body.requestId,null,me.world_id,me.player_id]
+            [clanId,body.requestId,me.world_id,me.player_id]
           );
           if (result.length) return json({ok:true},200,cors);
           const count = await sql.query("SELECT COUNT(*)::int AS n FROM social_clan_members WHERE clan_id=$1::uuid",[clanId]);
