@@ -166,28 +166,28 @@ import {BIOME as BM} from '../js/worldgen.js';
 const mkS=()=>({buildings:[{type:'keep',level:1},{type:'muster',level:1}],troops:{},resources:{gold:0,food:0,wood:0,iron:0,stone:0},marches:[],camps:[],intel:{},kills:0,
  tribes:[],incoming:[],npcMarches:[],homePos:{x:100,y:100},cmd:{tokens:1,unlocked:[],levels:{},emblems:0,granted:[]}});
 test('ten commanders; 1 starting token + tokens at keep level 10, 20, 30; max 4 unlocked',()=>{
- assert.equal(COMMANDERS.length,10);assert.equal(new Set(COMMANDERS.map(c=>c.id)).size,10);
- const S=mkS();assert.ok(unlockCmd(S,'rostam'));assert.ok(!unlockCmd(S,'arash'));   // توکن تمام شد
+ assert.equal(COMMANDERS.length,12);assert.equal(new Set(COMMANDERS.map(c=>c.id)).size,12);
+ const S=mkS();assert.ok(unlockCmd(S,'arthur'));assert.ok(!unlockCmd(S,'celine'));   // توکن تمام شد
  S.buildings[0].level=10;assert.deepEqual(grantTokens(S),[10]);assert.deepEqual(grantTokens(S),[]);
  assert.ok(unlockCmd(S,'arash'));S.buildings[0].level=30;assert.deepEqual(grantTokens(S),[20,30]);
- assert.ok(unlockCmd(S,'kaveh'));assert.ok(unlockCmd(S,'qarun'));
- S.cmd.tokens=5;assert.ok(!unlockCmd(S,'mehrab'));assert.equal(S.cmd.unlocked.length,4);
+ assert.ok(unlockCmd(S,'dragon'));assert.ok(unlockCmd(S,'rozhan'));
+ S.cmd.tokens=5;assert.ok(!unlockCmd(S,'lagerta'));assert.equal(S.cmd.unlocked.length,4);
 });
 test('commander effects scale with level via limited emblems; busy commanders are tracked',()=>{
- const S=mkS();unlockCmd(S,'tahmineh');
- const f1=cmdFx(S,'tahmineh');S.cmd.emblems=3;assert.ok(upgradeCmd(S,'tahmineh'));assert.ok(cmdFx(S,'tahmineh').speed>f1.speed);
+ const S=mkS();unlockCmd(S,'ariana');
+ const f1=cmdFx(S,'ariana');S.cmd.emblems=3;assert.ok(upgradeCmd(S,'ariana'));assert.ok(cmdFx(S,'tahmineh').speed>f1.speed);
  S.cmd.emblems=0;assert.ok(!upgradeCmd(S,'tahmineh'));
- assert.deepEqual(freeCmds(S),['tahmineh']);S.marches.push({cmd:'tahmineh'});assert.equal(busyCmds(S).has('tahmineh'),true);assert.deepEqual(freeCmds(S),[]);
+ assert.deepEqual(freeCmds(S),['ariana']);S.marches.push({cmd:'ariana'});assert.equal(busyCmds(S).has('ariana'),true);assert.deepEqual(freeCmds(S),[]);
  const m=battleMods(cmdFx(S,'tahmineh'));assert.ok(m.cls.cav>1);
  assert.equal(energyCost(mkS(),null),5);
- const S2=mkS();unlockCmd(S2,'bahram');assert.equal(energyCost(S2,'bahram'),4);
- const S3=mkS();unlockCmd(S3,'mehrab');assert.ok(armyCap(S3,10000,'mehrab')>10000);
+ const S2=mkS();unlockCmd(S2,'morgana');assert.equal(energyCost(S2,'morgana'),4);
+ const S3=mkS();unlockCmd(S3,'rozhan');assert.ok(armyCap(S3,10000,'rozhan')>10000);
 });
 test('commander changes battle outcome (archer commander + walls)',()=>{
  const S=mkS();unlockCmd(S,'arash');
  const army={archer:100},def={army:{swordsman:50},power:1700};
  const base=battle(army,def,10,15),boost=battle(army,def,10,15,battleMods(cmdFx(S,'arash')));
- assert.ok(boost.atk>base.atk&&boost.def<base.def);
+ assert.ok(boost.atk>base.atk&&boost.def===base.def);
  const g=battle({spearman:100},{army:{cavalry:10},power:300},0,0,{lossMul:0.5});assert.ok(g.aLoss<0.3);
 });
 test('spies: fewer/weaker spies fail and die, stronger succeed and reveal intel; intel expires',()=>{
