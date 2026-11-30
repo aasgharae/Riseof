@@ -601,7 +601,7 @@ export default {
         const worldSlug = url.searchParams.get("world") || "main";
         const sql = neon(env.DATABASE_URL);
         const rows = await sql.query(
-          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,c.name AS clan_name,p.last_active_at,p.state, " +
+          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,c.name AS clan_name,c.emblem AS clan_emblem,c.color AS clan_color,p.last_active_at,p.state, " +
           "(p.last_active_at > now()-interval '5 minutes') AS online, " +
           "(row_number() OVER (ORDER BY p.created_at,p.id)-1)::int AS map_slot " +
           "FROM players p JOIN worlds w ON w.id=p.world_id LEFT JOIN social_clans c ON c.id=p.social_clan_id " +
@@ -655,7 +655,7 @@ export default {
         const me = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",[user.id,world]);
         if (!me.length) return json({error:"player_not_found_in_world"},404,cors);
         const clans = await sql.query(
-          "SELECT c.id::text,c.name,c.owner_player_id::text,op.display_name AS owner_name,COUNT(cm.player_id)::int AS member_count, " +
+          "SELECT c.id::text,c.name,c.emblem,c.color,c.owner_player_id::text,op.display_name AS owner_name,COUNT(cm.player_id)::int AS member_count, " +
           "COALESCE(SUM(COALESCE(NULLIF(p.state->'leaderboard'->>'power','')::bigint,0)),0)::text AS power, " +
           "bool_or(cm.player_id=$2::uuid) AS is_member " +
           "FROM social_clans c JOIN players op ON op.id=c.owner_player_id LEFT JOIN social_clan_members cm ON cm.clan_id=c.id " +
@@ -718,7 +718,7 @@ export default {
         if (!created.length) return json({error:"already_in_clan"},409,cors);
         return json({clan:created[0]},201,cors);
       }
-      const clanAction = url.pathname.match(/^\/api\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick|transfer|disband)$/i);
+      const clanAction = url.pathname.match(/^\/api\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick|transfer|disband|customize)$/i);
       if (clanAction && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({error:"unauthorized"},401,cors);
@@ -740,6 +740,20 @@ export default {
         );
         if (!clanRows.length) return json({error:"clan_not_found"},404,cors);
         const clan = clanRows[0];
+
+        if (action === "customize") {
+          if (clan.owner_player_id !== me.player_id) return json({error:"clan_owner_only"},403,cors);
+          const name = String(body.name || "").trim().replace(/\\s+/g," ");
+          const emblem = String(body.emblem || "").trim();
+          const color = String(body.color || "").trim();
+          if (name.length < 3 || name.length > 24) return json({error:"invalid_clan_name"},400,cors);
+          if (!emblem || [...emblem].length > 4 || emblem.length > 16) return json({error:"invalid_clan_emblem"},400,cors);
+          if (!/^#[0-9a-fA-F]{6}$/.test(color)) return json({error:"invalid_clan_color"},400,cors);
+          const duplicate = await sql.query("SELECT id FROM social_clans WHERE world_id=$1::uuid AND name_key=lower($2::text) AND id<>$3::uuid LIMIT 1",[me.world_id,name,clanId]);
+          if (duplicate.length) return json({error:"clan_name_taken"},409,cors);
+          const updated = await sql.query("UPDATE social_clans SET name=$2,name_key=lower($2::text),emblem=$3,color=$4 WHERE id=$1::uuid AND owner_player_id=$5::uuid RETURNING id::text,name,emblem,color",[clanId,name,emblem,color,me.player_id]);
+          return updated.length?json({ok:true,clan:updated[0]},200,cors):json({error:"clan_update_failed"},409,cors);
+        }
 
         if (action === "request") {
           if (me.social_clan_id) return json({error:"already_in_clan"},409,cors);
