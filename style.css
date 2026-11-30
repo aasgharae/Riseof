@@ -221,3 +221,12 @@ textarea.sinput{resize:vertical;line-height:1.8}
   #dock small{font-size:9px}
   #drawerPanel{width:min(350px,88vw)}
 }
+
+
+/* Online chat composer: keep the message field reachable on small screens and with the mobile keyboard open. */
+#sheetCard:has(.chatwrap){max-height:calc(100dvh - env(safe-area-inset-top,0px) - 8px)}
+.chatwrap{height:min(48dvh,420px);min-height:180px;min-width:0}
+.chatlog{min-height:0;overscroll-behavior:contain}
+.chatbar{position:sticky;bottom:0;z-index:3;flex:0 0 auto;background:var(--card);padding:8px 0 max(8px,env(safe-area-inset-bottom,0px));}
+.chatbar input{min-width:0}
+#privatePeerSelect{color:var(--txt)}
