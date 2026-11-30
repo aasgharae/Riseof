@@ -23,6 +23,7 @@ export function createRiseApi(baseUrl) {
     worlds:()=>request("/api/worlds"),
     snapshot:(world="main")=>request("/api/game/snapshot?world="+encodeURIComponent(world)),
     map:(world="main")=>request("/api/game/map?world="+encodeURIComponent(world)),
+    syncLeaderboard:(payload)=>request("/api/game/leaderboard/sync",{method:"POST",body:JSON.stringify({...payload,world:"main"})}),
     spendGold:(amount,reason,world="main")=>request("/api/game/gold/spend",{method:"POST",body:JSON.stringify({amount,reason,world,requestId:crypto.randomUUID()})}),
     command:(command)=>request("/api/game/command",{method:"POST",body:JSON.stringify({
       ...command,
