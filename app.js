@@ -536,7 +536,7 @@ function renderClanChat(){if(ONLINE){renderOnlineClanChat();return;}const B=$('s
     +'</div><div class="chatbar"><input id="clanChatIn" maxlength="200" placeholder="پیام به قبیله…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
   B.innerHTML=h;S.unreadClan=0;const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;
   const ci=$('clanChatIn');if(ci){ci.onkeydown=e=>{if(e.key==='Enter')window.sendClanChat();};ci.focus();}}
-window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await ONLINE.api.clans('main');if(!d.myClanId)return;const ci=$('clanChatIn'),message=(ci?.value||'').trim();if(!message)return;try{await ONLINE.api.sendChat({clanId:d.myClanId,message});renderOnlineClanChat();}catch(e){toast('ارسال ناموفق: '+e.message);}return;}const c=myClan(S);if(!c)return;
+window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await ONLINE.api.clans('main');if(!d.myClanId)return;const ci=$('clanChatIn'),message=(ci?.value||'').trim();if(!message)return;try{await ONLINE.api.sendChat({clanId:d.myClanId,message});if(ci)ci.value='';renderOnlineClanChat();}catch(e){toast('ارسال ناموفق: '+e.message);}return;}const c=myClan(S);if(!c)return;
   const ci=$('clanChatIn');const txt=(ci&&ci.value||'').trim();if(!txt)return;
   pushClanMsg(S,c.id,'شما','#ffd166',txt.replace(/</g,'&lt;'),true);
   // پاسخ دمویی اعضا
@@ -920,7 +920,7 @@ window.doSearch=(q)=>{searchQ=q;renderSheet();};
 window.setMsgsTab=k=>{msgsTab=k;renderSheet();};
 window.openThread=id=>{msgsPeer=id;msgsTab='thread';markRead(S,id);renderSheet();};
 window.__refreshMsgs=()=>{if(cur==='msgs'&&!$('sheet').hidden)renderSheet();};
-window.sendChat=async()=>{const inp=$('chatIn');const txt=(inp&&inp.value||'').trim();if(!txt)return;if(ONLINE){if(!msgsPeer)return;try{await ONLINE.api.sendChat({peerId:msgsPeer,message:txt});renderOnlineThread(msgsPeer);}catch(e){toast('ارسال ناموفق: '+e.message);}return;}
+window.sendChat=async()=>{const inp=$('chatIn');const txt=(inp&&inp.value||'').trim();if(!txt)return;if(ONLINE){if(!msgsPeer)return;try{await ONLINE.api.sendChat({peerId:msgsPeer,message:txt});if(inp)inp.value='';renderOnlineThread(msgsPeer);}catch(e){toast('ارسال ناموفق: '+e.message);}return;}
   const p=playerById(S,msgsPeer);if(!p)return;
   if(p.blocked)return toast('⛔ این بازیکن بن است');
   if(S.adminState&&S.adminState.chatBanSelf)return toast('🔇 چت تو مسدود است');
