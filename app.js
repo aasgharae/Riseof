@@ -74,7 +74,7 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
   S.homePos={x:ownSpot.x,y:ownSpot.y};
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-    return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id}:null;
+    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
   }).filter(Boolean);
   const realBoardPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const st=p.state&&typeof p.state==='object'?p.state:{};
@@ -84,7 +84,7 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
     return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
       displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
       kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
-      clanName:p.clan_name||'',clanId:p.clan_id||null,online:!!p.online,blocked:false,chatBanned:false,season:1};
+      clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
   });
   S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
   ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
@@ -187,7 +187,7 @@ window.finishHeal=async()=>{if(!S.healing.length)return;let left=0;for(const j o
 
 // ================= EXPEDITIONS =================
 let selTroops={},detailId=null;
-const getTarget=id=>S.tribes.find(t=>t.id===id)||(S.sites||[]).find(s=>s.id===id);
+const getTarget=id=>S.tribes.find(t=>t.id===id)||(S.sites||[]).find(s=>s.id===id)||(()=>{const p=(R.otherPlayers||[]).find(x=>x.id===id);if(!p)return null;const row=(S.players||[]).find(x=>x.id===id);return{...(row||{}),...p,id,playerId:id,isRealPlayer:true,name:p.name||row?.name||'فرمانروا',x:p.x,y:p.y,garrison:p.garrison||row?.garrison||{},power:Number(p.power??row?.power)||0,level:Number(p.level??row?.level)||1,wall:Number(p.wall??row?.wall)||0,clanId:p.clanId||row?.clanId||null,clanEmoji:p.clanEmoji||row?.clanEmoji||'🏳️',clanColor:p.clanColor||row?.clanColor||'#d4af37'};})();
 window.setSel=(tid,n)=>{n=Math.max(0,Math.min(S.troops[tid]||0,parseInt(n||0)||0));selTroops[tid]=n;updateDetailTotals();};
 window.selMax=(tid)=>{selTroops[tid]=Math.min(S.troops[tid]||0,Math.max(0,armyCap(S,expeditionCap(S),selCmd)-selCount()+(selTroops[tid]||0)));renderSheet();};
 const selCount=()=>Object.values(selTroops).reduce((a,b)=>a+(b||0),0);
@@ -415,7 +415,10 @@ async function renderOnlineClan(){
       h+='<div class="bhead">🏰 قبیله‌های جهان ('+(data.clans||[]).length+')</div>';
       h+=(data.clans||[]).length?(data.clans||[]).map(x=>'<div class="res"><div><b>'+escSocial(x.name)+'</b><br><span style="color:var(--dim);font-size:11px">👑 '+escSocial(x.owner_name||'—')+' • '+x.member_count+'/15 عضو</span></div><div class="meta">'+(x.is_member?'<span class="chip">عضو</span>':x.member_count>=15?'<span class="chip">تکمیل</span>':'<button class="btn sm" onclick="onlineClanRequest(\''+x.id+'\')">درخواست عضویت</button>')+'</div></div>').join(''):'<div class="card">هنوز قبیله‌ای ساخته نشده؛ اولین قبیله را تو بساز.</div>';
     }else{
-      h+='<div class="card hero"><div class="bhead">🏳 <b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/15 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده قبیله</button>'+(mine.owner_player_id===data.playerId?'<button class="btn wide ghost" onclick="onlineClanDisband()">🗑 انحلال قبیله</button>':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از قبیله</button>')+'</div>';
+      h+='<div class="card hero"><div class="bhead"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(mine.color||'#d4af37')+';border-radius:8px;padding:5px 9px">'+escSocial(mine.emblem||'🏳️')+'</span><b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/15 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده قبیله</button>'+(mine.owner_player_id===data.playerId?'<button class="btn wide ghost" onclick="onlineClanDisband()">🗑 انحلال قبیله</button>':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از قبیله</button>')+'</div>';
+      if(mine.owner_player_id===data.playerId){
+        h+='<div class="card"><b>🎨 هویت اختصاصی قبیله</b><div class="q">نام، نماد و رنگ پرچم برای تمام قلعه‌های اعضا روی نقشه جهان نمایش داده می‌شود.</div><label class="q">نام قبیله</label><input id="onlineClanEditName" class="sinput" maxlength="24" value="'+escSocial(mine.name)+'"><label class="q">ایموجی پرچم</label><input id="onlineClanEditEmblem" class="sinput" maxlength="8" value="'+escSocial(mine.emblem||'🏳️')+'" placeholder="مثلاً 🐉"><label class="q">رنگ پرچم</label><input id="onlineClanEditColor" type="color" value="'+escSocial(mine.color||'#d4af37')+'" style="width:100%;height:44px;border:0;background:transparent"><button class="btn wide" onclick="onlineClanCustomize()">💾 ذخیره نشان قبیله</button></div>';
+      }
       if(mine.owner_player_id===data.playerId){
         h+='<div class="card"><b>📨 درخواست‌های عضویت ('+(data.requests||[]).length+')</b>';
         h+=(data.requests||[]).length?data.requests.map(q=>'<div class="res"><b>'+escSocial(q.display_name)+'</b><div class="meta"><button class="btn sm" onclick="onlineClanReview(\''+q.id+'\',\'approve\')">تأیید</button> <button class="btn sm ghost" onclick="onlineClanReview(\''+q.id+'\',\'reject\')">رد</button></div></div>').join(''):'<div class="q">درخواستی در انتظار نیست.</div>';h+='</div>';
@@ -429,6 +432,7 @@ async function renderOnlineClan(){
   }
 }
 window.onlineClanCreate=async()=>{if(window.__onlineClanCreating)return;const input=$('onlineClanName'),btn=$('onlineClanCreateBtn'),name=input?.value.trim();if(!name)return toast('نام قبیله را وارد کن');const body=$('sheetBody'),card=$('sheetCard'),bodyTop=body?.scrollTop||0,cardTop=card?.scrollTop||0;window.__onlineClanCreating=true;if(btn){btn.disabled=true;btn.textContent='در حال ساخت…';}input?.blur();try{await ONLINE.api.createClan(name);toast('قبیله ساخته شد');await renderOnlineClan();refreshOnlineMap();}catch(e){if(String(e.message).includes('already_in_clan')){toast('عضویت قبلی قبیله بازیابی شد');await renderOnlineClan();refreshOnlineMap();}else{toast('خطا: '+e.message+(e.stage?' • مرحله: '+e.stage:''));}}finally{window.__onlineClanCreating=false;const nextBtn=$('onlineClanCreateBtn');if(nextBtn){nextBtn.disabled=false;nextBtn.textContent='تأسیس';}requestAnimationFrame(()=>{if(body)body.scrollTop=bodyTop;if(card)card.scrollTop=cardTop;});}};
+window.onlineClanCustomize=async()=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m||m.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند نشان قبیله را تغییر دهد');const name=$('onlineClanEditName')?.value.trim(),emblem=$('onlineClanEditEmblem')?.value.trim(),color=$('onlineClanEditColor')?.value;if(!name||!emblem||!color)return toast('نام، نماد و رنگ را کامل کن');try{await ONLINE.api.clanAction(m.id,'customize',{name,emblem,color});toast('🎨 نشان قبیله ذخیره شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('ذخیره نشان ناموفق بود: '+e.message);}};
 window.onlineClanRequest=async id=>{try{await ONLINE.api.clanAction(id,'request');toast('درخواست عضویت ثبت شد');renderOnlineClan();}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanReview=async(id,action)=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m)return;try{await ONLINE.api.clanAction(m.id,action,{requestId:id});renderOnlineClan();toast(action==='approve'?'عضویت تأیید شد':'درخواست رد شد');}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanLeave=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('از قبیله خارج می‌شوی؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'leave');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
@@ -1124,7 +1128,7 @@ R.onTap=(hit)=>{
   if(hit.kind==='boss'){openSheet('boss');return;}
   if(hit.kind==='camp'){useCamp(hit.camp.id);return;}
   if(hit.kind==='minimap'){R.centerOn(hit.wx,hit.wy);R.hl=null;return;}
-  if(hit.kind==='onlinePlayer'){toast('🏰 '+hit.player.name+' • بازیکن جهان اصلی');return;}
+  if(hit.kind==='onlinePlayer'){window.mapMenu(hit.player.id);return;}
   if(hit.kind==='tribe'){window.mapMenu(hit.tribe.id);}
   if(hit.kind==='site'){openDetail(hit.site.id);}
   if(hit.kind==='building'){const t=hit.b.type;openSheet(t==='barracks'?'train':t==='hospital'?'hospital':t==='muster'?'attack':'build');}
@@ -1147,7 +1151,7 @@ async function refreshOnlineMap(){
     R.otherPlayers=(map.players||[])
       .filter(p=>p.player_id!==ONLINE.player.id)
       .map(p=>{const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-        return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id}:null;})
+        const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;})
       .filter(Boolean);
     const rows=map.players||[];
     const boardRows=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
@@ -1157,7 +1161,7 @@ async function refreshOnlineMap(){
       return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
         displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
         kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
-        clanName:p.clan_name||'',clanId:p.clan_id||null,online:!!p.online,blocked:false,chatBanned:false,season:1};
+        clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
     if(cur==='board')renderSheet();
