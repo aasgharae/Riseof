@@ -2,7 +2,7 @@ export const CONFIG={seasonLength:45,dayMs:86400000,tickMs:1000};
 
 // ---- اقتصاد متعادل: شروع محدود و رشد تدریجی ----
 export const START_RESOURCES={food:100000,wood:100000,stone:100000,iron:100000,gold:0};
-export const SEASON_START_RESOURCES={food:100000,wood:100000,stone:100000,iron:100000,gold:0};
+export const SEASON_START_RESOURCES={food:10000,wood:10000,stone:10000,iron:10000,gold:0};
 export const STORAGE_BASE=10000;
 export const BATCH_OPTIONS=[1,10,100,1000,10000];
 export const MAX_LEVEL=30;
@@ -92,7 +92,7 @@ export function upgradeCost(t,l){const m=Math.pow(1.32,l);
 // each upgrade takes 18% longer than the previous one
 export function upgradeTime(t,l){const d=BUILD_DEFS[t];return Math.ceil(d.baseTime*Math.pow(1.18,l)*10);}
 // ظرفیت مستقل مخفیگاه برای هر منبع؛ سطح ۳۰ = ۱٫۵۵ میلیون از هر منبع
-export function hideoutCap(level){return level<=0?0:500+750*Math.min(30,level);}
+export function hideoutCap(level){return level<=0?0:50000+50000*Math.min(30,level);}
 export function formatDuration(sec){sec=Math.max(0,Math.ceil(sec||0));if(sec<60)return sec+'ث';const m=Math.ceil(sec/60);if(m<60)return m+'د';const h=Math.ceil(m/60);if(h<24)return h+'س';return Math.ceil(h/24)+'روز';}
 
 // ---- gold speed-up: the ONLY use of gold ----
