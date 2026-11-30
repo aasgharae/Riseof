@@ -7,7 +7,7 @@ import {makeRng} from '../js/noise.js';
 import {rankBoard,factionBoard,npcTick} from '../leaderboard.js';
 import {generateWorld,placeCastles,findHome,BIOME} from '../js/worldgen.js';
 
-test('huge starting stock fits the warehouse',()=>{
+test('starting stock can exceed warehouse capacity without being truncated',()=>{
  assert.equal(START_RESOURCES.food,100000);
  const s=freshState();
  assert.ok(storageCap(s)<s.resources.food);
@@ -169,7 +169,7 @@ test('ten commanders; 1 starting token + tokens at keep level 10, 20, 30; max 4 
  assert.equal(COMMANDERS.length,12);assert.equal(new Set(COMMANDERS.map(c=>c.id)).size,12);
  const S=mkS();assert.ok(unlockCmd(S,'arthur'));assert.ok(!unlockCmd(S,'celine'));   // توکن تمام شد
  S.buildings[0].level=10;assert.deepEqual(grantTokens(S),[10]);assert.deepEqual(grantTokens(S),[]);
- assert.ok(unlockCmd(S,'arash'));S.buildings[0].level=30;assert.deepEqual(grantTokens(S),[20,30]);
+ assert.ok(unlockCmd(S,'celine'));S.buildings[0].level=30;assert.deepEqual(grantTokens(S),[20,30]);
  assert.ok(unlockCmd(S,'dragon'));assert.ok(unlockCmd(S,'rozhan'));
  S.cmd.tokens=5;assert.ok(!unlockCmd(S,'lagerta'));assert.equal(S.cmd.unlocked.length,4);
 });
@@ -184,7 +184,7 @@ test('commander effects scale with level via limited emblems; busy commanders ar
  const S3=mkS();unlockCmd(S3,'rozhan');assert.ok(armyCap(S3,10000,'rozhan')>10000);
 });
 test('commander changes battle outcome (archer commander + walls)',()=>{
- const S=mkS();unlockCmd(S,'arash');
+ const S=mkS();unlockCmd(S,'celine');
  const army={archer:100},def={army:{swordsman:50},power:1700};
  const base=battle(army,def,10,15),boost=battle(army,def,10,15,battleMods(cmdFx(S,'arash')));
  assert.ok(boost.atk>base.atk&&boost.def===base.def);
