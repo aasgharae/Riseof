@@ -457,8 +457,8 @@ function renderShop(){const B=$('sheetBody');
     '<div class="stat" style="cursor:pointer" onclick="doBuy(\''+k+'\')"><div style="font-size:26px">'+it.icon+'</div>'+it.name+'<br><b style="color:var(--gold)">'+it.cost+'🪙</b></div>').join('')+'</div>'
     +'<div class="q" style="justify-content:center;margin-top:8px">روی هر کالا بزن تا با سکه خریده شود • موجودی: '+fmt(S.resources.gold)+'🪙</div>';
   B.innerHTML=h;}
-window.doBuy=async k=>{const item=SHOP[k];if(!item)return;const balance=await spendOnlineGold(item.cost,'clan_shop');if(balance===null)return;S.resources.gold=balance;
-  const r=buyItem(S,k);if(!r.ok){toast(r.msg);return;}updTop();renderSheet();toast('🛒 خرید با موفقیت انجام شد');};
+window.doBuy=async k=>{const item=SHOP[k];if(!item)return;const balance=await spendOnlineGold(item.cost,'clan_shop');if(balance===null)return;S.resources.gold=balance+item.cost;
+  const r=buyItem(S,k);if(!r.ok){S.resources.gold=balance;toast(r.msg);return;}updTop();renderSheet();toast('🛒 خرید با موفقیت انجام شد');};
 
 // ---------- تب‌های پیام‌رسان ----------
 const MSG_TABS=[['inbox','چت‌ها'],['reports','گزارش‌ها'],['sys','سیستم']];
