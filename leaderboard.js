@@ -2,6 +2,14 @@ import{BASE_AVATARS,DEFAULT_AVATAR_ID}from'./cosmetics.js';
 import{armyPower,armyCount}from'./combat.js';
 
 // جدول رتبه‌بندی فقط فرمانروایان واقعی را نشان می‌دهد؛ قلعه‌ها و قبیله‌های NPC حذف‌اند.
+export function ownedArmy(S){
+  const army={...(S.troops||{})};
+  const add=group=>{for(const [id,count] of Object.entries(group||{}))army[id]=(army[id]||0)+(Number(count)||0);};
+  for(const march of S.marches||[])add(march.army);
+  for(const camp of S.camps||[])add(camp.army);
+  return army;
+}
+
 export function boardEntries(S){
   const list=[];
   const realPlayers=(S.players||[]).filter(p=>p&&!p.me&&!p.isNpc&&(p.isRealPlayer===true||p.telegramId||p.userId));
@@ -14,7 +22,7 @@ export function boardEntries(S){
   }
   const keep=S.buildings?.find(b=>b.type==='keep')?.level||1;
   list.push({id:'me',name:'⭐ شما',fac:'',faction:null,color:'#ffd166',
-    power:armyPower(S.troops||{}),kills:S.kills||0,level:keep,
+    power:armyPower(ownedArmy(S)),kills:S.kills||0,level:keep,
     avatarId:S.profile?.avatarId||DEFAULT_AVATAR_ID,me:true});
   return list;
 }
