@@ -296,6 +296,125 @@ export default {
         );
         return json({ snapshot: rows[0].result, action }, 200, cors);
       }
+      if (url.pathname === "/api/social/clans" && request.method === "GET") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "unauthorized" }, 401, cors);
+        const world = url.searchParams.get("world") || "main";
+        const sql = neon(env.DATABASE_URL);
+        const me = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",[user.id,world]);
+        if (!me.length) return json({error:"player_not_found_in_world"},404,cors);
+        const clans = await sql.query(
+          "SELECT c.id::text,c.name,c.owner_player_id::text,op.display_name AS owner_name,COUNT(cm.player_id)::int AS member_count, " +
+          "bool_or(cm.player_id=$2::uuid) AS is_member " +
+          "FROM clans c JOIN players op ON op.id=c.owner_player_id LEFT JOIN clan_members cm ON cm.clan_id=c.id " +
+          "WHERE c.world_id=$1::uuid GROUP BY c.id,op.display_name ORDER BY COUNT(cm.player_id) DESC,c.created_at",
+          [me[0].world_id,me[0].player_id]);
+        const members = me[0].clan_id ? await sql.query(
+          "SELECT cm.player_id::text,cm.role,p.display_name,p.state FROM clan_members cm JOIN players p ON p.id=cm.player_id WHERE cm.clan_id=$1::uuid ORDER BY CASE WHEN cm.role='owner' THEN 0 ELSE 1 END,cm.joined_at",
+          [me[0].clan_id]) : [];
+        const requests = me[0].clan_id ? await sql.query(
+          "SELECT r.id::text,r.player_id::text,p.display_name,r.created_at FROM clan_requests r JOIN players p ON p.id=r.player_id JOIN clans c ON c.id=r.clan_id WHERE r.clan_id=$1::uuid AND c.owner_player_id=$2::uuid AND r.status='pending' ORDER BY r.created_at",
+          [me[0].clan_id,me[0].player_id]) : [];
+        return json({clans,myClanId:me[0].clan_id,members,requests,playerId:me[0].player_id},200,cors);
+      }
+      if (url.pathname === "/api/social/clans" && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const body = await request.json();
+        const name = String(body.name || "").trim().replace(/\s+/g," ");
+        if (name.length < 3 || name.length > 24) return json({error:"invalid_clan_name"},400,cors);
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
+        if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
+        if (rows[0].clan_id) return json({error:"already_in_clan"},409,cors);
+        const created = await sql.query("INSERT INTO clans(world_id,name,name_key,owner_player_id) VALUES($1::uuid,$2,lower($2),$3::uuid) RETURNING id::text,name",[rows[0].world_id,name,rows[0].player_id]);
+        await sql.query("INSERT INTO clan_members(clan_id,player_id,role) VALUES($1::uuid,$2::uuid,'owner')",[created[0].id,rows[0].player_id]);
+        await sql.query("UPDATE players SET clan_id=$2::uuid WHERE id=$1::uuid",[rows[0].player_id,created[0].id]);
+        return json({clan:created[0]},201,cors);
+      }
+      const clanAction = url.pathname.match(/^\/api\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick)$/i);
+      if (clanAction && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const [,clanId,action] = clanAction, body = await request.json().catch(()=>({}));
+        const sql = neon(env.DATABASE_URL);
+        const meRows = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
+        if (!meRows.length) return json({error:"player_not_found_in_world"},404,cors);
+        const me = meRows[0];
+        const clanRows = await sql.query("SELECT id::text,owner_player_id::text,world_id::text FROM clans WHERE id=$1::uuid AND world_id=$2::uuid",[clanId,me.world_id]);
+        if (!clanRows.length) return json({error:"clan_not_found"},404,cors);
+        const clan = clanRows[0];
+        if (action === "request") {
+          if (me.clan_id) return json({error:"already_in_clan"},409,cors);
+          const count = await sql.query("SELECT COUNT(*)::int AS n FROM clan_members WHERE clan_id=$1::uuid",[clanId]);
+          if (count[0].n >= 15) return json({error:"clan_full"},409,cors);
+          await sql.query("INSERT INTO clan_requests(clan_id,player_id,status) VALUES($1::uuid,$2::uuid,'pending') ON CONFLICT(clan_id,player_id) DO UPDATE SET status='pending',created_at=now(),reviewed_at=NULL",[clanId,me.player_id]);
+          return json({ok:true},200,cors);
+        }
+        if (action === "approve" || action === "reject") {
+          if (clan.owner_player_id !== me.player_id) return json({error:"clan_owner_only"},403,cors);
+          const req = await sql.query("SELECT player_id::text FROM clan_requests WHERE id=$1::uuid AND clan_id=$2::uuid AND status='pending'",[body.requestId,clanId]);
+          if (!req.length) return json({error:"request_not_found"},404,cors);
+          if (action === "approve") {
+            const count = await sql.query("SELECT COUNT(*)::int AS n FROM clan_members WHERE clan_id=$1::uuid",[clanId]);
+            if (count[0].n >= 15) return json({error:"clan_full"},409,cors);
+            const target = await sql.query("SELECT clan_id::text FROM players WHERE id=$1::uuid AND world_id=$2::uuid",[req[0].player_id,me.world_id]);
+            if (!target.length || target[0].clan_id) return json({error:"player_already_in_clan"},409,cors);
+            await sql.query("INSERT INTO clan_members(clan_id,player_id,role) VALUES($1::uuid,$2::uuid,'member')",[clanId,req[0].player_id]);
+            await sql.query("UPDATE players SET clan_id=$2::uuid WHERE id=$1::uuid",[req[0].player_id,clanId]);
+          }
+          await sql.query("UPDATE clan_requests SET status=$2,reviewed_at=now() WHERE id=$1::uuid",[body.requestId,action==="approve"?"approved":"rejected"]);
+          return json({ok:true},200,cors);
+        }
+        if (action === "leave") {
+          if (me.clan_id !== clanId) return json({error:"not_a_member"},403,cors);
+          if (clan.owner_player_id === me.player_id) return json({error:"owner_must_transfer_or_disband"},409,cors);
+          await sql.query("DELETE FROM clan_members WHERE clan_id=$1::uuid AND player_id=$2::uuid",[clanId,me.player_id]);
+          await sql.query("UPDATE players SET clan_id=NULL WHERE id=$1::uuid",[me.player_id]);
+          return json({ok:true},200,cors);
+        }
+        if (action === "kick") {
+          if (clan.owner_player_id !== me.player_id) return json({error:"clan_owner_only"},403,cors);
+          const targetId = String(body.playerId || "");
+          if (!targetId || targetId === me.player_id) return json({error:"invalid_target"},400,cors);
+          await sql.query("DELETE FROM clan_members WHERE clan_id=$1::uuid AND player_id=$2::uuid",[clanId,targetId]);
+          await sql.query("UPDATE players SET clan_id=NULL WHERE id=$1::uuid AND clan_id=$2::uuid",[targetId,clanId]);
+          return json({ok:true},200,cors);
+        }
+      }
+      if (url.pathname === "/api/social/chat" && (request.method === "GET" || request.method === "POST")) {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const sql = neon(env.DATABASE_URL);
+        const meRows = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
+        if (!meRows.length) return json({error:"player_not_found_in_world"},404,cors);
+        const me = meRows[0];
+        if (request.method === "POST") {
+          const body = await request.json();
+          const message = String(body.message || "").trim();
+          if (!message || message.length > 500) return json({error:"invalid_message"},400,cors);
+          if (body.clanId) {
+            if (me.clan_id !== body.clanId) return json({error:"not_a_clan_member"},403,cors);
+            const inserted = await sql.query("INSERT INTO chat_messages(world_id,sender_player_id,clan_id,body) VALUES($1::uuid,$2::uuid,$3::uuid,$4) RETURNING id,body,created_at",[me.world_id,me.player_id,body.clanId,message]);
+            return json({message:{...inserted[0],senderId:me.player_id,senderName:user.first_name||"فرمانروا"}},201,cors);
+          }
+          const peerId = String(body.peerId || "");
+          const peer = await sql.query("SELECT id FROM players WHERE id=$1::uuid AND world_id=$2::uuid",[peerId,me.world_id]);
+          if (!peer.length || peerId === me.player_id) return json({error:"invalid_recipient"},400,cors);
+          const inserted = await sql.query("INSERT INTO chat_messages(world_id,sender_player_id,recipient_player_id,body) VALUES($1::uuid,$2::uuid,$3::uuid,$4) RETURNING id,body,created_at",[me.world_id,me.player_id,peerId,message]);
+          return json({message:{...inserted[0],senderId:me.player_id,senderName:user.first_name||"فرمانروا"}},201,cors);
+        }
+        const clanId = url.searchParams.get("clan");
+        if (clanId) {
+          if (me.clan_id !== clanId) return json({error:"not_a_clan_member"},403,cors);
+          const rows = await sql.query("SELECT m.id,m.sender_player_id::text AS \"senderId\",p.display_name AS \"senderName\",m.body,m.created_at FROM chat_messages m JOIN players p ON p.id=m.sender_player_id WHERE m.clan_id=$1::uuid ORDER BY m.id DESC LIMIT 100",[clanId]);
+          return json({messages:rows.reverse()},200,cors);
+        }
+        const peerId = url.searchParams.get("peer");
+        if (!peerId) return json({error:"peer_required"},400,cors);
+        const rows = await sql.query("SELECT m.id,m.sender_player_id::text AS \"senderId\",p.display_name AS \"senderName\",m.body,m.created_at FROM chat_messages m JOIN players p ON p.id=m.sender_player_id WHERE m.world_id=$1::uuid AND ((m.sender_player_id=$2::uuid AND m.recipient_player_id=$3::uuid) OR (m.sender_player_id=$3::uuid AND m.recipient_player_id=$2::uuid)) ORDER BY m.id DESC LIMIT 100",[me.world_id,me.player_id,peerId]);
+        return json({messages:rows.reverse()},200,cors);
+      }
       return json({ error: "not_found" }, 404, cors);
     } catch (error) {
       const known = new Set([
