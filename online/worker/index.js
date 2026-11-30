@@ -484,6 +484,15 @@ export default {
       }
       return json({ error: "not_found" }, 404, cors);
     } catch (error) {
+      console.error("rise_worker_request_failed", {
+        path: url.pathname,
+        method: request.method,
+        message: error?.message || String(error),
+        code: error?.code || null,
+        detail: error?.detail || null,
+        constraint: error?.constraint || null,
+        stack: error?.stack || null
+      });
       if (error?.code === "23505") return json({ error: "clan_name_taken_or_membership_conflict" }, 409, cors);
       const known = new Set([
         "invalid_init_data","invalid_hash","hash_mismatch","init_data_expired","invalid_user",
