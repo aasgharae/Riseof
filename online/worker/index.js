@@ -299,10 +299,12 @@ export default {
           "to_regclass('public.social_clan_requests') IS NOT NULL AS social_clan_requests, " +
           "to_regclass('public.chat_messages') IS NOT NULL AS chat_messages, " +
           "to_regclass('public.system_settings') IS NOT NULL AS system_settings, " +
+          "to_regclass('public.gold_spend_receipts') IS NOT NULL AS gold_spend_receipts, " +
+          "to_regprocedure('rise_spend_gold(uuid,text,uuid,bigint,text)') IS NOT NULL AS gold_spend_function, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='social_clan_id') AS players_social_clan_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='chat_messages' AND column_name='archived_at') AS chat_archive_columns"
         );
-        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","players_social_clan_id","chat_archive_columns"];
+        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","gold_spend_receipts","gold_spend_function","players_social_clan_id","chat_archive_columns"];
         const missing = required.filter(key => schema[0]?.[key] !== true);
         return json({
           ok: missing.length === 0,
