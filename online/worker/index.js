@@ -143,6 +143,195 @@ async function telegramLogin(body, env) {
     player: players[0]
   };
 }
+
+const ADMIN_RESOURCES = new Set(["food","wood","stone","iron"]);
+const ADMIN_MAX_DELTA = 1000000000;
+
+async function auditAdmin(sql, actorId, action, targetId, details = {}) {
+  await sql.query(
+    "INSERT INTO admin_audit_log(actor_telegram_id,action,target_player_id,details) VALUES($1::bigint,$2,$3::uuid,$4::jsonb)",
+    [String(actorId), action, targetId || null, JSON.stringify(details)]
+  );
+}
+
+async function findAdminPlayer(sql, identifier) {
+  if (!/^[0-9a-f-]{36}$/i.test(identifier) && !/^\d{5,20}$/.test(identifier)) return [];
+  return sql.query(
+    "SELECT p.id::text AS player_id,p.display_name,u.telegram_id::text AS telegram_id,u.id::text AS user_id,u.is_banned,wa.gold,p.state,w.season_number " +
+    "FROM players p JOIN users u ON u.id=p.user_id JOIN worlds w ON w.id=p.world_id " +
+    "LEFT JOIN wallets wa ON wa.player_id=p.id WHERE w.slug='main' AND (p.id::text=$1 OR u.telegram_id::text=$1) LIMIT 1",
+    [identifier]
+  );
+}
+
+async function handleAdminTelegramCommand(message, commandText, env) {
+  const parts = commandText.trim().split(/\s+/);
+  const command = (parts[0] || "").split("@")[0].toLowerCase();
+  const actor = String(message.from?.id || "");
+  const chatId = message.chat.id;
+  const reply = async (text) => telegramApi("sendMessage", env, { chat_id: chatId, text });
+  const owner = actor === (env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID);
+  const adminSql = neon(env.DATABASE_URL);
+  const isAdmin = owner || (await adminSql.query(
+    "SELECT 1 FROM game_admins WHERE telegram_id=$1::bigint LIMIT 1", [actor]
+  )).length > 0;
+
+  const adminCommands = new Set(["/helpadmin","/gold","/resource","/player","/ban","/unban","/admins","/admin","/season"]);
+  if (!adminCommands.has(command)) return false;
+  if (message.chat.type !== "private") {
+    await reply("🔒 دستورات مدیریتی فقط در گفتگوی خصوصی ربات اجرا می‌شوند.");
+    return true;
+  }
+  if (!isAdmin) {
+    await reply("⛔ دسترسی مدیریتی نداری.");
+    return true;
+  }
+
+  if (command === "/helpadmin") {
+    await reply(
+      "🛡 دستورات مدیریت RISE\n\n" +
+      "/gold 1000 PLAYER_ID — افزودن سکه\n/gold -500 PLAYER_ID — کسر سکه\n" +
+      "/resource wood 5000 PLAYER_ID — افزودن منبع\n" +
+      "منابع: food, wood, stone, iron\n" +
+      "/player PLAYER_ID — اطلاعات بازیکن\n/ban PLAYER_ID — مسدودکردن\n/unban PLAYER_ID — رفع مسدودی\n" +
+      "/admins — فهرست مدیرها\n" +
+      "/admin add TELEGRAM_ID — افزودن مدیر (فقط مالک)\n/admin remove TELEGRAM_ID — حذف مدیر (فقط مالک)\n" +
+      "/season 45 — آغاز شماره فصل بعد با مدت ۴۵ روز (فقط مالک؛ پیشرفت بازیکنان پاک نمی‌شود)"
+    );
+    return true;
+  }
+
+  if (command === "/admins") {
+    const rows = await adminSql.query("SELECT telegram_id::text,created_at FROM game_admins ORDER BY created_at");
+    await reply("👑 مالک: " + (env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID) + "\n\n" +
+      (rows.length ? rows.map(x => "🛡 " + x.telegram_id).join("\n") : "مدیر اضافه‌ای ثبت نشده است."));
+    return true;
+  }
+
+  if (command === "/admin") {
+    if (!owner) { await reply("⛔ فقط مالک می‌تواند مدیر اضافه یا حذف کند."); return true; }
+    const action = (parts[1] || "").toLowerCase();
+    const target = parts[2] || "";
+    if (!["add","remove"].includes(action) || !/^\d{5,20}$/.test(target) || target === actor) {
+      await reply("فرمت: /admin add TELEGRAM_ID یا /admin remove TELEGRAM_ID\nشناسه خود مالک قابل حذف نیست.");
+      return true;
+    }
+    if (action === "add") {
+      await adminSql.query(
+        "INSERT INTO game_admins(telegram_id,added_by) VALUES($1::bigint,$2::bigint) ON CONFLICT(telegram_id) DO NOTHING",
+        [target, actor]
+      );
+    } else {
+      await adminSql.query("DELETE FROM game_admins WHERE telegram_id=$1::bigint",[target]);
+    }
+    await adminSql.query(
+      "INSERT INTO admin_audit_log(actor_telegram_id,action,details) VALUES($1::bigint,$2,$3::jsonb)",
+      [actor,"admin_"+action,JSON.stringify({telegram_id:target})]
+    );
+    await reply(action === "add" ? "✅ مدیر اضافه شد: " + target : "✅ دسترسی مدیر حذف شد: " + target);
+    return true;
+  }
+
+  if (command === "/season") {
+    if (!owner) { await reply("⛔ آغاز فصل جدید فقط در اختیار مالک است."); return true; }
+    const days = Number(parts[1] || 45);
+    if (!Number.isSafeInteger(days) || days < 1 || days > 90) {
+      await reply("مدت فصل باید بین ۱ تا ۹۰ روز باشد. نمونه: /season 45");
+      return true;
+    }
+    const rows = await adminSql.query(
+      "UPDATE worlds SET season_number=season_number+1,season_started_at=now(),season_ends_at=now()+($1::int * interval '1 day') " +
+      "WHERE slug='main' RETURNING season_number,season_ends_at",
+      [days]
+    );
+    if (!rows.length) { await reply("❌ جهان اصلی پیدا نشد."); return true; }
+    await adminSql.query(
+      "INSERT INTO admin_audit_log(actor_telegram_id,action,details) VALUES($1::bigint,'season_started',$2::jsonb)",
+      [actor,JSON.stringify({season_number:rows[0].season_number,days})]
+    );
+    await reply("✅ فصل " + rows[0].season_number + " فعال شد و " + days + " روز ادامه دارد.\n⚠️ پیشرفت و دارایی بازیکنان پاک نشده است؛ این دستور فقط شماره و زمان فصل را تغییر می‌دهد.");
+    return true;
+  }
+
+  if (command === "/gold" || command === "/resource") {
+    const resourceCommand = command === "/resource";
+    const resource = resourceCommand ? (parts[1] || "").toLowerCase() : "gold";
+    const amountText = parts[resourceCommand ? 2 : 1] || "";
+    const targetId = parts[resourceCommand ? 3 : 2] || "";
+    const delta = Number(amountText);
+    if ((resourceCommand && !ADMIN_RESOURCES.has(resource)) ||
+        !/^-?\d+$/.test(amountText) || !Number.isSafeInteger(delta) ||
+        delta === 0 || Math.abs(delta) > ADMIN_MAX_DELTA ||
+        !/^(?:[0-9a-f-]{36}|\d{5,20})$/i.test(targetId)) {
+      await reply(resourceCommand
+        ? "فرمت: /resource wood 5000 PLAYER_ID\nمنابع مجاز: food, wood, stone, iron"
+        : "فرمت: /gold 1000 PLAYER_ID یا /gold -500 PLAYER_ID");
+      return true;
+    }
+    const targetRows = await findAdminPlayer(adminSql,targetId);
+    if (!targetRows.length) { await reply("❌ بازیکن در جهان اصلی پیدا نشد."); return true; }
+    const target = targetRows[0];
+    if (target.is_banned) { await reply("⚠️ این بازیکن مسدود است؛ ابتدا وضعیتش را بررسی کن."); return true; }
+    let changed;
+    if (!resourceCommand) {
+      changed = await adminSql.query(
+        "WITH wallet AS (INSERT INTO wallets(player_id,gold) VALUES($1::uuid,0) ON CONFLICT(player_id) DO NOTHING), " +
+        "updated AS (UPDATE wallets SET gold=gold+$2::bigint,updated_at=now() WHERE player_id=$1::uuid AND gold+$2::bigint>=0 RETURNING gold) " +
+        "INSERT INTO gold_ledger(player_id,delta,balance_after,reason,reference_id) " +
+        "SELECT $1::uuid,$2::bigint,gold,'admin_adjustment',$3 FROM updated RETURNING balance_after",
+        [target.player_id,delta,"telegram_admin:"+actor+":"+Date.now()]
+      );
+    } else {
+      changed = await adminSql.query(
+        "UPDATE players SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{resources}'," +
+        "jsonb_set(COALESCE(state->'resources','{}'::jsonb),ARRAY[$2::text]," +
+        "to_jsonb(GREATEST(0,COALESCE((state->'resources'->>$2)::bigint,0)+$3::bigint)),true),true) " +
+        "WHERE id=$1::uuid AND COALESCE((state->'resources'->>$2)::bigint,0)+$3::bigint>=0 RETURNING state->'resources' AS resources",
+        [target.player_id,resource,delta]
+      );
+    }
+    if (!changed.length) {
+      await reply("❌ عملیات انجام نشد؛ احتمالاً موجودی برای کسر کافی نیست.");
+      return true;
+    }
+    await auditAdmin(adminSql,actor,resourceCommand ? "resource_adjustment" : "gold_adjustment",target.player_id,
+      {resource,delta,player:target.display_name});
+    const balance = resourceCommand ? changed[0].resources?.[resource] : changed[0].balance_after;
+    await reply("✅ عملیات ثبت شد.\n👤 " + target.display_name + "\n" +
+      (resourceCommand ? "📦 " + resource : "🪙 سکه") + ": " + (delta > 0 ? "+" : "") + delta +
+      "\nموجودی جدید: " + balance);
+    return true;
+  }
+
+  if (command === "/player") {
+    const targetId = parts[1] || "";
+    const rows = await findAdminPlayer(adminSql,targetId);
+    if (!rows.length) { await reply("❌ بازیکن پیدا نشد. شناسه بازیکن یا شناسه تلگرام را وارد کن."); return true; }
+    const p = rows[0], resources = p.state?.resources || {}, lb = p.state?.leaderboard || {};
+    await reply("👤 " + p.display_name + "\n🆔 Player ID: " + p.player_id +
+      "\n🆔 Telegram ID: " + p.telegram_id + "\n🪙 سکه: " + (p.gold ?? 0) +
+      "\n🍖 غذا: " + (resources.food ?? 0) + "\n🪵 چوب: " + (resources.wood ?? 0) +
+      "\n🪨 سنگ: " + (resources.stone ?? 0) + "\n⛓ آهن: " + (resources.iron ?? 0) +
+      "\n⚔️ قدرت ثبت‌شده: " + (lb.power ?? 0) + "\n☠️ کشتار: " + (lb.kills ?? 0) +
+      "\nوضعیت: " + (p.is_banned ? "مسدود" : "فعال"));
+    return true;
+  }
+
+  if (command === "/ban" || command === "/unban") {
+    const targetId = parts[1] || "";
+    const rows = await findAdminPlayer(adminSql,targetId);
+    if (!rows.length) { await reply("❌ بازیکن پیدا نشد."); return true; }
+    if (rows[0].telegram_id === (env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID)) {
+      await reply("⛔ حساب مالک قابل مسدودسازی نیست."); return true;
+    }
+    await adminSql.query("UPDATE users SET is_banned=$2 WHERE id=$1::uuid",[rows[0].user_id,command === "/ban"]);
+    await auditAdmin(adminSql,actor,command.slice(1),rows[0].player_id,{telegram_id:rows[0].telegram_id});
+    await reply(command === "/ban" ? "⛔ بازیکن مسدود شد: " + rows[0].display_name : "✅ مسدودیت بازیکن برداشته شد: " + rows[0].display_name);
+    return true;
+  }
+  return false;
+}
+
 async function telegramWebhook(request, env) {
   if (!env.TELEGRAM_WEBHOOK_SECRET ||
       request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.TELEGRAM_WEBHOOK_SECRET) {
@@ -153,6 +342,7 @@ async function telegramWebhook(request, env) {
   const message = update.message || update.edited_message;
   if (!message?.chat?.id || typeof message.text !== "string") return json({ ok: true });
   const text = message.text.trim();
+  if (await handleAdminTelegramCommand(message, text, env)) return json({ ok: true, adminCommand: true });
   if (/^\/setarchive(?:@\w+)?(?:\s|$)/i.test(text)) {
     if (String(message.from?.id || "") !== OWNER_TELEGRAM_ID) {
       await telegramApi("sendMessage", env, { chat_id: message.chat.id, text: "⛔ فقط مالک بازی می‌تواند مقصد آرشیو را تنظیم کند." });
