@@ -153,6 +153,23 @@ async function telegramWebhook(request, env) {
   const message = update.message || update.edited_message;
   if (!message?.chat?.id || typeof message.text !== "string") return json({ ok: true });
   const text = message.text.trim();
+  if (/^\/setarchive(?:@\\w+)?(?:\\s|$)/i.test(text)) {
+    if (String(message.from?.id || "") !== OWNER_TELEGRAM_ID) {
+      await telegramApi("sendMessage", env, { chat_id: message.chat.id, text: "⛔ فقط مالک بازی می‌تواند مقصد آرشیو را تنظیم کند." });
+      return json({ ok: true });
+    }
+    if (!["group", "supergroup"].includes(message.chat.type)) {
+      await telegramApi("sendMessage", env, { chat_id: message.chat.id, text: "این دستور را داخل گروه خصوصی آرشیو اجرا کن." });
+      return json({ ok: true });
+    }
+    const sql = neon(env.DATABASE_URL);
+    await sql.query(
+      "INSERT INTO system_settings(key,value,updated_at) VALUES('chat_archive_chat_id',$1,now()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_at=now()",
+      [String(message.chat.id)]
+    );
+    await telegramApi("sendMessage", env, { chat_id: message.chat.id, text: "✅ این گروه به‌عنوان آرشیو رسمی چت‌های RISE ثبت شد. پیام‌های خصوصی، عمومی و قبیله‌ای به اینجا ارسال می‌شوند." });
+    return json({ ok: true, archiveConfigured: true });
+  }
   let reply = "به RISE خوش آمدی. برای شروع، بازی را از دکمه زیر باز کن.";
   if (text === "/help") reply = "برای ورود به بازی باید عضو کانال رسمی RISE باشی: " + "https://t.me/rise_of_clans";
   const payload = { chat_id: message.chat.id, text: reply };
@@ -184,7 +201,56 @@ async function telegramWebhook(request, env) {
   return json({ ok: true });
 }
 
+async function archivePendingChatMessages(env) {
+  if (!env.DATABASE_URL || !env.BOT_TOKEN) return;
+  const sql = neon(env.DATABASE_URL);
+  const target = await sql.query("SELECT value FROM system_settings WHERE key='chat_archive_chat_id' LIMIT 1");
+  if (!target.length || !target[0].value) return;
+
+  const claimed = await sql.query(
+    "WITH picked AS (SELECT id FROM chat_messages WHERE archived_at IS NULL AND (archive_claimed_at IS NULL OR archive_claimed_at < now()-interval '10 minutes') ORDER BY id ASC LIMIT 20 FOR UPDATE SKIP LOCKED) " +
+    "UPDATE chat_messages m SET archive_claimed_at=now() FROM picked WHERE m.id=picked.id " +
+    "RETURNING m.id,m.sender_player_id::text AS sender_id,m.recipient_player_id::text AS recipient_id,m.clan_id::text AS clan_id,m.body,m.created_at"
+  );
+
+  for (const message of claimed) {
+    try {
+      const details = await sql.query(
+        "SELECT sender.display_name AS sender_name,recipient.display_name AS recipient_name,c.name AS clan_name " +
+        "FROM chat_messages m JOIN players sender ON sender.id=m.sender_player_id " +
+        "LEFT JOIN players recipient ON recipient.id=m.recipient_player_id " +
+        "LEFT JOIN social_clans c ON c.id=m.clan_id WHERE m.id=$1",
+        [message.id]
+      );
+      const d = details[0] || {};
+      const kind = message.clan_id ? "گفتگوی قبیله‌ای" : "پیام خصوصی";
+      const destination = message.clan_id ? ("قبیله: " + (d.clan_name || "نامشخص")) : ("گیرنده: " + (d.recipient_name || "نامشخص"));
+      const stamp = new Date(message.created_at).toLocaleString("fa-IR", { timeZone: "UTC" });
+      const text = "📚 آرشیو RISE OF CLANS\n" +
+        "نوع: " + kind + "\n" +
+        "فرستنده: " + (d.sender_name || "بازیکن") + "\n" +
+        destination + "\n" +
+        "زمان: " + stamp + "\n\n" +
+        "متن پیام:\n" + message.body;
+      await telegramApi("sendMessage", env, { chat_id: target[0].value, text });
+      await sql.query("UPDATE chat_messages SET archived_at=now(),archive_claimed_at=NULL,archive_error=NULL WHERE id=$1",[message.id]);
+    } catch (error) {
+      await sql.query(
+        "UPDATE chat_messages SET archive_claimed_at=NULL,archive_attempts=archive_attempts+1,archive_error=$2 WHERE id=$1",
+        [message.id, String(error?.message || error).slice(0,500)]
+      );
+      console.error("chat_archive_send_failed", message.id, error?.message || error);
+    }
+  }
+
+  await sql.query("DELETE FROM chat_messages WHERE archived_at IS NOT NULL AND created_at < now()-interval '5 days'");
+}
+
 export default {
+  async fetch(request, env) {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === "/setup-webhook" && request.method === "GET") {
