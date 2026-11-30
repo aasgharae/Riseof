@@ -268,7 +268,7 @@ export default {
         const worldSlug = url.searchParams.get("world") || "main";
         const sql = neon(env.DATABASE_URL);
         const rows = await sql.query(
-          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text,c.name AS clan_name,p.last_active_at,p.state, " +
+          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,c.name AS clan_name,p.last_active_at,p.state, " +
           "(p.last_active_at > now()-interval '5 minutes') AS online, " +
           "(row_number() OVER (ORDER BY p.created_at,p.id)-1)::int AS map_slot " +
           "FROM players p JOIN worlds w ON w.id=p.world_id LEFT JOIN social_clans c ON c.id=p.social_clan_id " +
@@ -315,7 +315,7 @@ export default {
           "SELECT cm.player_id::text,cm.role,p.display_name,p.state FROM social_clan_members cm JOIN players p ON p.id=cm.player_id WHERE cm.clan_id=$1::uuid ORDER BY CASE WHEN cm.role='owner' THEN 0 ELSE 1 END,cm.joined_at",
           [me[0].social_clan_id]) : [];
         const requests = me[0].social_clan_id ? await sql.query(
-          "SELECT r.id::text,r.player_id::text,p.display_name,r.created_at FROM social_clan_requests r JOIN players p ON p.id=r.player_id JOIN clans c ON c.id=r.clan_id WHERE r.clan_id=$1::uuid AND c.owner_player_id=$2::uuid AND r.status='pending' ORDER BY r.created_at",
+          "SELECT r.id::text,r.player_id::text,p.display_name,r.created_at FROM social_clan_requests r JOIN players p ON p.id=r.player_id JOIN social_clans c ON c.id=r.clan_id WHERE r.clan_id=$1::uuid AND c.owner_player_id=$2::uuid AND r.status='pending' ORDER BY r.created_at",
           [me[0].social_clan_id,me[0].player_id]) : [];
         return json({clans,myClanId:me[0].social_clan_id,members,requests,playerId:me[0].player_id},200,cors);
       }
@@ -328,7 +328,7 @@ export default {
         const sql = neon(env.DATABASE_URL);
         const rows = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
         if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
-        if (rows[0].clan_id) return json({error:"already_in_clan"},409,cors);
+        if (rows[0].social_clan_id) return json({error:"already_in_clan"},409,cors);
         const created = await sql.query("INSERT INTO social_clans(world_id,name,name_key,owner_player_id) VALUES($1::uuid,$2,lower($2),$3::uuid) RETURNING id::text,name",[rows[0].world_id,name,rows[0].player_id]);
         await sql.query("INSERT INTO social_clan_members(clan_id,player_id,role) VALUES($1::uuid,$2::uuid,'owner')",[created[0].id,rows[0].player_id]);
         await sql.query("UPDATE players SET social_clan_id=$2::uuid WHERE id=$1::uuid",[rows[0].player_id,created[0].id]);
@@ -355,7 +355,7 @@ export default {
         }
         if (action === "approve" || action === "reject") {
           if (clan.owner_player_id !== me.player_id) return json({error:"clan_owner_only"},403,cors);
-          const req = await sql.query("SELECT player_id::text FROM social_clan_requests WHERE id=$1::uuid AND social_clan_id=$2::uuid AND status='pending'",[body.requestId,clanId]);
+          const req = await sql.query("SELECT player_id::text FROM social_clan_requests WHERE id=$1::uuid AND clan_id=$2::uuid AND status='pending'",[body.requestId,clanId]);
           if (!req.length) return json({error:"request_not_found"},404,cors);
           if (action === "approve") {
             const count = await sql.query("SELECT COUNT(*)::int AS n FROM social_clan_members WHERE clan_id=$1::uuid",[clanId]);
