@@ -1081,7 +1081,7 @@ async function refreshOnlineMap(){
       return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
         displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:armyPower(troops),
         kills:Number(st.kills)||0,level:Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
-        clanName:'',blocked:false,chatBanned:false,season:1};
+        clanName:p.clan_name||'',clanId:p.clan_id||null,online:!!p.online,blocked:false,chatBanned:false,season:1};
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
     if(cur==='board')renderSheet();
