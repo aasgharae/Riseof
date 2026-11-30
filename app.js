@@ -932,11 +932,11 @@ function adminGuard(){const key=localStorage.getItem(ADMIN_KEY);if(key==='ok')re
   const v=prompt('رمز پنل مدیریت:');if(v==='admin123'){localStorage.setItem(ADMIN_KEY,'ok');return true;}
   toast('رمز نادرست است');return false;}
 async function renderOnlineThread(pid){
-  const input=$('chatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length;const B=$('sheetBody'),p=playerById(S,pid);if(!p){B.innerHTML='<div class="card">بازیکن پیدا نشد.</div>';return;}
+  const input=$('chatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length,wasFocused=input===document.activeElement;const B=$('sheetBody'),p=playerById(S,pid);if(!p){B.innerHTML='<div class="card">بازیکن پیدا نشد.</div>';return;}
   B.innerHTML='<div class="card">در حال دریافت پیام‌ها…</div>';
   try{const result=await ONLINE.api.chatHistory({peerId:pid}),messages=result.messages||[];
     B.innerHTML='<button class="btn sm ghost" onclick="closeThread()">‹ بازگشت به چت‌ها</button><div class="q">🔐 اطلاعیه: همه پیام‌های خصوصی و قبیله‌ای برای آرشیو به گروه خصوصی تلگرام بازی ارسال می‌شوند.</div><div class="card" style="padding:8px 12px"><b>'+escSocial(p.name)+'</b></div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">شروع گفتگو با '+escSocial(p.name)+'</div>')+'</div><div class="chatbar"><input id="chatIn" maxlength="500" placeholder="پیام خصوصی…"><button class="btn" onclick="sendChat()">ارسال</button></div></div>';
-    const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('chatIn');if(ci){ci.value=draft;ci.onkeydown=e=>{if(e.key==='Enter')window.sendChat();};}
+    const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('chatIn');if(ci){ci.value=draft;ci.onkeydown=e=>{if(e.key==='Enter')window.sendChat();};if(wasFocused){ci.focus();ci.setSelectionRange(caret,caret);}}
   }catch(e){B.innerHTML='<div class="card">خطا در دریافت پیام‌ها: '+escSocial(e.message)+'</div>';}
 }
 function renderThread(pid){
@@ -1089,7 +1089,7 @@ async function refreshOnlineMap(){
 }
 refreshOnlineMap();
 setInterval(refreshOnlineMap,15000);
-setInterval(()=>{if(!ONLINE||$('sheet').hidden)return;if(cur==='clanchat')renderOnlineClanChat();else if(cur==='msgs'&&msgsTab==='thread'&&msgsPeer)renderOnlineThread(msgsPeer);},5000);
+setInterval(()=>{if(!ONLINE||$('sheet').hidden)return;if(cur==='clanchat'){if($('clanChatIn')!==document.activeElement)renderOnlineClanChat();}else if(cur==='msgs'&&msgsTab==='thread'&&msgsPeer){if($('chatIn')!==document.activeElement)renderOnlineThread(msgsPeer);}},5000);
 
 // ================= tick =================
 let tickN=0;
