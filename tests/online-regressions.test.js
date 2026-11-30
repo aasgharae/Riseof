@@ -52,3 +52,27 @@ test('camp placement hit testing defines canvas-space pointer coordinates',()=>{
   assert.match(hitTest,/wx:this\.camX\+\(px2-W\/2\)\/ppu/);
   assert.match(hitTest,/wy:this\.camY\+\(py2-this\.cv\.height\/2\)\/ppu/);
 });
+
+test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>{
+  const wallet=fs.readFileSync(new URL('../online/worker/migrations/006_gold_spending.sql',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(worker,/api\/game\/gold\/spend/);
+  assert.match(worker,/rise_spend_gold\(\$1::uuid/);
+  assert.match(wallet,/FOR UPDATE/);
+  assert.match(wallet,/gold_spend_receipts/);
+  assert.match(wallet,/INSERT INTO gold_ledger/);
+  assert.match(app,/spendOnlineGold\(amount,reason/);
+  assert.doesNotMatch(app,/S\.resources\.gold\s*-=\s*/);
+  assert.match(api,/spendGold:\(amount,reason/);
+});
+
+test('social clan lifecycle has atomic owner transfer and disband actions',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/005_social_integrity.sql',import.meta.url),'utf8');
+  assert.match(worker,/\(request\|approve\|reject\|leave\|kick\|transfer\|disband\)/);
+  assert.match(worker,/action === "transfer"/);
+  assert.match(worker,/action === "disband"/);
+  assert.match(worker,/WITH locked AS/);
+  assert.match(migration,/INSERT INTO social_clan_members/);
+  assert.match(app,/onlineClanTransfer/);
+  assert.match(app,/onlineClanDisband/);
+});
