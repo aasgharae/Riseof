@@ -718,7 +718,7 @@ export default {
         if (!created.length) return json({error:"already_in_clan"},409,cors);
         return json({clan:created[0]},201,cors);
       }
-      const clanAction = url.pathname.match(/^\/api\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick|transfer|disband|customize)$/i);
+      const clanAction = url.pathname.match(/^\/api\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick|transfer|disband|customize|invite)$/i);
       if (clanAction && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({error:"unauthorized"},401,cors);
@@ -753,6 +753,25 @@ export default {
           if (duplicate.length) return json({error:"clan_name_taken"},409,cors);
           const updated = await sql.query("UPDATE social_clans SET name=$2,name_key=lower($2::text),emblem=$3,color=$4 WHERE id=$1::uuid AND owner_player_id=$5::uuid RETURNING id::text,name,emblem,color",[clanId,name,emblem,color,me.player_id]);
           return updated.length?json({ok:true,clan:updated[0]},200,cors):json({error:"clan_update_failed"},409,cors);
+        }
+
+        if (action === "invite") {
+          if (clan.owner_player_id !== me.player_id) return json({error:"clan_owner_only"},403,cors);
+          const targetId = String(body.playerId || "");
+          if (!targetId || targetId === me.player_id) return json({error:"invalid_target"},400,cors);
+          const joined = await sql.query(
+            "WITH locked AS (SELECT id FROM social_clans WHERE id=$1::uuid AND world_id=$2::uuid AND owner_player_id=$3::uuid FOR UPDATE), " +
+            "capacity AS (SELECT COUNT(*)::int AS n FROM social_clan_members WHERE clan_id=$1::uuid), " +
+            "candidate AS (SELECT p.id FROM players p,locked,capacity WHERE p.id=$4::uuid AND p.world_id=$2::uuid AND p.social_clan_id IS NULL " +
+            "AND NOT EXISTS(SELECT 1 FROM social_clan_members old WHERE old.player_id=p.id) AND capacity.n<15), " +
+            "member AS (INSERT INTO social_clan_members(clan_id,player_id,role) SELECT $1::uuid,id,'member' FROM candidate ON CONFLICT(player_id) DO NOTHING RETURNING player_id), " +
+            "linked AS (UPDATE players p SET social_clan_id=$1::uuid FROM member m WHERE p.id=m.player_id AND p.social_clan_id IS NULL RETURNING p.id) " +
+            "SELECT id::text FROM linked",
+            [clanId,me.world_id,me.player_id,targetId]
+          );
+          if (joined.length) return json({ok:true},200,cors);
+          const count = await sql.query("SELECT COUNT(*)::int AS n FROM social_clan_members WHERE clan_id=$1::uuid",[clanId]);
+          return json({error:count[0].n>=15?"clan_full":"target_unavailable_or_already_in_clan"},409,cors);
         }
 
         if (action === "request") {
