@@ -16,6 +16,11 @@ test('resource display never truncates resources to warehouse capacity',()=>{
   assert.doesNotMatch(app,/save,storageCap,addLog/);
 });
 
+test('building production display uses the same per-minute rate as the game tick',()=>{
+  assert.match(app,/fmt\(v\*20\)\+'\/د'/);
+  assert.doesNotMatch(app,/fmt\(v\*60\)\+'\/د'/);
+});
+
 test('online inbox exposes a real private-message composer',()=>{
   assert.match(app,/privatePeerSelect/);
   assert.match(app,/privateComposeInput/);
