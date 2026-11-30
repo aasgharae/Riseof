@@ -318,10 +318,17 @@ export class Renderer{
       const color='#65c9ff';
       if(near){
         drawCastle(c,px,py,ppu*1.5,color,this.t,0,1);
+        if(player.clanId){
+          const fy=py-ppu*1.72,bw=Math.max(24,Math.min(34,ppu*1.05)),bh=Math.max(20,Math.min(26,ppu*.78));
+          c.fillStyle=player.clanColor||'#d4af37';c.beginPath();c.roundRect(px-bw/2,fy-bh/2,bw,bh,5);c.fill();
+          c.strokeStyle='rgba(20,15,8,.8)';c.lineWidth=1.5;c.stroke();
+          c.font='bold '+Math.max(12,Math.min(20,ppu*.68))+'px Vazirmatn';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText(player.clanEmoji||'🏳️',px,fy);
+        }
         if(this.zoom>=0.35)this._label2(c,'👤 '+player.name,'بازیکن واقعی',px,py+ppu*1.5*0.72,'#9fe5ff',ppu);
       }else{
         c.fillStyle=color;c.strokeStyle='#062a42';c.lineWidth=3;
         c.beginPath();c.arc(px,py,Math.max(8,ppu*1.35),0,7);c.fill();c.stroke();
+        if(player.clanId){c.fillStyle=player.clanColor||'#d4af37';c.beginPath();c.arc(px,py-Math.max(13,ppu*1.7),Math.max(8,ppu*.75),0,7);c.fill();c.fillStyle='#fff';c.font='bold '+Math.max(10,Math.min(15,ppu*.6))+'px Vazirmatn';c.textAlign='center';c.textBaseline='middle';c.fillText(player.clanEmoji||'🏳️',px,py-Math.max(13,ppu*1.7));}
         c.fillStyle='#062a42';c.font='bold 13px Vazirmatn';c.textAlign='center';c.fillText('P',px,py+4);
       }
     }
