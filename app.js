@@ -20,7 +20,7 @@ import{Renderer}from'./js/renderer.js';
 import{findPath}from'./js/pathfinding.js';
 import{placeCastles,findHome}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
-import{rankBoard,factionBoard,npcKillsInit,npcTick}from'./leaderboard.js';
+import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.js';
 let ONLINE;
 try {
   ONLINE = await connectRiseOnline();
@@ -80,10 +80,10 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
     const st=p.state&&typeof p.state==='object'?p.state:{};
     const troops=st.troops&&typeof st.troops==='object'?st.troops:{};
     const buildings=Array.isArray(st.buildings)?st.buildings:[];
-    const keep=buildings.find(x=>x.type==='keep');
+    const keep=buildings.find(x=>x.type==='keep'),lb=st.leaderboard||{};
     return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
-      displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:armyPower(troops),
-      kills:Number(st.kills)||0,level:Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
+      displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
+      kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
       clanName:p.clan_name||'',clanId:p.clan_id||null,online:!!p.online,blocked:false,chatBanned:false,season:1};
   });
   S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
@@ -866,7 +866,7 @@ function renderProfile(){
   const castleSkin=castleSkinById(prof.castleSkinId);const frame=PROFILE_FRAMES.find(x=>x.id===prof.frameId);
   const pos=t?{x:t.x,y:t.y}:S.homePos;
   const rank=self?(rankBoard(S,'power').find(x=>x.me)?.rank||'—'):(t?([...S.tribes].sort((a,b)=>(b.power||0)-(a.power||0)).findIndex(x=>x.id===t.id)+1):'—');
-  const power=self?armyPower(S.troops):(t?.power||0);
+  const power=self?armyPower(ownedArmy(S)):(t?.power||0);
   const kills=self?(S.kills||0):(t?.kills||0),wins=self?((S.stats&&S.stats.won)||0):(t?.wins||0);
   const conquered=self?(S.conquered||0):(t?.conquered||0);
   const achDone=self?Object.values(S.quests?.ach||{}).reduce((a,v)=>a+(v||0),0):0;
@@ -1085,8 +1085,13 @@ R.onTap=(hit)=>{
 $('btnView').onclick=()=>window.toggleView();
 
 // فهرست قلعه‌های بازیکنان واقعی هر ۱۵ ثانیه از سرور تازه می‌شود.
+function onlineLeaderboardPayload(){
+  const keep=S.buildings.find(b=>b.type==='keep')?.level||1;
+  return{troops:ownedArmy(S),kills:Number(S.kills)||0,level:keep};
+}
 async function refreshOnlineMap(){
   try{
+    await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
     const map=await ONLINE.api.map('main');
     const spots=window.__RISE_PLAYER_SPOTS__||[];
     R.otherPlayers=(map.players||[])
@@ -1097,11 +1102,11 @@ async function refreshOnlineMap(){
     const rows=map.players||[];
     const boardRows=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
       const st=p.state&&typeof p.state==='object'?p.state:{};
-      const troops=st.troops&&typeof st.troops==='object'?st.troops:{};
-      const keep=(Array.isArray(st.buildings)?st.buildings:[]).find(x=>x.type==='keep');
+      const troops=st.leaderboard?.troops&&typeof st.leaderboard.troops==='object'?st.leaderboard.troops:(st.troops&&typeof st.troops==='object'?st.troops:{});
+      const keep=(Array.isArray(st.buildings)?st.buildings:[]).find(x=>x.type==='keep'),lb=st.leaderboard||{};
       return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
-        displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:armyPower(troops),
-        kills:Number(st.kills)||0,level:Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
+        displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
+        kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
         clanName:p.clan_name||'',clanId:p.clan_id||null,online:!!p.online,blocked:false,chatBanned:false,season:1};
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
