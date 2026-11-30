@@ -932,7 +932,7 @@ function adminGuard(){const key=localStorage.getItem(ADMIN_KEY);if(key==='ok')re
   const v=prompt('رمز پنل مدیریت:');if(v==='admin123'){localStorage.setItem(ADMIN_KEY,'ok');return true;}
   toast('رمز نادرست است');return false;}
 async function renderOnlineThread(pid){
-  const draft=$('chatIn')?.value||'';const B=$('sheetBody'),p=playerById(S,pid);if(!p){B.innerHTML='<div class="card">بازیکن پیدا نشد.</div>';return;}
+  const input=$('chatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length;const B=$('sheetBody'),p=playerById(S,pid);if(!p){B.innerHTML='<div class="card">بازیکن پیدا نشد.</div>';return;}
   B.innerHTML='<div class="card">در حال دریافت پیام‌ها…</div>';
   try{const result=await ONLINE.api.chatHistory({peerId:pid}),messages=result.messages||[];
     B.innerHTML='<div class="card" style="padding:8px 12px"><b>'+escSocial(p.name)+'</b></div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">شروع گفتگو با '+escSocial(p.name)+'</div>')+'</div><div class="chatbar"><input id="chatIn" maxlength="500" placeholder="پیام خصوصی…"><button class="btn" onclick="sendChat()">ارسال</button></div></div>';
@@ -1089,7 +1089,7 @@ async function refreshOnlineMap(){
 }
 refreshOnlineMap();
 setInterval(refreshOnlineMap,15000);
-setInterval(()=>{if(!ONLINE||$('sheet').hidden)return;if(cur==='clanchat'&&document.activeElement?.id!=='clanChatIn')renderOnlineClanChat();else if(cur==='msgs'&&msgsTab==='thread'&&msgsPeer&&document.activeElement?.id!=='chatIn')renderOnlineThread(msgsPeer);},5000);
+setInterval(()=>{if(!ONLINE||$('sheet').hidden)return;if(cur==='clanchat')renderOnlineClanChat();else if(cur==='msgs'&&msgsTab==='thread'&&msgsPeer)renderOnlineThread(msgsPeer);},5000);
 
 // ================= tick =================
 let tickN=0;
