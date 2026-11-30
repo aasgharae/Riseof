@@ -415,6 +415,18 @@ export default {
         const rows = await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
         if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
         if (rows[0].social_clan_id) return json({error:"already_in_clan"},409,cors);
+        // Repair a membership left behind by the previous multi-statement creator.
+        const dangling = await sql.query(
+          "SELECT clan_id::text AS clan_id FROM social_clan_members WHERE player_id=$1::uuid LIMIT 1",
+          [rows[0].player_id]
+        );
+        if (dangling.length) {
+          await sql.query(
+            "UPDATE players SET social_clan_id=$2::uuid WHERE id=$1::uuid AND social_clan_id IS NULL",
+            [rows[0].player_id,dangling[0].clan_id]
+          );
+          return json({error:"already_in_clan",clanId:dangling[0].clan_id,repaired:true},409,cors);
+        }
         const created = await sql.query(
           "WITH new_clan AS (" +
           " INSERT INTO social_clans(world_id,name,name_key,owner_player_id) " +
