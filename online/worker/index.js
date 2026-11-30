@@ -351,6 +351,39 @@ export default {
         if (!rows.length) return json({ error: "player_not_found_in_world" }, 404, cors);
         return json({ snapshot: rows[0], serverTime: new Date().toISOString() }, 200, cors);
       }
+      if (url.pathname === "/api/game/leaderboard/sync" && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({ error: "unauthorized" }, 401, cors);
+        const body = await request.json().catch(() => ({}));
+        const allowedPower = { swordsman:12, spearman:10, archer:14, axeman:16, guard:20, cavalry:28, camel:34, knight:44, royal:60, ram:70, ballista:82, catapult:105, spy:0 };
+        if (!body.troops || typeof body.troops !== "object" || Array.isArray(body.troops)) return json({error:"invalid_troops"},400,cors);
+        const troops = {};
+        let total = 0, power = 0;
+        for (const [kind,countRaw] of Object.entries(body.troops)) {
+          if (!(kind in allowedPower)) return json({error:"invalid_troop_type"},400,cors);
+          const count = Number(countRaw);
+          if (!Number.isSafeInteger(count) || count < 0 || count > 10000000) return json({error:"invalid_troop_count"},400,cors);
+          troops[kind] = count;
+          total += count;
+          power += count * allowedPower[kind];
+          if (!Number.isSafeInteger(total) || !Number.isSafeInteger(power)) return json({error:"troop_totals_too_large"},400,cors);
+        }
+        if (total > 10000000) return json({error:"troop_totals_too_large"},400,cors);
+        const kills = Number(body.kills);
+        const level = Number(body.level);
+        if (!Number.isSafeInteger(kills) || kills < 0 || kills > 1000000000) return json({error:"invalid_kills"},400,cors);
+        if (!Number.isSafeInteger(level) || level < 1 || level > 30) return json({error:"invalid_keep_level"},400,cors);
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql.query(
+          "UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}', " +
+          "jsonb_build_object('power',$3::bigint,'kills',GREATEST(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0),$4::bigint),'troops',$5::jsonb,'level',$6::int),true),last_active_at=now() " +
+          "FROM worlds w WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' " +
+          "RETURNING p.state->'leaderboard' AS leaderboard",
+          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level]
+        );
+        if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
+        return json({ok:true,leaderboard:rows[0].leaderboard},200,cors);
+      }
       if (url.pathname === "/api/game/map" && request.method === "GET") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);
