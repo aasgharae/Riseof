@@ -472,7 +472,7 @@ export default {
         if (!created.length) return json({error:"already_in_clan"},409,cors);
         return json({clan:created[0]},201,cors);
       }
-      const clanAction = url.pathname.match(/^\\/api\\/social\\/clans\\/([0-9a-f-]{36})\\/(request|approve|reject|leave|kick|transfer|disband)$/i);
+      const clanAction = url.pathname.match(/^\/api\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick|transfer|disband)$/i);
       if (clanAction && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({error:"unauthorized"},401,cors);
