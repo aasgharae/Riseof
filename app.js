@@ -517,14 +517,14 @@ function renderReportDetail(e){const d=e.d||{};
   return h;}
 // ---------- چت گروهی قبیله ----------
 async function renderOnlineClanChat(){
-  const draft=$('clanChatIn')?.value||'';const B=$('sheetBody');B.innerHTML='<div class="card">در حال بارگذاری گفتگوی قبیله…</div>';
+  const input=$('clanChatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length;const wasFocused=input===document.activeElement;const B=$('sheetBody');B.innerHTML='<div class="card">در حال بارگذاری گفتگوی قبیله…</div>';
   try{
     const d=await ONLINE.api.clans('main');if(!d.myClanId){B.innerHTML='<div class="card">ابتدا عضو یک قبیله شو.</div>';return;}
     window.__onlineClanData=d;const mine=(d.clans||[]).find(x=>x.id===d.myClanId);
     const result=await ONLINE.api.chatHistory({clanId:d.myClanId});
     const messages=result.messages||[];
     B.innerHTML='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به قبیله</button><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">هنوز پیامی نیست؛ شروع‌کننده باش.</div>')+'</div><div class="chatbar"><input id="clanChatIn" maxlength="500" placeholder="پیام به اعضای قبیله…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
-    const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('clanChatIn');if(ci){ci.value=draft;ci.onkeydown=e=>{if(e.key==='Enter')window.sendClanChat();};}
+    const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('clanChatIn');if(ci){ci.value=draft;ci.onkeydown=e=>{if(e.key==='Enter')window.sendClanChat();};if(wasFocused){ci.focus();ci.setSelectionRange(caret,caret);}}
   }catch(e){B.innerHTML='<div class="card">خطا در چت قبیله: '+escSocial(e.message)+'</div>';}
 }
 function renderClanChat(){if(ONLINE){renderOnlineClanChat();return;}const B=$('sheetBody');const c=myClan(S);
