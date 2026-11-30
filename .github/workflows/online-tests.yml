@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - online/cloudflare-foundation
+      - cloudflare-foundation
   pull_request:
     branches:
       - main
@@ -16,10 +17,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Test game and regression suite
+        run: npm test
       - name: Test online authentication and sessions
         working-directory: online
         run: |
           npm install
           npm test
-      - name: Check existing game JavaScript syntax
+      - name: Check all JavaScript syntax
         run: node scripts/check-js.mjs
