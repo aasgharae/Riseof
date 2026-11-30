@@ -49,6 +49,7 @@ async function requireUser(request, env) {
     [claims.sub, claims.tg]
   );
   if (!rows.length || rows[0].is_banned) return null;
+  await sql.query("UPDATE players SET last_active_at=now() WHERE user_id=$1::uuid",[claims.sub]);
   return rows[0];
 }
 const GAME_CHANNEL = "@rise_of_clans";
