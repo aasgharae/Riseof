@@ -487,7 +487,7 @@ export default {
         const created = await sql.query(
           "WITH new_clan AS (" +
           " INSERT INTO social_clans(world_id,name,name_key,owner_player_id) " +
-          " SELECT $1::uuid,$2,lower($2),$3::uuid " +
+          " SELECT $1::uuid,$2::text,lower($2::text),$3::uuid " +
           " WHERE EXISTS(SELECT 1 FROM players WHERE id=$3::uuid AND world_id=$1::uuid AND social_clan_id IS NULL) " +
           " RETURNING id,name,owner_player_id" +
           "), new_member AS (" +
