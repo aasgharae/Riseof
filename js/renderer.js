@@ -338,6 +338,12 @@ export class Renderer{
       const keepLv=this.S.buildings.find(b=>b.type==='keep')?.level||1;
       if(near){
         drawCastle(c,hx,hy,ppu*1.5,(castleSkinById(this.S.profile?.castleSkinId)?.colors?.roof)||'#ffd166',this.t,0,keepLv,castleSkinById(this.S.profile?.castleSkinId)?.colors||null);
+        if(this.myClanIdentity){
+          const fy=hy-ppu*1.72,bw=Math.max(24,Math.min(34,ppu*1.05)),bh=Math.max(20,Math.min(26,ppu*.78));
+          c.fillStyle=this.myClanIdentity.color||'#d4af37';c.beginPath();c.roundRect(hx-bw/2,fy-bh/2,bw,bh,5);c.fill();
+          c.strokeStyle='rgba(20,15,8,.8)';c.lineWidth=1.5;c.stroke();
+          c.font='bold '+Math.max(12,Math.min(20,ppu*.68))+'px Vazirmatn';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText(this.myClanIdentity.emblem||'🏳️',hx,fy);
+        }
         this._label2(c,'⭐ قلعه شما','⚔'+this._fmt(armyPower(this.S.troops))+' • 👥'+this._fmt((Object.values(this.S.troops).reduce((a,b)=>a+b,0))),hx,hy+ppu*1.5*0.72,'#ffe9a8',ppu);
       }else{
         c.fillStyle='#ffd166';c.strokeStyle='#2a1c05';c.lineWidth=3;
