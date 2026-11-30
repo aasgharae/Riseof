@@ -112,10 +112,10 @@ export const COUNTER_STRENGTH=0.6;
 // ظرفیت حمل غنیمت هر سرباز زنده‌ی مهاجم (مجموع همه‌ی منابع)
 export const CARRY_PER_UNIT=40;
 // قدرت پایه‌ی گارد هر قلعه/گنج = 150 × سطح^NPC_POWER_EXP (قبلاً ۱٫۷۵). سطح ۳۰ حدود ۶٫۵ برابر قوی‌تر از قبل است.
-export const NPC_POWER_EXP=2.3,NPC_POWER_EXP_OLD=1.75;
+export const NPC_POWER_EXP=1.95,NPC_POWER_EXP_OLD=1.75;
 // غنیمت هر قلعه/گنج ∝ سطح^NPC_LOOT_EXP (قبلاً ۱٫۰) تا با قدرت بیشتر هماهنگ باشد
 export const NPC_LOOT_EXP=1.45;
-export const NPC={buff:2.6,growCap:4.5,growStep:1.018,warEverySec:12,raidMinSec:150,raidMaxSec:330,firstRaidSec:240,raidSpeed:0.05,warSpeed:0.05,
+export const NPC={buff:1.35,growCap:1.35,growStep:1.008,warEverySec:12,raidMinSec:150,raidMaxSec:330,firstRaidSec:240,raidSpeed:0.05,warSpeed:0.05,
  respawnMinSec:45,respawnMaxSec:120,siteCooldownSec:480};
 
 // ---- انرژی روزانه، فصل، غول، کمپ ----
