@@ -98,7 +98,7 @@ test('counters: spear beats cavalry, cavalry beats archers, archers beat infantr
  assert.ok(troopMultVs('archer',{swordsman:10})>1.25);
 });
 test('expedition cap reaches 70000 at muster level 30',()=>{
- assert.equal(expeditionCap({buildings:[{type:'muster',level:30}]}),30000);
+ assert.equal(expeditionCap({buildings:[{type:'muster',level:30}]}),70000);
  assert.ok(expeditionCap({buildings:[{type:'muster',level:1}]})>=1000);
 });
 test('hospital keeps wounded up to capacity, rest die; healing is cheaper than training',()=>{
@@ -175,10 +175,10 @@ test('ten commanders; 1 starting token + tokens at keep level 10, 20, 30; max 4 
 });
 test('commander effects scale with level via limited emblems; busy commanders are tracked',()=>{
  const S=mkS();unlockCmd(S,'ariana');
- const f1=cmdFx(S,'ariana');S.cmd.emblems=3;assert.ok(upgradeCmd(S,'ariana'));assert.ok(cmdFx(S,'tahmineh').speed>f1.speed);
- S.cmd.emblems=0;assert.ok(!upgradeCmd(S,'tahmineh'));
+ const f1=cmdFx(S,'ariana');S.cmd.emblems=3;assert.ok(upgradeCmd(S,'ariana'));assert.ok(cmdFx(S,'ariana').speed>f1.speed);
+ S.cmd.emblems=0;assert.ok(!upgradeCmd(S,'ariana'));
  assert.deepEqual(freeCmds(S),['ariana']);S.marches.push({cmd:'ariana'});assert.equal(busyCmds(S).has('ariana'),true);assert.deepEqual(freeCmds(S),[]);
- const m=battleMods(cmdFx(S,'tahmineh'));assert.ok(m.cls.cav>1);
+ const m=battleMods(cmdFx(S,'ariana'));assert.ok(m.cls.cav>1);
  assert.equal(energyCost(mkS(),null),5);
  const S2=mkS();unlockCmd(S2,'morgana');assert.equal(energyCost(S2,'morgana'),4);
  const S3=mkS();unlockCmd(S3,'rozhan');assert.ok(armyCap(S3,10000,'rozhan')>10000);
@@ -186,7 +186,7 @@ test('commander effects scale with level via limited emblems; busy commanders ar
 test('commander changes battle outcome (archer commander + walls)',()=>{
  const S=mkS();unlockCmd(S,'celine');
  const army={archer:100},def={army:{swordsman:50},power:1700};
- const base=battle(army,def,10,15),boost=battle(army,def,10,15,battleMods(cmdFx(S,'arash')));
+ const base=battle(army,def,10,15),boost=battle(army,def,10,15,battleMods(cmdFx(S,'celine')));
  assert.ok(boost.atk>base.atk&&boost.def===base.def);
  const g=battle({spearman:100},{army:{cavalry:10},power:300},0,0,{lossMul:0.5});assert.ok(g.aLoss<0.3);
 });
