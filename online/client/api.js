@@ -30,6 +30,11 @@ export function createRiseApi(baseUrl) {
     collect:(world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"collect",world,requestId:crypto.randomUUID()})}),
     upgrade:(buildingId,world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"upgrade",world,requestId:crypto.randomUUID(),payload:{buildingId}})}),
     train:(troopId,count,barracksId="bar-1",world="main")=>request("/api/game/command",{method:"POST",body:JSON.stringify({action:"train",world,requestId:crypto.randomUUID(),payload:{troopId,count,barracksId}})}),
+    clans:(world="main")=>request("/api/social/clans?world="+encodeURIComponent(world)),
+    createClan:(name)=>request("/api/social/clans",{method:"POST",body:JSON.stringify({name})}),
+    clanAction:(clanId,action,payload={})=>request("/api/social/clans/"+encodeURIComponent(clanId)+"/"+action,{method:"POST",body:JSON.stringify(payload)}),
+    chatHistory:({peerId,clanId}={})=>request("/api/social/chat?"+(clanId?"clan="+encodeURIComponent(clanId):"peer="+encodeURIComponent(peerId||""))),
+    sendChat:(payload)=>request("/api/social/chat",{method:"POST",body:JSON.stringify(payload)}),
     logout:()=>sessionStorage.removeItem(TOKEN_KEY)
   };
 }
