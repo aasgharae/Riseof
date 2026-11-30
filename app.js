@@ -72,6 +72,8 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
   const ownSlot=Number(ownOnline?.map_slot);
   const ownSpot=Number.isInteger(ownSlot)&&spots[CASTLE_COUNT+ownSlot]?spots[CASTLE_COUNT+ownSlot]:home;
   S.homePos={x:ownSpot.x,y:ownSpot.y};
+  const ownClan=ownOnline?.clan_id?{id:ownOnline.clan_id,emblem:ownOnline.clan_emblem||'🏳️',color:ownOnline.clan_color||'#d4af37'}:null;
+  R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
     const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
@@ -202,6 +204,7 @@ window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
 // اعزام: حمله عادی، حمله به غول، یا حمله‌ی غافلگیرانه از کمپ
 window.launch=(targetId)=>{
   const isBoss=targetId==='boss',tr=isBoss?BOSS_T:getTarget(targetId);if(!tr)return;
+  if(tr.isRealPlayer)return toast('نبرد بازیکن‌به‌بازیکن هنوز در موتور سروری فعال نشده؛ برای جلوگیری از ازدست‌رفتن نیرو، حمله ثبت نشد.');
   if(isBoss&&bossPhase(S)!=='active')return toast('غول هنوز ظاهر نشده');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
   if(allied(S,targetId))return toast('🏳 حمله به هم‌قبیله‌ای ممنوع است');
@@ -1154,6 +1157,8 @@ async function refreshOnlineMap(){
         const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;})
       .filter(Boolean);
     const rows=map.players||[];
+    const ownMapRow=rows.find(p=>p.player_id===ONLINE.player.id);
+    R.myClanIdentity=ownMapRow?.clan_id?{id:ownMapRow.clan_id,emblem:ownMapRow.clan_emblem||'🏳️',color:ownMapRow.clan_color||'#d4af37'}:null;
     const boardRows=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
       const st=p.state&&typeof p.state==='object'?p.state:{};
       const troops=st.leaderboard?.troops&&typeof st.leaderboard.troops==='object'?st.leaderboard.troops:(st.troops&&typeof st.troops==='object'?st.troops:{});
