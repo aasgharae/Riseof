@@ -2,6 +2,16 @@ import{EXTRA_NAMES,NPC,NPC_LOOT_EXP,hideoutCap}from'./config.js';
 import{genGarrison,armyPower,armyCount,battle,marginFactor,carryLimit}from'./combat.js';
 import{npcKillsInit}from'./leaderboard.js';
 import{findPath}from'./js/pathfinding.js';
+export const TRIBE_ARCHETYPES=[
+  {id:0,name:'دندان‌گرگ',label:'قبیله دندان‌گرگ',icon:'🐺',color:'#a94b43'},
+  {id:1,name:'شن‌زادگان',label:'قبیله شن‌زادگان',icon:'⛺',color:'#c28a43'},
+  {id:2,name:'فرزندان جنگل',label:'فرزندان جنگل',icon:'🌲',color:'#4f9462'},
+  {id:3,name:'گرگ‌های یخ',label:'گرگ‌های یخ',icon:'❄️',color:'#75b9d2'},
+  {id:4,name:'فرقه خاکستر',label:'فرقه خاکستر',icon:'☠️',color:'#77717d'},
+  {id:5,name:'آذرپر',label:'قبیله آذرپر',icon:'🔥',color:'#c75a35'}
+];
+export function tribeTypeForId(id){const m=String(id||'').match(/(\\d+)$/);return m?Number(m[1])%TRIBE_ARCHETYPES.length:0;}
+export function tribeNameForId(id){const a=TRIBE_ARCHETYPES[tribeTypeForId(id)];const m=String(id||'').match(/(\\d+)$/);return a.label+' '+(m?Number(m[1])+1:1);}
 
 // ضریب k روی نیروها، قدرت و غنیمت یک قلعه
 export function scaleTribe(t,k){
@@ -11,10 +21,11 @@ export function scaleTribe(t,k){
 
 export function newId(S){S.nextId=(S.nextId||1000)+1;return 't'+S.nextId;}
 
-// ساخت یک قلعه NPC (هم برای جهان اول، هم جایگزین‌ها)
+// ساخت یک سکونتگاه قبیله‌ای NPC (بدون قلعه)
 export function buildTribe(id,name,x,y,level,rng,buff=1){
   const garrison=genGarrison(level,rng),LV=Math.pow(level,0.85);
-  const t={id,name,faction:null,factionName:'',color:'#b08a5a',x,y,level,wall:Math.floor(level/4),garrison,
+  const tribeType=tribeTypeForId(id),archetype=TRIBE_ARCHETYPES[tribeType];
+  const t={id,name:tribeNameForId(id),tribeType,tribeIcon:archetype.icon,faction:null,factionName:archetype.name,color:archetype.color,x,y,level,wall:Math.floor(level/4),garrison,
     power:Math.floor(armyPower(garrison)),kills:0,
     loot:{food:Math.floor(220*LV*(0.8+rng()*0.5)),wood:Math.floor(180*LV*(0.8+rng()*0.5)),
       stone:Math.floor(140*LV*(0.8+rng()*0.5)),iron:Math.floor(90*LV*(0.8+rng()*0.5))}};
