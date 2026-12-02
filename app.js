@@ -787,8 +787,8 @@ if(cur==='detail'||cur==='campSetup'){
       if(site&&it.aura!==null)h+='<div class="q">🔮 هاله‌ی آیتم: '+(it.aura?'<b style="color:var(--gold)">احتمالاً نشان ارتقا دارد ✨</b>':'احتمالاً ندارد')+' (دقت '+(spyB>=0.9?'۱۰۰':'۶۰')+'٪)</div>';
       h+='<div class="q" style="color:var(--dim)">🕵️ اطلاعات '+Math.floor((now-S.intel[t.id].t)/60000)+' دقیقه پیش — پس از ۱۰ دقیقه منقضی می‌شود</div>';}
     h+='</div>';
-    if(t.isRealPlayer)h+='<div class="card">⚔️ هدف، بازیکن واقعی است. صفحه آماده‌سازی حمله باز می‌شود، اما نبرد بازیکن‌به‌بازیکن هنوز در موتور سروری فعال نشده؛ فعلاً اعزام به این هدف غیرفعال است تا نیرویی از دست نرود.</div>';
-    h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
+    if(t.isRealPlayer)h+='<div class="card">⚔️ نبرد آزمایشی بازیکن‌به‌بازیکن فعال است. نتیجه و تلفات در سرور ثبت می‌شود؛ حمله فوری است و فعلاً غنیمت یا تصرف قلعه ندارد.</div>';
+    if(!t.isRealPlayer)h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
       +'<div class="q">اگر جاسوس‌های دشمن بیشتر یا قوی‌تر باشند، جاسوسی لو می‌رود و جاسوس‌هایت کشته می‌شوند. هزینه: ⚡'+ENERGY.spy+'</div>'
       +'<div class="row"><input class="qin" type="number" min="1" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
   }
@@ -812,7 +812,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<input type="number" min="0" max="'+S.troops[tid]+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
       +'<button class="btn sm ghost" onclick="selMax(\''+tid+'\')">MAX</button></div>';}).join('');
     h+='<div class="card"><div id="selTotals"></div>'
-      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" '+(t.isRealPlayer?'disabled':'')+' onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'نبرد بازیکن‌به‌بازیکن به‌زودی':'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
+      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'⚔️ حمله آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
   B.innerHTML=h;updateDetailTotals();return;}
 if(cur==='cmd'){
   const c=ensureCmd(S),lv=S.buildings.find(b=>b.type==='keep')?.level||1,busy=busyCmds(S),nextTok=TOKEN_LEVELS.find(L=>!c.granted.includes(L));
