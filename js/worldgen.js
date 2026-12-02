@@ -38,9 +38,8 @@ export function generateWorld(seed=1337){
   }
   const ground=Float32Array.from(elev);
   const rng=makeRng(seed+999);
+  // Rivers are intentionally disabled; terrain and lakes remain natural.
   const rivers=[];
-  // Two long, gently diagonal rivers: deliberately avoid branching, loops,
-  // overlapping paths and the old downhill pathfinder's tight spirals.
   const riverLanes=[0.31,0.69];
   for(let r=0;r<riverLanes.length;r++){
     const lane=riverLanes[r];
@@ -77,31 +76,6 @@ export function generateWorld(seed=1337){
       points.push({x:x+nx*wiggle,y:y+ny*wiggle});
     }
     rivers.push({id:'river-'+r,source,mouth,width:1.35+r*0.18,points});
-  }
-  // Carve smooth variable-width channels from the centreline. The vector river
-  // path remains available to the renderer for anti-aliased, rounded banks.
-  for(const river of rivers){
-    const pts=river.points;
-    for(let k=1;k<pts.length;k++){
-      const a=pts[k-1],b=pts[k],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
-      const nx=-dy/len,ny=dx/len;
-      const width=river.width*(0.82+0.18*Math.sin(k/pts.length*Math.PI));
-      const steps=Math.ceil(len*1.5);
-      for(let s=0;s<=steps;s++){
-        const q=s/steps,px=a.x+dx*q,py=a.y+dy*q;
-        for(let off=-Math.ceil(width*2);off<=Math.ceil(width*2);off++){
-          const x=Math.round(px+nx*off),y=Math.round(py+ny*off);
-          if(x<1||y<1||x>=WORLD_W-1||y>=WORLD_H-1)continue;
-          const dist=Math.abs(off);
-          if(dist<=width+0.35&&t[y*WORLD_W+x]>=BIOME.SAND){
-            t[y*WORLD_W+x]=BIOME.SEA;
-            ground[y*WORLD_W+x]=Math.min(ground[y*WORLD_W+x],0.12);
-          }else if(dist<=width+1.5&&t[y*WORLD_W+x]>=BIOME.GRASS&&t[y*WORLD_W+x]!==BIOME.SEA){
-            ground[y*WORLD_W+x]=Math.min(ground[y*WORLD_W+x],0.34+(dist-width)*0.018);
-          }
-        }
-      }
-    }
   }
   // دریاچه‌ها: شکل نامنظم و گرد
   for(let k=0;k<200;k++){
