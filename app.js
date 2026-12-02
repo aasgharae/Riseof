@@ -16,7 +16,7 @@ import{ensurePlayers,others,playerById,threadOf,pushMsg,unreadFor,markRead,bumpU
 import{initAdmin}from'./admin.js';
 import{createClan,myClan,clanById,clanMembers,castleCount,joinClan,requestClan,approveClanRequest,rejectClanRequest,leaveClan,kickClan,allied,ensureShield,shieldActive,breakShield,shieldLeft,SHOP,buyItem,CLAN_COST,CLAN_MAX_CASTLES,clanChatOf,pushClanMsg,unreadClan}from'./clans.js';
 import{ENERGY,SEASON,CAMP,maxCamps,BOSS_POS}from'./config.js';
-import{Renderer}from'./js/renderer.js?v=river-grid-20261202b';
+import{Renderer}from'./js/renderer.js?v=riverless-move-20261202a';
 import{findPath}from'./js/pathfinding.js';
 import{placeCastles,findHome,generateWorld}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
@@ -257,14 +257,13 @@ window.launch=(targetId)=>{
 // برپایی کمپ: لشکر + فرمانده ارشد به یک نقطه‌ی خالی می‌روند و همان‌جا می‌مانند
 window.startCamp=()=>{
   if(S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر '+maxCamps(S)+' کمپ (با سطح لشکر بیشتر می‌شود)');
-  $('sheet').hidden=true;R.campMode=true;R.setView('world');setViewUI('world');
-  $('modeBar').hidden=false;$('modeBar').innerHTML='⛺ روی یک نقطه‌ی خالی از نقشه ضربه بزن <button onclick="cancelCamp()">لغو</button>';};
+  $('sheet').hidden=true;R.campMode=false;R.setView('world');setViewUI('world');toast('خانه‌ی خالی نقشه را لمس کن و «کمپ کردن» را انتخاب کن');};
 window.cancelCamp=()=>{R.campMode=false;$('modeBar').hidden=true;};
 window.deployCamp=()=>{
   if(!campDraft)return;const err=campSpotError(S,R.terr,campDraft.x,campDraft.y);if(err)return toast(err);
   if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر کمپ پر است');
   if(S.marches.length>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
-  const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(!cmd)return toast('برای کمپ باید یک فرمانده ارشد انتخاب کنی');
+  const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(campDraftMode==='camp'&&!cmd)return toast('برای برپایی کمپ باید یک فرمانده ارشد انتخاب کنی');
   const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
   if(!count)return toast('سربازی انتخاب نشده');if(count>armyCap(S,expeditionCap(S),cmd))return toast('بیش از ظرفیت لشکر');
   const path=findPath(R.terr,{x:S.homePos.x,y:S.homePos.y},{x:campDraft.x,y:campDraft.y});if(!path.ok)return toast('⛔ مسیر زمینی تا محل کمپ وجود ندارد');
@@ -710,8 +709,8 @@ if(cur==='attack'){
   h+='<div class="card"><div class="q">⚡ انرژی امروز: <b>'+S.energy.v+'/'+ENERGY.max+'</b> (هر حرکت لشکر '+ENERGY.move+'، جاسوسی '+ENERGY.spy+') • فردا دوباره ۱۰۰</div><div class="bar"><i style="width:'+S.energy.v+'%"></i></div></div>';
   if(bossPhase(S)==='active')h+='<div class="card danger" onclick="openSheet(\'boss\')"><b>🗿 غول آخر فصل ظاهر شده!</b><div class="q">نامیرا — ضربه بزن و امتیاز بگیر ›</div></div>';
   const campNow=detailCamp&&S.camps.find(k=>k.id===detailCamp);
-  if(campNow)h+='<div class="card hero"><b>⛺ حمله‌ی غافلگیرانه از کمپ '+campNow.cmdIcon+'</b><div class="q">👥 '+fmt(armyCount(campNow.army))+' • سریع‌تر، +۲۰٪ قدرت، نادیده‌گرفتن بخشی از دیوار <button class="btn sm ghost" onclick="homeMode()">حالت عادی</button></div></div>';
-  h+='<div class="card"><div class="bhead">⛺ <b>کمپ‌ها</b><span class="lvl">'+S.camps.length+'/'+maxCamps(S)+'</span><button class="btn sm" onclick="startCamp()">+ برپایی کمپ</button></div>'
+  if(campNow)h+='<div class="card hero"><b>'+(campNow.field?'🚩 موضع میدانی ':'⛺ حمله‌ی غافلگیرانه از کمپ ')+campNow.cmdIcon+'</b><div class="q">👥 '+fmt(armyCount(campNow.army))+' • '+(campNow.field?'حمله عادی از موضع انتخابی':'سریع‌تر، +۲۰٪ قدرت، نادیده‌گرفتن بخشی از دیوار')+' <button class="btn sm ghost" onclick="homeMode()">حالت عادی</button></div></div>';
+  h+='<div class="card"><div class="bhead">🚩 <b>مواضع و کمپ‌ها</b><span class="lvl">'+S.camps.filter(k=>!k.field).length+'/'+maxCamps(S)+' کمپ</span><button class="btn sm" onclick="startCamp()">+ برپایی کمپ</button></div>'
     +(S.camps.length?S.camps.map(k=>'<div class="q">'+(k.field?'🚩 موضع':'⛺ کمپ')+' '+(k.cmdIcon||'')+' '+(k.cmd?CMD[k.cmd].name:'')+' • 👥'+fmt(armyCount(k.army))+' <button class="btn sm" onclick="useCamp(\''+k.id+'\')">⚔ حمله از موضع</button> <button class="btn sm ghost" onclick="recallCamp(\''+k.id+'\')">↩ فراخوان</button></div>').join('')
       :'<div class="q">با لشکر و فرمانده در یک نقطه‌ی خالی کمپ بزن: لشکرهای دشمن که از کنارش رد شوند کمین می‌شوند و حمله از کمپ سریع‌تر و غافلگیرانه است.</div>')+'</div>';
   for(const r of S.incoming)h+='<div class="card danger"><b>⚠️ حمله دشمن: '+r.name+'</b><div class="q">⏱ '+formatDuration(r.left)+' تا رسیدن • 👥'+fmt(armyCount(r.army))+' ⚔'+fmt(r.power)+' — دفاع شما ⚔'+fmt(armyPower(S.troops))+'</div></div>';
