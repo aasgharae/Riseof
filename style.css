@@ -230,3 +230,6 @@ textarea.sinput{resize:vertical;line-height:1.8}
 .chatbar{position:sticky;bottom:0;z-index:3;flex:0 0 auto;background:var(--card);padding:8px 0 max(8px,env(safe-area-inset-bottom,0px));}
 .chatbar input{min-width:0}
 #privatePeerSelect{color:var(--txt)}
+
+/* Empty-cell action sheet */
+#sheetBody .map-actions .map-action{min-height:88px;line-height:1.9;font-size:14px;border-color:rgba(255,201,77,.28)}
