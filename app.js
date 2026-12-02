@@ -51,12 +51,18 @@ try{
     new Promise(resolve=>setTimeout(()=>resolve(false),10000))
   ]);
   if(masterMapReady){
-    const masterTerrain=R.worldTiles.toGameplayTerrain(BIOME);
-    R.terr=masterTerrain;
-    R.ground=masterTerrain.ground;
-    R.worldMapPreview=true;
-    R._buildScenery();
-    R._bakeTerrain();
+    // Always display the raster master image when available. Only replace
+    // gameplay terrain when pixel readback succeeded in this WebView.
+    R.worldMapPreview=!!R.worldTiles.imageReady;
+    if(R.worldTiles.maskReady){
+      const masterTerrain=R.worldTiles.toGameplayTerrain(BIOME);
+      R.terr=masterTerrain;
+      R.ground=masterTerrain.ground;
+      R._buildScenery();
+      R._bakeTerrain();
+    }else{
+      console.warn('Master image is active; keeping procedural gameplay terrain because biome mask is unavailable.',R.worldTiles.maskError);
+    }
   }
 }catch(error){
   console.warn('Master map initialization failed; using procedural fallback.',error);
@@ -71,7 +77,7 @@ try{
   const legacyHome=findHome(legacyTerrain);
   const legacySpots=placeCastles(legacyTerrain,CASTLE_COUNT+1000,555)
     .filter(p=>Math.hypot(p.x-legacyHome.x,p.y-legacyHome.y)>11);
-  const correction=R.worldTiles?.ready
+  const correction=R.worldTiles?.maskReady
     ? R.worldTiles.correctPoints([{...legacyHome,id:'__home__'},...legacySpots.map((p,i)=>({...p,id:'slot-'+i}))],{castleSpacing:6,homeSpacing:11,maxRadius:180})
     : {points:[legacyHome,...legacySpots],moved:0,moves:[],unresolved:[]};
   const home=correction.points[0]||legacyHome;
