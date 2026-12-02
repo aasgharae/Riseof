@@ -583,7 +583,7 @@ export default {
         if (!sentCount || sentCount>1000000) return json({error:"empty_attack"},400,cors);
         const sql = neon(env.DATABASE_URL);
         const meRows = await sql.query(
-          "SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text AS clan_id,p.state " +
+          "SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text AS clan_id,p.display_name AS attacker_name,p.state " +
           "FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",
           [user.id]
         );
@@ -591,8 +591,8 @@ export default {
         const me = meRows[0];
         if (targetId === me.player_id) return json({error:"cannot_attack_self"},400,cors);
         const enemyRows = await sql.query(
-          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,p.state " +
-          "FROM players p WHERE p.id=$1::uuid AND p.world_id=$2::uuid LIMIT 1",
+          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,p.state,u.telegram_id::text AS telegram_id " +
+          "FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid AND p.world_id=$2::uuid LIMIT 1",
           [targetId,me.world_id]
         );
         if (!enemyRows.length) return json({error:"target_not_found"},404,cors);
@@ -656,8 +656,33 @@ export default {
           [me.player_id,targetId,me.world_id,JSON.stringify(attackerAfter),powerOf(attackerAfter),JSON.stringify(defenderAfter),powerOf(defenderAfter),JSON.stringify(delta),requestId,defenderLossCount,JSON.stringify(me.state?.leaderboard?.troops||me.state?.troops||{}),JSON.stringify(enemy.state?.leaderboard?.troops||enemy.state?.troops||{}),JSON.stringify(me.state?.pvpPendingDelta||{}),JSON.stringify(enemy.state?.pvpPendingDelta||{})]
         );
         if (updated.length !== 2) return json({error:"attack_conflict_or_duplicate"},409,cors);
+        try {
+          if (env.BOT_TOKEN && enemy.telegram_id) {
+            const sentCountText = Object.values(sent).reduce((a,b)=>a+b,0).toLocaleString('en-US');
+            const lostCountText = defenderLossCount.toLocaleString('en-US');
+            await telegramApi('sendMessage',env,{chat_id:enemy.telegram_id,
+              text:'⚔️ هشدار حمله به قلعه شما در RISE\\n\\n👤 مهاجم: '+(me.attacker_name||'فرمانروا')+'\\n👥 تعداد مهاجمان: '+sentCountText+'\\n🛡 نتیجه: '+(win?'دفاع شما شکست خورد':'دفاع شما موفق شد')+'\\n☠️ تلفات نیروهای شما: '+lostCountText+'\\n\\nبرای مشاهده گزارش کامل، بازی RISE را از ربات باز کنید.'});
+          }
+        } catch (notifyError) { console.error('pvp_telegram_notification_failed',notifyError?.message||notifyError); }
         return json({ok:true,win,attackerPower:attackPower,defenderPower,attackerLosses,attackerSurvivors,defenderLosses,
           defenderName:enemy.display_name||"فرمانروا",defenderRemaining:Object.values(defenderAfter).reduce((a,b)=>a+b,0),kills:win?defenderLossCount:0},200,cors);
+      }
+      if (url.pathname === "/api/game/profile/castle-skin" && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const body = await request.json().catch(()=>({}));
+        const allowedSkins = new Set(["castle-dragon","castle-ice","castle-gold","castle-phoenix","castle-shadow","castle-lion","castle-storm","castle-royal"]);
+        const skin = String(body.castleSkinId || "");
+        if (!allowedSkins.has(skin)) return json({error:"invalid_castle_skin"},400,cors);
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql.query(
+          "UPDATE players p SET castle_skin_id=$2,last_active_at=now() FROM worlds w " +
+          "WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug='main' AND w.status='active' " +
+          "RETURNING p.castle_skin_id",
+          [user.id,skin]
+        );
+        if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
+        return json({ok:true,castleSkinId:rows[0].castle_skin_id},200,cors);
       }
       if (url.pathname === "/api/game/leaderboard/sync" && request.method === "POST") {
         const user = await requireUser(request, env);
