@@ -2,7 +2,7 @@
 // The master image is split into independent runtime tiles. A lightweight
 // biome/land mask is sampled from the same image for castle alignment audits.
 export class WorldTileLayer {
-  constructor({url,worldWidth,worldHeight,columns=3,rows=3}){
+  constructor({url,worldWidth,worldHeight,columns=6,rows=4}){
     this.url=url;this.worldWidth=worldWidth;this.worldHeight=worldHeight;
     this.columns=columns;this.rows=rows;this.tiles=[];this.ready=false;this.imageReady=false;this.maskReady=false;this.error=null;this.maskError=null;
     this.readyPromise=new Promise(resolve=>{this._resolveReady=resolve;});
