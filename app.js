@@ -16,7 +16,7 @@ import{ensurePlayers,others,playerById,threadOf,pushMsg,unreadFor,markRead,bumpU
 import{initAdmin}from'./admin.js';
 import{createClan,myClan,clanById,clanMembers,castleCount,joinClan,requestClan,approveClanRequest,rejectClanRequest,leaveClan,kickClan,allied,ensureShield,shieldActive,breakShield,shieldLeft,SHOP,buyItem,CLAN_COST,CLAN_MAX_CASTLES,clanChatOf,pushClanMsg,unreadClan}from'./clans.js';
 import{ENERGY,SEASON,CAMP,maxCamps,BOSS_POS}from'./config.js';
-import{Renderer}from'./js/renderer.js?v=riverless-move-20261202a';
+import{Renderer}from'./js/renderer.js?v=tribal-camps-20261202a';
 import{findPath}from'./js/pathfinding.js';
 import{placeCastles,findHome,generateWorld}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
