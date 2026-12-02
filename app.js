@@ -18,7 +18,7 @@ import{createClan,myClan,clanById,clanMembers,castleCount,joinClan,requestClan,a
 import{ENERGY,SEASON,CAMP,maxCamps,BOSS_POS}from'./config.js';
 import{Renderer}from'./js/renderer.js';
 import{findPath}from'./js/pathfinding.js';
-import{placeCastles,findHome,generateWorld}from'./js/worldgen.js';
+import{placeCastles,findHome,generateWorld,BIOME}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
 import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.js';
 let ONLINE;
