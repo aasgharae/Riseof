@@ -1,6 +1,10 @@
 // High-detail, deterministic procedural map surface.
 // This is visual-only: gameplay biome cells and every world coordinate stay untouched.
-import {hash2} from './noise.js';
+const hash2=(x,y)=>{
+  let n=(Math.imul(x|0,374761393)+Math.imul(y|0,668265263))|0;
+  n=Math.imul(n^(n>>>13),1274126177);
+  return ((n^(n>>>16))>>>0)/4294967295;
+};
 import {BIOME} from './worldgen.js';
 
 const COLORS=[
