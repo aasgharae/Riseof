@@ -10,7 +10,8 @@ import {FACTIONS} from '../config.js';
 import {armyPower} from '../combat.js';
 import {pointOnRoute} from './pathfinding.js';
 import {castleSkinById} from '../cosmetics.js';
-import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202b';
+import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202c';
+import {WorldGLRenderer} from './worldgl.js?v=worldgl-20261202a';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
 
@@ -39,7 +40,9 @@ export class Renderer{
     this._bakeTerrain();
     // Opt-in preview only: never changes live map or gameplay coordinates.
     this.worldMapPreview=new URLSearchParams(globalThis.location?.search||'').get('worldmap')==='preview';
-    this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/rise-world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H});
+    this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/rise-world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H,columns:6,rows:4});
+    this.worldGL=new WorldGLRenderer();
+    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:this.worldGL.ready?'webgl2':'canvas',tileGrid:'6x4',lod:'gpu-mipmaps'};
 
     this._bindInput();
   }
@@ -243,7 +246,13 @@ export class Renderer{
     // Raster master-map preview (opt-in); procedural terrain remains the default/fallback.
     const rasterPreview=this.worldMapPreview&&this.worldTiles?.imageReady;
     if(rasterPreview){
-      this.worldTiles.draw(c,{left:vx0,top:vy0,right:vx1,bottom:vy1,ppu});
+      const gpuReady=this.worldGL?.draw(this.worldTiles.tiles,{left:vx0,top:vy0,ppu,width:W,height:H});
+      if(gpuReady){
+        c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+        c.drawImage(this.worldGL.canvas,0,0,W,H);
+      }else{
+        this.worldTiles.draw(c,{left:vx0,top:vy0,right:vx1,bottom:vy1,ppu});
+      }
     }else{
       const RES=this._res;
       const sx0=Math.max(0,vx0),sy0=Math.max(0,vy0),sx1=Math.min(WORLD_W,vx1),sy1=Math.min(WORLD_H,vy1);
