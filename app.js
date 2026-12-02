@@ -228,9 +228,9 @@ window.backToAttack=()=>{detailId=null;openSheet('attack');};
 const BOSS_T={id:'boss',name:'غول آخر فصل',x:BOSS_POS.x,y:BOSS_POS.y};
 window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
 // اعزام: حمله عادی، حمله به غول، یا حمله‌ی غافلگیرانه از کمپ
-window.launch=(targetId)=>{
+window.launch=async(targetId)=>{
   const isBoss=targetId==='boss',tr=isBoss?BOSS_T:getTarget(targetId);if(!tr)return;
-  if(tr.isRealPlayer)return toast('نبرد بازیکن‌به‌بازیکن هنوز در موتور سروری فعال نشده؛ برای جلوگیری از ازدست‌رفتن نیرو، حمله ثبت نشد.');
+  if(tr.isRealPlayer&&detailCamp)return toast('در نسخه آزمایشی، حمله به بازیکن فقط از قلعه اصلی انجام می‌شود.');
   if(isBoss&&bossPhase(S)!=='active')return toast('غول هنوز ظاهر نشده');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
   if(allied(S,targetId))return toast('🏳 حمله به هم‌قبیله‌ای ممنوع است');
@@ -245,6 +245,29 @@ window.launch=(targetId)=>{
   const o=origin(),path=findPath(R.terr,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
   if(!path.ok)return toast('⛔ مسیر زمینی قابل عبور تا این قلعه پیدا نشد');
   const cost=energyCost(S,cmd);
+  if(tr.isRealPlayer){
+    if(!ONLINE?.api?.pvpAttack)return toast('اتصال نبرد آنلاین در دسترس نیست');
+    if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
+    if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
+    try{
+      const result=await ONLINE.api.pvpAttack(tr.playerId||tr.id,army);
+      if(!result?.ok)return toast('نبرد ثبت نشد');
+      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0)+(result.attackerSurvivors?.[tid]||0));
+      spendEnergy(S,cost);
+      if(breakShield(S))addLog(S,'info','🛡 محافظت با حمله به بازیکن از بین رفت');
+      const lost=Object.values(result.attackerLosses||{}).reduce((a,b)=>a+b,0);
+      const killed=Object.values(result.defenderLosses||{}).reduce((a,b)=>a+b,0);
+      if(result.win){S.kills=(S.kills||0)+killed;bump(S,'won');}
+      const report={type:'pvp',win:!!result.win,target:{name:result.defenderName||tr.name},atk:result.attackerPower,def:result.defenderPower,
+        ours:{sent:{...army},lost:result.attackerLosses||{},survivors:result.attackerSurvivors||{}},
+        enemy:{lost:result.defenderLosses||{},kills:killed}};
+      addLog(S,result.win?'win':'lose',(result.win?'⚔️ پیروزی در نبرد با ':'🛡 شکست در نبرد با ')+(result.defenderName||tr.name)+' — تلفات ما: '+fmt(lost)+' • تلفات دشمن: '+fmt(killed),report);
+      save(S);updTop();selTroops={};detailCamp=null;openSheet('attack');
+      toast(result.win?'⚔️ حمله موفق بود؛ '+fmt(killed)+' نیروی دشمن از بین رفت':'🛡 حمله دفع شد؛ '+fmt(lost)+' نیروی خودت از دست رفت');
+      await refreshOnlineMap();
+    }catch(error){toast('حمله ناموفق بود: '+(error?.message||'خطای سرور'));}
+    return;
+  }
   if(shieldActive(S)&&!confirm('🛡 جادوی محافظت فعال است. اگر حمله کنی شیلدت از بین می‌رود. ادامه می‌دهی؟'))return;
   if(!spendEnergy(S,cost))return toast('⚡ انرژی امروز کافی نیست ('+cost+' لازم، '+S.energy.v+' مانده)');
   if(camp)camp.army={};else for(const tid in army)S.troops[tid]-=army[tid];
