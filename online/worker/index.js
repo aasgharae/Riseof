@@ -632,22 +632,18 @@ export default {
           const total=(Number(delta[kind])||0)+change;
           if(total)delta[kind]=total;else delete delta[kind];
         }
+        const defenderLossCount=Object.values(defenderLosses).reduce((a,b)=>a+b,0);
         const updated = await sql.query(
           "WITH participants AS MATERIALIZED (SELECT id,state FROM players WHERE id IN ($1::uuid,$2::uuid) AND world_id=$3::uuid FOR UPDATE), " +
           "pair AS MATERIALIZED (SELECT a.state AS astate,d.state AS dstate FROM participants a CROSS JOIN participants d " +
           "WHERE a.id=$1::uuid AND d.id=$2::uuid AND NOT (COALESCE(a.state->'pvpRecentRequests','[]'::jsonb) @> jsonb_build_array($9::text))), " +
           "changed AS (UPDATE players p SET state=CASE WHEN p.id=$1::uuid THEN " +
-          "jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$4::jsonb,true),'{leaderboard,power}',to_jsonb($5::bigint),true),'{pvpRecentRequests}',(COALESCE(p.state->'pvpRecentRequests','[]'::jsonb)||jsonb_build_array($9::text)),true),'{pvpPendingDelta}','{}'::jsonb,true) " +
+          "jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$4::jsonb,true),'{leaderboard,power}',to_jsonb($5::bigint),true),'{pvpRecentRequests}',(COALESCE(p.state->'pvpRecentRequests','[]'::jsonb)||jsonb_build_array($9::text)),true),'{pvpPendingDelta}','{}'::jsonb,true),'{leaderboard,kills}',to_jsonb(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0)+$10::bigint),true) " +
           "ELSE jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$6::jsonb,true),'{leaderboard,power}',to_jsonb($7::bigint),true),'{pvpPendingDelta}',$8::jsonb,true) " +
           "FROM pair WHERE p.id IN ($1::uuid,$2::uuid) RETURNING p.id::text AS player_id) SELECT player_id FROM changed",
-          [me.player_id,targetId,me.world_id,JSON.stringify(attackerAfter),powerOf(attackerAfter),JSON.stringify(defenderAfter),powerOf(defenderAfter),JSON.stringify(delta),requestId]
+          [me.player_id,targetId,me.world_id,JSON.stringify(attackerAfter),powerOf(attackerAfter),JSON.stringify(defenderAfter),powerOf(defenderAfter),JSON.stringify(delta),requestId,defenderLossCount]
         );
         if (updated.length !== 2) return json({error:"attack_conflict_or_duplicate"},409,cors);
-        const defenderLossCount=Object.values(defenderLosses).reduce((a,b)=>a+b,0);
-        if(defenderLossCount) await sql.query(
-          "UPDATE players SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{leaderboard,kills}',to_jsonb(COALESCE((state->'leaderboard'->>'kills')::bigint,0)+$2::bigint),true) WHERE id=$1::uuid",
-          [me.player_id,defenderLossCount]
-        );
         return json({ok:true,win,attackerPower:attackPower,defenderPower,attackerLosses,attackerSurvivors,defenderLosses,
           defenderName:enemy.display_name||"فرمانروا",defenderRemaining:Object.values(defenderAfter).reduce((a,b)=>a+b,0),kills:win?defenderLossCount:0},200,cors);
       }
