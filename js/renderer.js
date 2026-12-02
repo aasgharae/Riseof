@@ -55,8 +55,8 @@ export class Renderer{
     cv.addEventListener('pointermove',e=>{
       if(!this._pin&&this.view==='world'){
         const rect=cv.getBoundingClientRect(),ppu=this._ppu()*this.zoom;
-        const wx=this.camX+(e.clientX-rect.left-rect.width/2)/ppu;
-        const wy=this.camY+(e.clientY-rect.top-rect.height/2)/ppu;
+        const wx=this.camX+(e.clientX-rect.left-rect.width/2)*2/ppu;
+        const wy=this.camY+(e.clientY-rect.top-rect.height/2)*2/ppu;
         this.hoverCell=worldToCell(wx,wy);
         return;
       }
@@ -164,40 +164,45 @@ export class Renderer{
   // ---------- نقاشی زمین: ارتفاع پیوسته → ساحل و رود نرم، سایه‌روشن تپه‌ها ----------
   _bakeTerrain(){
     this._bake=bakeWorldVisual(this.terr,this.ground,WORLD_W,WORLD_H,{resolution:this._res});
+    // Bake the smooth river artwork once at 4x world resolution; avoid redrawing
+    // thousands of vector segments on every mobile animation frame.
+    const ctx=this._bake.getContext('2d');
+    ctx.save();ctx.scale(this._res,this._res);ctx.lineCap='round';ctx.lineJoin='round';
+    for(const river of this.terr.rivers||[]){
+      const pts=river.points;if(!pts||pts.length<3)continue;
+      const trace=()=>{
+        ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+        for(let i=1;i<pts.length-1;i++){
+          const a=pts[i],b=pts[i+1];
+          ctx.quadraticCurveTo(a.x,a.y,(a.x+b.x)/2,(a.y+b.y)/2);
+        }
+        const last=pts[pts.length-1];ctx.lineTo(last.x,last.y);
+      };
+      const width=river.width||1.5;
+      trace();ctx.strokeStyle='rgba(16,54,76,.72)';ctx.lineWidth=width*2.8+1.4;ctx.stroke();
+      trace();ctx.strokeStyle='rgba(213,198,151,.94)';ctx.lineWidth=width*2.2+0.7;ctx.stroke();
+      trace();ctx.strokeStyle='rgba(90,166,188,.99)';ctx.lineWidth=width*1.7;ctx.stroke();
+      trace();ctx.strokeStyle='rgba(34,111,151,.96)';ctx.lineWidth=width*1.08;ctx.stroke();
+      trace();ctx.strokeStyle='rgba(188,232,228,.35)';ctx.lineWidth=Math.max(0.18,width*0.12);ctx.stroke();
+    }
+    ctx.restore();
   }
 
-  _drawRivers(c,scr,ppu,view){
+  _drawRivers(c,scr,ppu){
     const rivers=this.terr.rivers||[];
-    if(!rivers.length)return;
-    c.save();c.lineCap='round';c.lineJoin='round';
-    for(const river of rivers){
-      const pts=river.points;if(!pts||pts.length<3)continue;
-      const width=river.width||1.5;
-      const trace=()=>{
-        c.beginPath();const first=scr(pts[0].x,pts[0].y);c.moveTo(first[0],first[1]);
-        for(let i=1;i<pts.length-1;i++){
-          const a=scr(pts[i].x,pts[i].y),b=scr(pts[i+1].x,pts[i+1].y);
-          c.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2);
-        }
-        const last=scr(pts[pts.length-1].x,pts[pts.length-1].y);c.lineTo(last[0],last[1]);
-      };
-      const scale=Math.max(0.72,Math.min(1.45,0.9+width*0.08));
-      trace();c.strokeStyle='rgba(19,66,91,.55)';c.lineWidth=Math.max(1,ppu*(width*2.45+1.5)*scale);c.stroke();
-      trace();c.strokeStyle='rgba(205,194,147,.78)';c.lineWidth=Math.max(1,ppu*(width*2.05+0.8)*scale);c.stroke();
-      trace();c.strokeStyle='rgba(91,169,190,.98)';c.lineWidth=Math.max(1,ppu*(width*1.62)*scale);c.stroke();
-      trace();c.strokeStyle='rgba(38,119,157,.92)';c.lineWidth=Math.max(1,ppu*(width*1.02)*scale);c.stroke();
-      if(this.zoom>=0.38){
-        const count=Math.max(4,Math.floor(pts.length/20));
-        for(let n=0;n<count;n++){
-          const i=Math.min(pts.length-2,Math.floor((n+0.5)*pts.length/count));
-          const p=pts[i],q=pts[i+1],[x,y]=scr(p.x,p.y),[xx,yy]=scr(q.x,q.y);
-          const dx=xx-x,dy=yy-y,len=Math.hypot(dx,dy)||1;
-          const along=((this.t*0.12+n*0.37)%1-0.5)*ppu*1.4;
-          c.strokeStyle='rgba(218,246,245,.5)';c.lineWidth=Math.max(0.8,ppu*0.035);
-          c.beginPath();c.moveTo(x-dy/len*ppu*0.35+dx/len*along,y+dx/len*ppu*0.35+dy/len*along);
-          c.lineTo(x-dy/len*ppu*0.35+dx/len*(along+ppu*0.7),y+dx/len*ppu*0.35+dy/len*(along+ppu*0.7));c.stroke();
-        }
-      }
+    if(this.zoom<0.42||!rivers.length)return;
+    c.save();c.lineCap='round';
+    const total=Math.min(18,rivers.length*2);
+    for(let n=0;n<total;n++){
+      const river=rivers[n%rivers.length],pts=river.points;
+      if(!pts||pts.length<8)continue;
+      const phase=(this.t*0.16+n*0.173)%1;
+      const i=Math.max(1,Math.min(pts.length-2,Math.floor(phase*(pts.length-2))));
+      const a=pts[i],b=pts[i+1],[x,y]=scr(a.x,a.y),[xx,yy]=scr(b.x,b.y);
+      const dx=xx-x,dy=yy-y,len=Math.hypot(dx,dy)||1;
+      c.strokeStyle='rgba(224,248,244,.42)';c.lineWidth=Math.max(0.7,ppu*0.035);
+      c.beginPath();c.moveTo(x-dy/len*ppu*.22,y+dx/len*ppu*.22);
+      c.lineTo(xx-dy/len*ppu*.22,yy+dx/len*ppu*.22);c.stroke();
     }
     c.restore();
   }
@@ -256,7 +261,7 @@ export class Renderer{
        c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*WORLD_W*ppu,cy+Math.sin(a)*WORLD_W*ppu);c.stroke();}
      c.restore();}
     // Smooth, anti-aliased vector rivers are drawn over the rasterized terrain.
-    this._drawRivers(c,scr,ppu, {left:vx0,top:vy0,right:vx1,bottom:vy1});
+    this._drawRivers(c,scr,ppu);
     // مختصات خانه‌ها: هر خانه یک سلول ۱×۱ با شناسهٔ ثابت است.
     this._drawWorldGrid(c,{left:vx0,top:vy0,right:vx1,bottom:vy1},scr,ppu,W,H);
     // درخشش آب
