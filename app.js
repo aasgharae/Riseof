@@ -1196,11 +1196,28 @@ function onlineLeaderboardPayload(){
   const keep=S.buildings.find(b=>b.type==='keep')?.level||1;
   return{troops:ownedArmy(S),kills:Number(S.kills)||0,level:keep};
 }
+function reconcileOnlineArmy(serverTroops){
+  if(!serverTroops||typeof serverTroops!=='object')return;
+  const local=ownedArmy(S),ids=new Set([...Object.keys(local),...Object.keys(serverTroops)]);
+  for(const tid of ids){
+    const delta=(Number(serverTroops[tid])||0)-(Number(local[tid])||0);
+    if(delta>0)S.troops[tid]=(S.troops[tid]||0)+delta;
+    else if(delta<0){
+      let remove=-delta,take=Math.min(remove,S.troops[tid]||0);S.troops[tid]=(S.troops[tid]||0)-take;remove-=take;
+      for(const group of [...(S.marches||[]),...(S.camps||[])]){
+        if(!remove)break;
+        const n=Math.min(remove,group.army?.[tid]||0);if(n){group.army[tid]-=n;remove-=n;}
+      }
+    }
+  }
+  save(S);
+}
 async function refreshOnlineMap(){
   try{
     try{
       const synced=await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
       if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
+      reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     const map=await ONLINE.api.map('main');
     const spots=window.__RISE_PLAYER_SPOTS__||[];
