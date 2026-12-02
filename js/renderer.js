@@ -11,6 +11,7 @@ import {armyPower} from '../combat.js';
 import {pointOnRoute} from './pathfinding.js';
 import {castleSkinById} from '../cosmetics.js';
 import {bakeWorldVisual} from './worldvisual.js?v=terrain-detail-20261202a';
+import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202c';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
 
@@ -38,7 +39,10 @@ export class Renderer{
     this._buildScenery();
     this._bakeTerrain();
     this.worldMapPreview=false;
-    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:'procedural-canvas',resolution:this._res,source:'seeded-terrain'};
+    // Compatibility-only mask: never drawn or used as gameplay terrain.
+    // It keeps legacy server map_slot coordinates stable while visuals are procedural.
+    this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/rise-world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H,columns:6,rows:4});
+    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:'procedural-canvas',resolution:this._res,source:'seeded-terrain',legacySlotMask:'compatibility-only'};
 
     this._bindInput();
   }
