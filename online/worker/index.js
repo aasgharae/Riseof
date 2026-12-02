@@ -562,6 +562,95 @@ export default {
         if (!rows.length) return json({ error: "player_not_found_in_world" }, 404, cors);
         return json({ snapshot: rows[0], serverTime: new Date().toISOString() }, 200, cors);
       }
+
+      if (url.pathname === "/api/game/pvp/attack" && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const body = await request.json().catch(()=>({}));
+        const targetId = String(body.targetPlayerId || "");
+        const requestId = String(body.requestId || "");
+        if (!/^[0-9a-f-]{36}$/i.test(targetId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))
+          return json({error:"invalid_attack_request"},400,cors);
+        const allowedPower = {swordsman:12,spearman:10,archer:14,axeman:16,guard:20,cavalry:28,camel:34,knight:44,royal:60,ram:70,ballista:82,catapult:105};
+        const sent = {};
+        let sentCount = 0, attackPower = 0;
+        if (!body.troops || typeof body.troops !== "object" || Array.isArray(body.troops)) return json({error:"invalid_troops"},400,cors);
+        for (const [kind,raw] of Object.entries(body.troops)) {
+          const n = Number(raw);
+          if (!(kind in allowedPower) || !Number.isSafeInteger(n) || n < 0 || n > 1000000) return json({error:"invalid_troop_selection"},400,cors);
+          if (n) { sent[kind]=n; sentCount+=n; attackPower+=n*allowedPower[kind]; }
+        }
+        if (!sentCount || sentCount>1000000) return json({error:"empty_attack"},400,cors);
+        const sql = neon(env.DATABASE_URL);
+        const meRows = await sql.query(
+          "SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.social_clan_id::text AS clan_id,p.state " +
+          "FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",
+          [user.id]
+        );
+        if (!meRows.length) return json({error:"player_not_found_in_world"},404,cors);
+        const me = meRows[0];
+        if (targetId === me.player_id) return json({error:"cannot_attack_self"},400,cors);
+        const enemyRows = await sql.query(
+          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,p.state " +
+          "FROM players p WHERE p.id=$1::uuid AND p.world_id=$2::uuid LIMIT 1",
+          [targetId,me.world_id]
+        );
+        if (!enemyRows.length) return json({error:"target_not_found"},404,cors);
+        const enemy = enemyRows[0];
+        if (me.clan_id && enemy.clan_id && me.clan_id === enemy.clan_id) return json({error:"cannot_attack_ally"},403,cors);
+        const readArmy = state => {
+          const raw = state?.leaderboard?.troops || state?.troops || {};
+          const out = {};
+          for (const kind of Object.keys(allowedPower)) {
+            const n = Number(raw[kind] || 0);
+            if (!Number.isSafeInteger(n) || n < 0) throw new Error("invalid_saved_troops");
+            out[kind] = n;
+          }
+          return out;
+        };
+        const attackerBefore = readArmy(me.state), defenderBefore = readArmy(enemy.state);
+        for (const [kind,n] of Object.entries(sent)) if (n > (attackerBefore[kind] || 0)) return json({error:"not_enough_troops",troop:kind,available:attackerBefore[kind]||0},409,cors);
+        const defenderPower = Object.entries(defenderBefore).reduce((sum,[kind,n])=>sum+n*allowedPower[kind],0);
+        const win = attackPower > defenderPower * 1.02;
+        const ratio = attackPower / Math.max(1,defenderPower);
+        const attackerLossRate = win ? Math.min(0.6,0.03+0.5*Math.pow(Math.min(1,defenderPower/Math.max(1,attackPower)),1.5))
+          : Math.min(0.9,0.45+0.5*(1-Math.min(1,ratio)));
+        const defenderLossRate = win ? 1 : Math.min(0.6,0.6*ratio);
+        const lossesFor = (army,rate) => Object.fromEntries(Object.entries(army).map(([k,n])=>[k,Math.min(n,Math.max(0,Math.floor(n*rate+0.5)))]).filter(([,n])=>n>0));
+        const attackerLosses = lossesFor(sent,attackerLossRate);
+        const defenderLosses = lossesFor(defenderBefore,defenderLossRate);
+        const attackerSurvivors = {...sent};
+        for (const [k,n] of Object.entries(attackerLosses)) attackerSurvivors[k]=Math.max(0,(attackerSurvivors[k]||0)-n);
+        const attackerAfter = {...attackerBefore};
+        for (const [k,n] of Object.entries(sent)) attackerAfter[k]=Math.max(0,(attackerAfter[k]||0)-n+(attackerSurvivors[k]||0));
+        const defenderAfter = {...defenderBefore};
+        for (const [k,n] of Object.entries(defenderLosses)) defenderAfter[k]=Math.max(0,(defenderAfter[k]||0)-n);
+        const powerOf = army => Object.entries(army).reduce((sum,[kind,n])=>sum+n*allowedPower[kind],0);
+        const delta = {};
+        for (const kind of Object.keys(allowedPower)) {
+          const change=(Number(defenderAfter[kind])||0)-(Number(defenderBefore[kind])||0);
+          if(change)delta[kind]=change;
+        }
+        const updated = await sql.query(
+          "WITH participants AS MATERIALIZED (SELECT id,state FROM players WHERE id IN ($1::uuid,$2::uuid) AND world_id=$3::uuid FOR UPDATE), " +
+          "pair AS MATERIALIZED (SELECT a.state AS astate,d.state AS dstate FROM participants a CROSS JOIN participants d " +
+          "WHERE a.id=$1::uuid AND d.id=$2::uuid AND NOT (COALESCE(a.state->'pvpRecentRequests','[]'::jsonb) @> jsonb_build_array($9::text))), " +
+          "changed AS (UPDATE players p SET state=CASE WHEN p.id=$1::uuid THEN " +
+          "jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$4::jsonb,true),'{leaderboard,power}',to_jsonb($5::bigint),true),'{pvpRecentRequests}',(COALESCE(p.state->'pvpRecentRequests','[]'::jsonb)||jsonb_build_array($9::text)),true) " +
+          "ELSE jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$6::jsonb,true),'{leaderboard,power}',to_jsonb($7::bigint),true),'{pvpPendingDelta}', " +
+          "(SELECT COALESCE(jsonb_object_agg(k,(COALESCE(NULLIF(p.state->'pvpPendingDelta'->>k,'')::int,0)+v::int)),'{}'::jsonb) FROM jsonb_each_text($8::jsonb) e(k,v)),true) " +
+          "FROM pair WHERE p.id IN ($1::uuid,$2::uuid) RETURNING p.id::text AS player_id) SELECT player_id FROM changed",
+          [me.player_id,targetId,me.world_id,JSON.stringify(attackerAfter),powerOf(attackerAfter),JSON.stringify(defenderAfter),powerOf(defenderAfter),JSON.stringify(delta),requestId]
+        );
+        if (updated.length !== 2) return json({error:"attack_conflict_or_duplicate"},409,cors);
+        const defenderLossCount=Object.values(defenderLosses).reduce((a,b)=>a+b,0);
+        if(defenderLossCount) await sql.query(
+          "UPDATE players SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{leaderboard,kills}',to_jsonb(COALESCE((state->'leaderboard'->>'kills')::bigint,0)+$2::bigint),true) WHERE id=$1::uuid",
+          [me.player_id,defenderLossCount]
+        );
+        return json({ok:true,win,attackerPower:attackPower,defenderPower,attackerLosses,attackerSurvivors,defenderLosses,
+          defenderName:enemy.display_name||"فرمانروا",defenderRemaining:Object.values(defenderAfter).reduce((a,b)=>a+b,0),kills:win?defenderLossCount:0},200,cors);
+      }
       if (url.pathname === "/api/game/leaderboard/sync" && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);
@@ -585,6 +674,12 @@ export default {
         if (!Number.isSafeInteger(kills) || kills < 0 || kills > 1000000000) return json({error:"invalid_kills"},400,cors);
         if (!Number.isSafeInteger(level) || level < 1 || level > 30) return json({error:"invalid_keep_level"},400,cors);
         const sql = neon(env.DATABASE_URL);
+        const pendingRows = await sql.query(
+          "SELECT p.state->'pvpPendingDelta' AS delta FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
+          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main"]
+        );
+        const pending = pendingRows[0]?.delta || {};
+        for (const [kind,deltaRaw] of Object.entries(pending)) if (kind in allowedPower) troops[kind]=Math.max(0,(troops[kind]||0)+Number(deltaRaw||0));
         const rows = await sql.query(
           "UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}', " +
           "jsonb_build_object('power',$3::bigint,'kills',GREATEST(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0),$4::bigint),'troops',$5::jsonb,'level',$6::int),true),last_active_at=now() " +
@@ -593,6 +688,10 @@ export default {
           [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level]
         );
         if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
+        await sql.query(
+          "UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{pvpPendingDelta}','{}'::jsonb,true) FROM worlds w WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug=$2",
+          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main"]
+        );
         return json({ok:true,leaderboard:rows[0].leaderboard},200,cors);
       }
       if (url.pathname === "/api/game/map" && request.method === "GET") {
