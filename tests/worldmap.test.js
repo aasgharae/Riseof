@@ -36,3 +36,22 @@ test('master-map gameplay terrain makes ocean impassable and rivers slow-passabl
   assert.ok(Math.abs(terrain.ground[0]-0.12)<1e-6);
   assert.ok(Math.abs(terrain.ground[2]-0.48)<1e-6);
 });
+
+import {generateWorld,BIOME} from '../js/worldgen.js';
+
+test('seeded rivers are smooth vector routes and carve connected water channels',()=>{
+  const world=generateWorld(1337);
+  assert.ok(Array.isArray(world.rivers));
+  assert.ok(world.rivers.length>=1);
+  for(const river of world.rivers){
+    assert.ok(river.points.length>=20);
+    assert.ok(river.width>=1&&river.width<=2);
+    for(const p of river.points){
+      assert.ok(p.x>=0&&p.x<WORLD_W);
+      assert.ok(p.y>=0&&p.y<WORLD_H);
+    }
+    const mouth=river.points[river.points.length-1];
+    const tile=world[Math.floor(mouth.y)*WORLD_W+Math.floor(mouth.x)];
+    assert.ok(tile===BIOME.SEA||tile===BIOME.DEEP||tile===BIOME.SAND);
+  }
+});
