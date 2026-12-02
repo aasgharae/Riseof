@@ -97,6 +97,56 @@ export class WorldTileLayer {
     terrain.ground=ground;terrain.elev=elev;
     return terrain;
   }
+  correctPoints(points=[],{castleSpacing=6,homeSpacing=11,maxRadius=180}={}){
+    if(!this.ready)throw new Error('World map biome mask is not ready');
+    const cell=castleSpacing,buckets=new Map(),placed=[],moves=[],unresolved=[];
+    const key=(x,y)=>Math.floor(x/cell)+','+Math.floor(y/cell);
+    const add=(point,index)=>{const k=key(point.x,point.y);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push({x:point.x,y:point.y,index});placed.push({...point,index});};
+    const legal=(x,y)=>{const b=this.biomeAt(x,y);return b==='forest'||b==='plains';};
+    const canPlace=(x,y)=>{
+      const gx=Math.floor(x/cell),gy=Math.floor(y/cell);
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+        const group=buckets.get((gx+dx)+','+(gy+dy));if(!group)continue;
+        for(const q of group){
+          const min=q.index===0?homeSpacing:castleSpacing;
+          if(Math.hypot(q.x-x,q.y-y)<min)return false;
+        }
+      }
+      return true;
+    };
+    const nearest=(origin,index)=>{
+      const phase=(index*2.399963229728653)%(Math.PI*2);
+      for(let radius=.5;radius<=maxRadius;radius+=.5){
+        const steps=Math.max(20,Math.ceil(2*Math.PI*radius/1.5));
+        for(let k=0;k<steps;k++){
+          const a=phase+k/steps*Math.PI*2,x=origin.x+Math.cos(a)*radius,y=origin.y+Math.sin(a)*radius;
+          if(x<1||y<1||x>=this.worldWidth-1||y>=this.worldHeight-1)continue;
+          if(legal(x,y)&&canPlace(x,y))return{x:Math.round(x*10)/10,y:Math.round(y*10)/10};
+        }
+      }
+      // Deterministic full-map fallback: choose the closest free legal pixel
+      // if no candidate was found in the local search radius.
+      let best=null,bestD=Infinity;
+      for(let y=2;y<this.worldHeight-2;y+=1)for(let x=2;x<this.worldWidth-2;x+=1){
+        const d=(x-origin.x)**2+(y-origin.y)**2;
+        if(d>=bestD||!legal(x,y)||!canPlace(x,y))continue;
+        best={x,y};bestD=d;
+      }
+      return best;
+    };
+    const corrected=[];
+    for(let i=0;i<points.length;i++){
+      const p=points[i],origin={x:Number(p.x),y:Number(p.y)};
+      const isHome=i===0;
+      const keep=legal(origin.x,origin.y)&&canPlace(origin.x,origin.y);
+      let next=keep?origin:nearest(origin,i);
+      if(!next){next=origin;unresolved.push({index:i,id:p.id??null,x:origin.x,y:origin.y,biome:this.biomeAt(origin.x,origin.y)});}
+      const item={...p,x:Math.round(next.x*10)/10,y:Math.round(next.y*10)/10};
+      corrected.push(item);add(item,i);
+      if(!keep&&next!==origin)moves.push({index:i,id:p.id??null,from:origin,to:{x:item.x,y:item.y},biome:this.biomeAt(item.x,item.y),kind:isHome?'home':'castle'});
+    }
+    return{points:corrected,moved:moves.length,moves,unresolved,checked:points.length};
+  }
   analyzePoints(points=[],{minSpacing=6,maxRelocation=18}={}){
     const items=points.filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)));
     const details=items.map(p=>({id:p.id??p.player_id??null,type:p.type||'unknown',name:p.name??p.display_name??null,x:Number(p.x),y:Number(p.y),biome:this.biomeAt(Number(p.x),Number(p.y))}));
