@@ -18,6 +18,39 @@ const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42'
 
 const WORLD_TILE_PX=30; // پیکسل کنواس برای هر تایل در زوم ۱
 
+function drawTribeMark(c,x,y,size,type=0,color='#a94b43',time=0){
+  const s=Math.max(12,size),r=s*.5;
+  c.save();c.translate(x,y);c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=Math.max(2,s*.12);
+  c.fillStyle='rgba(0,0,0,.28)';c.beginPath();c.ellipse(0,r*.58,r*.9,r*.28,0,0,Math.PI*2);c.fill();
+  c.shadowBlur=0;c.lineJoin='round';c.lineCap='round';
+  const poly=(pts,fill,stroke='#241c19')=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=Math.max(1,s*.055);c.stroke();};
+  const line=(pts,stroke,w=s*.09)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.strokeStyle=stroke;c.lineWidth=w;c.stroke();};
+  if(type===0){ // دندان‌گرگ: دو نیزه و نشان گرگ
+    line([[-r*.65,r*.35],[-r*.65,-r*.9]],'#d9c7a2',s*.09);line([[r*.65,r*.35],[r*.65,-r*.9]],'#d9c7a2',s*.09);
+    poly([[-r*.7,-r*.15],[-r*.35,-r*.55],[0,-r*.28],[r*.35,-r*.55],[r*.7,-r*.15],[r*.45,r*.55],[0,r*.75],[-r*.45,r*.55]],color);
+    c.fillStyle='#f5d9a0';c.beginPath();c.arc(-r*.22,r*.08,s*.045,0,7);c.arc(r*.22,r*.08,s*.045,0,7);c.fill();
+  }else if(type===1){ // شن‌زادگان: چادرهای بیابانی
+    poly([[-r,-r*.45],[0,-r*1.05],[r,-r*.45],[r*.78,r*.5],[-r*.78,r*.5]],color);
+    poly([[-r*.18,r*.5],[0,-r*.25],[r*.18,r*.5]],'#ead2a2','#59402b');
+    line([[-r*1.05,-r*.5],[r*1.05,-r*.5]],'#ead2a2',s*.06);
+  }else if(type===2){ // فرزندان جنگل: توتم درخت
+    line([[0,r*.55],[0,-r*.25]],'#755038',s*.2);
+    for(const [dx,dy,rr] of [[0,-r*.7,r*.48],[-r*.4,-r*.25,r*.35],[r*.4,-r*.25,r*.35]]){c.fillStyle=color;c.strokeStyle='#243b2a';c.lineWidth=s*.05;c.beginPath();c.arc(dx,dy,rr,0,7);c.fill();c.stroke();}
+  }else if(type===3){ // گرگ‌های یخ: بلور
+    poly([[0,-r*1.1],[r*.42,-r*.25],[r*.24,r*.72],[0,r*.95],[-r*.24,r*.72],[-r*.42,-r*.25]],'#b9edf7','#427d98');
+    poly([[0,-r*1.1],[r*.08,-r*.1],[0,r*.95],[-r*.24,r*.72],[-r*.42,-r*.25]],color,'#427d98');
+  }else if(type===4){ // فرقه خاکستر: ستون سنگی و جمجمه
+    poly([[-r*.58,r*.62],[-r*.4,-r*.75],[r*.4,-r*.75],[r*.58,r*.62]],'#625d68','#28232d');
+    c.fillStyle='#ddd5c8';c.beginPath();c.arc(0,-r*.1,r*.34,0,7);c.fill();
+    c.fillStyle='#302b35';c.beginPath();c.arc(-r*.13,-r*.12,r*.07,0,7);c.arc(r*.13,-r*.12,r*.07,0,7);c.fill();
+    line([[-r*.17,r*.16],[r*.17,r*.16]],'#302b35',s*.05);
+  }else{ // آذرپر: نشان شعله
+    c.beginPath();c.moveTo(0,-r*1.05);c.bezierCurveTo(r*.95,-r*.1,r*.65,r*.85,0,r*.82);c.bezierCurveTo(-r*.9,r*.7,-r*.75,-r*.05,0,-r*1.05);c.fillStyle=color;c.fill();c.strokeStyle='#6d281e';c.lineWidth=s*.06;c.stroke();
+    c.beginPath();c.moveTo(0,r*.48);c.bezierCurveTo(r*.38,r*.05,r*.12,-r*.12,0,-r*.45);c.bezierCurveTo(-r*.42,r*.02,-r*.35,r*.35,0,r*.48);c.fillStyle='#ffd27a';c.fill();
+  }
+  c.restore();
+}
+
 // مختصات رویداد pointer برحسب CSS pixel هستند، اما Canvas با DPR=2 رسم می‌شود.
 export function isWithinHitRadius(pointerX,pointerY,targetX,targetY,radius){
   const dx=pointerX-targetX,dy=pointerY-targetY;
@@ -267,7 +300,7 @@ export class Renderer{
       c.beginPath();if(route?.length){const[a,b]=scr(route[0].x,route[0].y);c.moveTo(a,b);for(let i=1;i<route.length;i++){const[e,f]=scr(route[i].x,route[i].y);c.lineTo(e,f);}}
       else{const[a,b]=scr(x0,y0),[e,f]=scr(x1,y1);c.moveTo(a,b);c.lineTo(e,f);}c.stroke();c.restore();};
     if(S0){
-      for(const m of S0.npcMarches||[])dash(m.x0,m.y0,m.x1,m.y1,m.color,2.5,0.5,8,8,-this.t*40,m.route);
+      // حرکت و جنگ NPCها روی نقشه عمومی نمایش داده نمی‌شود؛ فقط دفاع شخصی در incoming دیده می‌شود.
       for(const m of S0.marches||[])dash(m.hx,m.hy,m.tx,m.ty,m.returning?'#6fd47a':'#ffd166',Math.max(3,ppu*0.1),0.9,13,9,-this.t*60*(m.returning?-1:1),m.route);
       for(const r of S0.incoming||[])dash(r.fx,r.fy,S0.homePos.x,S0.homePos.y,'#ff4d4d',Math.max(4,ppu*0.13),0.6+0.35*Math.sin(this.t*7),13,9,-this.t*70,r.route);
       // گنج‌ها و غارها
@@ -315,11 +348,12 @@ export class Renderer{
       const[px,py]=scr(tr.x,tr.y);
       if(px<-120||px>W+120||py<-120||py>H+120)continue;
       if(near){
-        drawCastle(c,px,py,ppu*1.35,tr.color||'#a03a3a',this.t,0,tr.level);
+        drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t);
         if(this.zoom>=0.45)this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0),px,py+ppu*1.35*0.72,'#ffd166',ppu);
       }else{
         c.fillStyle=tr.color||'#a03a3a';c.strokeStyle='rgba(0,0,0,.65)';c.lineWidth=1.5;
-        c.beginPath();c.arc(px,py,Math.max(3,ppu*0.8),0,7);c.fill();c.stroke();}}
+        c.beginPath();c.arc(px,py,Math.max(4,ppu*0.85),0,7);c.fill();c.stroke();
+        c.font='bold '+Math.max(9,Math.min(16,ppu*.75))+'px sans-serif';c.textAlign='center';c.fillStyle='#fff';c.fillText(tr.tribeIcon||'⚑',px,py+4);}}
     // حلقه هایلایت جستجو
     if(this.hl&&performance.now()<this.hl.until){
       const[px,py]=scr(this.hl.x,this.hl.y);
@@ -335,7 +369,7 @@ export class Renderer{
       if(px<-120||px>W+120||py<-120||py>H+120)continue;
       const color='#65c9ff';
       if(near){
-        drawCastle(c,px,py,ppu*1.5,color,this.t,0,1);
+        const skin=castleSkinById(player.castleSkinId);drawCastle(c,px,py,ppu*1.58,skin?.colors?.roof||color,this.t,0,Math.max(1,player.level||1),skin?.colors||null);
         if(player.clanId){
           const fy=py-ppu*1.72,bw=Math.max(24,Math.min(34,ppu*1.05)),bh=Math.max(20,Math.min(26,ppu*.78));
           c.fillStyle=player.clanColor||'#d4af37';c.beginPath();c.roundRect(px-bw/2,fy-bh/2,bw,bh,5);c.fill();
@@ -387,7 +421,7 @@ export class Renderer{
       if(label&&this.zoom>=0.3){c.font='bold 12px Vazirmatn';const w=c.measureText(label).width+12;
         c.fillStyle=labelBg;c.beginPath();c.roundRect(px-w/2,py+sz*0.3,w,18,9);c.fill();
         c.fillStyle='#fff';c.textAlign='center';c.fillText(label,px,py+sz*0.3+13);}};
-    for(const m of this.S.npcMarches||[])squad(m.x0,m.y0,m.x1,m.y1,1-m.left/m.total,m.color,null,'rgba(0,0,0,.6)',m.route);
+    // لشکرهای NPC بین خودشان روی نقشه عمومی رندر نمی‌شوند.
     for(const m of this.S.marches||[]){const lab=(m.returning?'🏳 ':'⚔ ')+this._fmt(Object.values(m.army).reduce((a,b)=>a+b,0));
       squad(m.hx,m.hy,m.tx,m.ty,1-m.travelLeft/m.travelTotal,m.returning?'#46a758':'#f2b84b',lab,m.returning?'rgba(30,110,50,.85)':'rgba(120,80,10,.85)',m.route);}
     for(const r of this.S.incoming||[]){
