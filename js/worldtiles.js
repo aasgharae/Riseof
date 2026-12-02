@@ -4,7 +4,7 @@
 export class WorldTileLayer {
   constructor({url,worldWidth,worldHeight,columns=3,rows=3}){
     this.url=url;this.worldWidth=worldWidth;this.worldHeight=worldHeight;
-    this.columns=columns;this.rows=rows;this.tiles=[];this.ready=false;this.error=null;
+    this.columns=columns;this.rows=rows;this.tiles=[];this.ready=false;this.imageReady=false;this.maskReady=false;this.error=null;this.maskError=null;
     this.readyPromise=new Promise(resolve=>{this._resolveReady=resolve;});
     this.image=new Image();
     this.image.decoding='async';
@@ -33,7 +33,16 @@ export class WorldTileLayer {
           y:this.mapRect.y+row/this.rows*this.mapRect.h,
           w:this.mapRect.w/this.columns,h:this.mapRect.h/this.rows});
       }
-      this._buildBiomeMask();
+      // The raster image is independently usable even if pixel readback is
+      // blocked by a WebView/canvas security limitation.
+      this.imageReady=true;
+      try{
+        this._buildBiomeMask();
+        this.maskReady=true;
+      }catch(maskError){
+        this.maskError=maskError;
+        console.warn('World image loaded; biome mask unavailable. Keeping raster map active.',maskError);
+      }
       this.ready=true;
       if(typeof this.onReady==='function')this.onReady(this);
     }catch(error){this.error=error;}
@@ -79,12 +88,12 @@ export class WorldTileLayer {
     for(let i=0;i<n;i++)this.biomeCounts[names[biome[i]]]++;
   }
   biomeAt(x,y){
-    if(!this.ready||!this.biomeMask||x<0||y<0||x>=this.worldWidth||y>=this.worldHeight)return 'outside';
+    if(!this.maskReady||!this.biomeMask||x<0||y<0||x>=this.worldWidth||y>=this.worldHeight)return 'outside';
     const b=this.biomeMask[Math.floor(y)*this.maskWidth+Math.floor(x)];
     return ['ocean','water','snow','desert','forest','plains','mountain'][b]||'unknown';
   }
   toGameplayTerrain(BIOME){
-    if(!this.ready||!this.biomeMask)throw new Error('World map biome mask is not ready');
+    if(!this.maskReady||!this.biomeMask)throw new Error('World map biome mask is not ready');
     const terrain=new Uint8Array(this.maskWidth*this.maskHeight);
     const lookup=[BIOME.DEEP,BIOME.SEA,BIOME.SNOW,BIOME.SAND,BIOME.FOREST,BIOME.GRASS,BIOME.MOUNT];
     for(let i=0;i<terrain.length;i++)terrain[i]=lookup[this.biomeMask[i]]??BIOME.SEA;
@@ -98,7 +107,7 @@ export class WorldTileLayer {
     return terrain;
   }
   correctPoints(points=[],{castleSpacing=6,homeSpacing=11,maxRadius=180}={}){
-    if(!this.ready)throw new Error('World map biome mask is not ready');
+    if(!this.maskReady)throw new Error('World map biome mask is not ready');
     const cell=castleSpacing,buckets=new Map(),placed=[],moves=[],unresolved=[];
     const key=(x,y)=>Math.floor(x/cell)+','+Math.floor(y/cell);
     const add=(point,index)=>{const k=key(point.x,point.y);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push({x:point.x,y:point.y,index});placed.push({...point,index});};
@@ -176,7 +185,7 @@ export class WorldTileLayer {
     return {total:details.length,land,water:water.length,landPercent:details.length?Math.round(land/details.length*1000)/10:0,byType,biomeCounts:{...this.biomeCounts},waterPoints:water,suggestions};
   }
   draw(ctx,{left,top,right,bottom,ppu}){
-    if(!this.ready)return false;
+    if(!this.imageReady)return false;
     const r=this.mapRect;
     const x0=Math.max(left,r.x),y0=Math.max(top,r.y);
     const x1=Math.min(right,r.x+r.w),y1=Math.min(bottom,r.y+r.h);
