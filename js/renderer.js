@@ -10,8 +10,7 @@ import {FACTIONS} from '../config.js';
 import {armyPower} from '../combat.js';
 import {pointOnRoute} from './pathfinding.js';
 import {castleSkinById} from '../cosmetics.js';
-import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202c';
-import {WorldGLRenderer} from './worldgl.js?v=worldgl-20261202a';
+import {bakeWorldVisual} from './worldvisual.js?v=terrain-detail-20261202a';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
 
@@ -35,14 +34,11 @@ export class Renderer{
     this.scene=new CastleScene();this.ccx=13;this.ccy=9.8;
     this.terr=generateWorld(1337);
     this.ground=this.terr.ground;
-    this._res=3; this._vis=[];
+    this._res=4; this._vis=[];
     this._buildScenery();
     this._bakeTerrain();
-    // Opt-in preview only: never changes live map or gameplay coordinates.
-    this.worldMapPreview=new URLSearchParams(globalThis.location?.search||'').get('worldmap')==='preview';
-    this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/rise-world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H,columns:6,rows:4});
-    this.worldGL=new WorldGLRenderer();
-    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:this.worldGL.ready?'webgl2':'canvas',tileGrid:'6x4',lod:'gpu-mipmaps'};
+    this.worldMapPreview=false;
+    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:'procedural-canvas',resolution:this._res,source:'seeded-terrain'};
 
     this._bindInput();
   }
@@ -154,112 +150,21 @@ export class Renderer{
 
   // ---------- نقاشی زمین: ارتفاع پیوسته → ساحل و رود نرم، سایه‌روشن تپه‌ها ----------
   _bakeTerrain(){
-    const RES=this._res,W=WORLD_W,H=WORLD_H,BW=W*RES,BH=H*RES,G=this.ground,T=this.terr;
-    const LAND=[null,null,[232,214,160],[143,178,88],[162,192,98],[96,144,70],[66,116,72],[168,154,104],[150,138,118],[238,242,247]];
-    const R=new Float32Array(W*H),Gc=new Float32Array(W*H),B=new Float32Array(W*H),SH=new Float32Array(W*H);
-    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-      const i=y*W+x,col=LAND[T[i]]||LAND[2],j=(hash2(x*5,y*3)-0.5)*14;
-      R[i]=col[0]+j;Gc[i]=col[1]+j;B[i]=col[2]+j*0.6;
-      const gl=G[y*W+Math.max(0,x-1)],gr=G[y*W+Math.min(W-1,x+1)],gu=G[Math.max(0,y-1)*W+x],gd=G[Math.min(H-1,y+1)*W+x];
-      SH[i]=Math.max(-0.35,Math.min(0.35,((gl-gr)+(gu-gd))*3));
-    }
-    const xi=new Int32Array(BW),xf=new Float32Array(BW),yi=new Int32Array(BH),yf=new Float32Array(BH);
-    for(let p=0;p<BW;p++){const u=(p+0.5)/RES-0.5,i0=Math.floor(u);xi[p]=i0;xf[p]=u-i0;}
-    for(let p=0;p<BH;p++){const u=(p+0.5)/RES-0.5,i0=Math.floor(u);yi[p]=i0;yf[p]=u-i0;}
-    const cl=(v,m)=>v<0?0:(v>m?m:v);
-    const img=new ImageData(BW,BH),d=img.data;
-    for(let py=0;py<BH;py++){
-      const ja=cl(yi[py],H-1),jb=cl(yi[py]+1,H-1),fy=yf[py];
-      for(let px=0;px<BW;px++){
-        const ia=cl(xi[px],W-1),ib=cl(xi[px]+1,W-1),fx=xf[px];
-        const a=ja*W+ia,b=ja*W+ib,c2=jb*W+ia,d2=jb*W+ib;
-        const w00=(1-fx)*(1-fy),w10=fx*(1-fy),w01=(1-fx)*fy,w11=fx*fy;
-        const g=G[a]*w00+G[b]*w10+G[c2]*w01+G[d2]*w11;
-        let r,gg,bb;
-        if(g<0.32){
-          const dep=Math.min(1,(0.32-g)/0.30);
-          r=98-70*dep;gg=170-104*dep;bb=198-86*dep;
-          if(g>0.298){const f=(g-0.298)/0.022*0.55;r+=(236-r)*f;gg+=(240-gg)*f;bb+=(236-bb)*f;}
-        }else{
-          r=R[a]*w00+R[b]*w10+R[c2]*w01+R[d2]*w11;
-          gg=Gc[a]*w00+Gc[b]*w10+Gc[c2]*w01+Gc[d2]*w11;
-          bb=B[a]*w00+B[b]*w10+B[c2]*w01+B[d2]*w11;
-          const sh=SH[a]*w00+SH[b]*w10+SH[c2]*w01+SH[d2]*w11;
-          const bt=cl((0.375-g)/0.05,1);
-          if(bt>0){r+=(234-r)*bt;gg+=(216-gg)*bt;bb+=(162-bb)*bt;}
-          if(g<0.336){const wt=(0.336-g)/0.016*0.4;r-=r*0.12*wt;gg-=gg*0.1*wt;bb-=bb*0.08*wt;}
-          const mul=1+sh*0.55;r*=mul;gg*=mul;bb*=mul;
-        }
-        const n=(((px*73856093)^(py*19349663))&255)/255-0.5;
-        const o=(py*BW+px)*4;
-        d[o]=r+n*5;d[o+1]=gg+n*5;d[o+2]=bb+n*5;d[o+3]=255;
-      }
-    }
-    const cv=document.createElement('canvas');cv.width=BW;cv.height=BH;
-    cv.getContext('2d').putImageData(img,0,0);
-    this._bake=cv;
-  }
-
-  _updateMapAlignment(){
-    if(!this.worldTiles?.maskReady)return null;
-    const points=[
-      ...(this.S?.tribes||[]).map(p=>({...p,type:'npc',id:p.id,name:p.name})),
-      ...(this.S?.homePos?[{...this.S.homePos,type:'home',id:'__home__',name:'قلعه شما'}]:[]),
-      ...(this.otherPlayers||[]).map(p=>({...p,type:'player',id:p.id,name:p.name}))
-    ];
-    this.alignmentReport=this.worldTiles.analyzePoints(points,{minSpacing:6,maxRelocation:18});
-    if(typeof window!=='undefined')window.__RISE_MAP_ALIGNMENT__=this.alignmentReport;
-    return this.alignmentReport;
-  }
-  _drawAlignmentAudit(c,scr,ppu,W,H){
-    const report=this.alignmentReport;
-    if(!this.worldMapPreview||!report)return;
-    c.save();
-    for(const item of report.suggestions||[]){
-      const [x,y]=scr(item.from.x,item.from.y);
-      if(x<-30||x>W+30||y<-30||y>H+30)continue;
-      const radius=Math.max(7,Math.min(18,ppu*.65));
-      c.strokeStyle='#ff4057';c.lineWidth=Math.max(2,ppu*.09);
-      c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.stroke();
-      if(item.suggested){
-        const [tx,ty]=scr(item.suggested.x,item.suggested.y);
-        c.strokeStyle='#76f0a0';c.lineWidth=Math.max(1.5,ppu*.06);
-        c.setLineDash([Math.max(3,ppu*.18),Math.max(3,ppu*.12)]);
-        c.beginPath();c.moveTo(x,y);c.lineTo(tx,ty);c.stroke();c.setLineDash([]);
-        c.fillStyle='#76f0a0';c.beginPath();c.arc(tx,ty,Math.max(4,ppu*.22),0,Math.PI*2);c.fill();
-      }
-    }
-    const label='بررسی زمین: '+report.land+'/'+report.total+' خشکی • '+report.water+' نقطه نیازمند بررسی';
-    c.font='bold 13px Vazirmatn, sans-serif';c.textAlign='right';c.textBaseline='top';
-    const tw=c.measureText(label).width;
-    c.fillStyle='rgba(12,20,28,.84)';c.beginPath();c.roundRect(W- tw-30,12,tw+18,30,8);c.fill();
-    c.fillStyle='#fff';c.fillText(label,W-20,20);
-    c.restore();
+    this._bake=bakeWorldVisual(this.terr,this.ground,WORLD_W,WORLD_H,{resolution:this._res});
   }
 
   drawWorld(c,W,H,ppu){
     this._clampCam();
-    if(this.worldTiles?.ready&&!this.alignmentReport)this._updateMapAlignment();
     const vx0=this.camX-W/2/ppu,vy0=this.camY-H/2/ppu,vx1=this.camX+W/2/ppu,vy1=this.camY+H/2/ppu;
     const scr=(wx,wy)=>[(wx-vx0)*ppu,(wy-vy0)*ppu];
     c.fillStyle='#1d4570';c.fillRect(0,0,W,H);
-    // Raster master-map preview (opt-in); procedural terrain remains the default/fallback.
-    const rasterPreview=this.worldMapPreview&&this.worldTiles?.imageReady;
-    if(rasterPreview){
-      const gpuReady=this.worldGL?.draw(this.worldTiles.tiles,{left:vx0,top:vy0,ppu,width:W,height:H});
-      if(gpuReady){
-        c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-        c.drawImage(this.worldGL.canvas,0,0,W,H);
-      }else{
-        this.worldTiles.draw(c,{left:vx0,top:vy0,right:vx1,bottom:vy1,ppu});
-      }
-    }else{
-      const RES=this._res;
-      const sx0=Math.max(0,vx0),sy0=Math.max(0,vy0),sx1=Math.min(WORLD_W,vx1),sy1=Math.min(WORLD_H,vy1);
-      if(sx1>sx0&&sy1>sy0){
-        c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-        c.drawImage(this._bake,sx0*RES,sy0*RES,(sx1-sx0)*RES,(sy1-sy0)*RES,(sx0-vx0)*ppu,(sy0-vy0)*ppu,(sx1-sx0)*ppu,(sy1-sy0)*ppu);
-      }
+    // Pure procedural surface: no master bitmap, tile slicing or GPU mipmap dependency.
+    const rasterPreview=false;
+    const RES=this._res;
+    const sx0=Math.max(0,vx0),sy0=Math.max(0,vy0),sx1=Math.min(WORLD_W,vx1),sy1=Math.min(WORLD_H,vy1);
+    if(sx1>sx0&&sy1>sy0){
+      c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+      c.drawImage(this._bake,sx0*RES,sy0*RES,(sx1-sx0)*RES,(sy1-sy0)*RES,(sx0-vx0)*ppu,(sy0-vy0)*ppu,(sx1-sx0)*ppu,(sy1-sy0)*ppu);
     }
     const x0=Math.max(0,Math.floor(vx0)-2),x1=Math.min(WORLD_W,Math.ceil(vx1)+2);
     const y0=Math.max(0,Math.floor(vy0)-2),y1=Math.min(WORLD_H,Math.ceil(vy1)+4);
@@ -434,7 +339,6 @@ export class Renderer{
     if((this.S.incoming||[]).length&&this.S.homePos){
       const[hx,hy]=scr(this.S.homePos.x,this.S.homePos.y),rr=Math.max(34,ppu*2.2)*(1+0.12*Math.sin(this.t*6));
       c.strokeStyle='rgba(255,70,70,.8)';c.lineWidth=4;c.beginPath();c.arc(hx,hy-ppu*0.3,rr,0,7);c.stroke();}
-    this._drawAlignmentAudit(c,scr,ppu,W,H);
     this._vignette(c,W,H);
     c.fillStyle='rgba(255,245,220,.75)';c.font='12px Vazirmatn';c.textAlign='center';
     c.fillText('برای جابه‌جایی بکشید • زوم با دو انگشت یا اسکرول • ضربه روی مینی‌مپ = پرش',W/2,H-14);}
