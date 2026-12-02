@@ -424,7 +424,7 @@ window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
-  const menuEta=mapMenuPath?.ok?Math.ceil(mapMenuPath.cost/legSpeed(selCmd)):'—';
+  const menuEta=t.isRealPlayer?'فوری':(mapMenuPath?.ok?Math.ceil(mapMenuPath.cost/legSpeed(selCmd)):'—');
   B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
     +'<div class="q">⚔ پاور '+powTxt(t)+' • 📏'+Math.round(dist(t))+' • ⏱'+menuEta+'ث</div></div>'
     +'<div class="map-actions">'
@@ -779,7 +779,7 @@ if(cur==='detail'||cur==='campSetup'){
     const def=t.power+(t.wall||0)*15;
     h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
       +'<div class="q">'+(site?SITE_KINDS[t.kind].note:(t.factionName||''))+' • ⚔ پاور دفاع: '+(it?fmt(def)+(t.wall?' (🧱 دیوار Lv'+t.wall+')':''):'<b>≈'+fmt(estPower(t))+'</b> (تخمینی)')+'</div>'
-      +'<div class="q">📏 فاصله: '+Math.round(dist(t))+' • ⏱ رسیدن: ' +formatDuration(eta(t))+'</div>'
+      +'<div class="q">📏 فاصله: '+Math.round(dist(t))+(t.isRealPlayer?' • ⚔️ نبرد فوری آزمایشی':' • ⏱ رسیدن: '+formatDuration(eta(t)))+'</div>'
       +'<div class="q">💰 غنیمت: '+(it?costStr(site?t.loot:Object.fromEntries(Object.entries(t.loot||{}).filter(([k])=>k!=='gold'))):'❓ ناشناخته')+'</div>'
       +'<div class="q">🛡 گارد: '+(it?Object.entries(t.garrison||{}).map(([k,v])=>TROOPS[k].icon+fmt(v)).join(' ')+' • 🕵️ '+fmt(it.spies)+' جاسوس':'❓ ناشناخته — جاسوسی کن')+'</div>';
     if(it){const best=bestCounters(t.garrison||{});
