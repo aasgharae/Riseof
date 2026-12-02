@@ -608,7 +608,12 @@ export default {
           }
           return out;
         };
-        const attackerBefore = readArmy(me.state), defenderBefore = readArmy(enemy.state);
+        const applyPending = (army,state) => {
+          for (const [kind,delta] of Object.entries(state?.pvpPendingDelta || {})) if (kind in allowedPower)
+            army[kind]=Math.max(0,(army[kind]||0)+Number(delta||0));
+          return army;
+        };
+        const attackerBefore = applyPending(readArmy(me.state),me.state), defenderBefore = applyPending(readArmy(enemy.state),enemy.state);
         for (const [kind,n] of Object.entries(sent)) if (n > (attackerBefore[kind] || 0)) return json({error:"not_enough_troops",troop:kind,available:attackerBefore[kind]||0},409,cors);
         const defenderPower = Object.entries(defenderBefore).reduce((sum,[kind,n])=>sum+n*allowedPower[kind],0);
         const win = attackPower > defenderPower * 1.02;
@@ -676,6 +681,7 @@ export default {
         );
         const pending = pendingRows[0]?.delta || {};
         for (const [kind,deltaRaw] of Object.entries(pending)) if (kind in allowedPower) troops[kind]=Math.max(0,(troops[kind]||0)+Number(deltaRaw||0));
+        power = Object.entries(troops).reduce((sum,[kind,count])=>sum+count*allowedPower[kind],0);
         const rows = await sql.query(
           "UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}', " +
           "jsonb_build_object('power',$3::bigint,'kills',GREATEST(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0),$4::bigint),'troops',$5::jsonb,'level',$6::int),true),last_active_at=now() " +
