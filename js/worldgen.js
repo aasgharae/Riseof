@@ -36,27 +36,97 @@ export function generateWorld(seed=1337){
       else t[i]=BIOME.GRASS;
     }
   }
-  const ground=Float32Array.from(elev); // نسخه‌ی رندر: رود و دریاچه در آن فرو می‌روند
-  const carve=(x,y)=>{if(x>0&&y>0&&x<WORLD_W-1&&y<WORLD_H-1&&t[y*WORLD_W+x]>=BIOME.SAND){
-    t[y*WORLD_W+x]=BIOME.SEA;ground[y*WORLD_W+x]=Math.min(ground[y*WORLD_W+x],0.12);}};
+  const ground=Float32Array.from(elev);
   const rng=makeRng(seed+999);
-  // رودهای پیچ‌درپیچ از کوه‌ها
-  let made=0;
-  for(let attempt=0;attempt<4000&&made<55;attempt++){
-    let x=(rng()*WORLD_W)|0, y=(rng()*WORLD_H)|0;
-    if(t[y*WORLD_W+x]<BIOME.HILL)continue;
-    made++;
-    let dir=rng()*Math.PI*2;
+  const rivers=[];
+  const usedSources=[];
+  const edgeTarget=(sx,sy)=>{
+    const dx=sx-WORLD_W/2,dy=sy-WORLD_H/2,len=Math.hypot(dx,dy)||1;
+    const ux=dx/len,uy=dy/len;
+    let last={x:sx,y:sy};
+    for(let d=2;d<Math.max(WORLD_W,WORLD_H);d+=2){
+      const x=Math.round(sx+ux*d),y=Math.round(sy+uy*d);
+      if(x<1||y<1||x>=WORLD_W-1||y>=WORLD_H-1)break;
+      last={x,y};
+      if(elev[y*WORLD_W+x]<0.32)return last;
+    }
+    // If the radial ray hits a peninsula, find the nearest sea cell around its end.
+    for(let radius=1;radius<90;radius++){
+      for(let a=0;a<Math.PI*2;a+=Math.PI/24){
+        const x=Math.round(last.x+Math.cos(a)*radius),y=Math.round(last.y+Math.sin(a)*radius);
+        if(x>0&&y>0&&x<WORLD_W-1&&y<WORLD_H-1&&elev[y*WORLD_W+x]<0.32)return{x,y};
+      }
+    }
+    return null;
+  };
+  const candidates=[];
+  for(let y=8;y<WORLD_H-8;y+=3)for(let x=8;x<WORLD_W-8;x+=3){
+    const i=y*WORLD_W+x;
+    if(t[i]>=BIOME.HILL&&elev[i]>0.49)candidates.push({x,y,h:elev[i]});
+  }
+  candidates.sort((a,b)=>b.h-a.h);
+  const dirs=[[-1,-1], [0,-1], [1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
+  for(const src of candidates){
+    if(rivers.length>=14)break;
+    if(usedSources.some(p=>Math.hypot(p.x-src.x,p.y-src.y)<28))continue;
+    const target=edgeTarget(src.x,src.y);
+    if(!target)continue;
+    const path=[{x:src.x+0.5,y:src.y+0.5}],seen=new Set([src.y*WORLD_W+src.x]);
+    let x=src.x,y=src.y,prevX=0,prevY=0,stalls=0;
     for(let step=0;step<1800;step++){
-      const i=y*WORLD_W+x;
-      if(t[i]<=BIOME.SEA)break;
-      carve(x,y);
-      dir+=(rng()-0.5)*0.9;
-      const nx=Math.round(x+Math.cos(dir)*1.6), ny=Math.round(y+Math.sin(dir)*1.6);
-      if(nx<1||ny<1||nx>=WORLD_W-1||ny>=WORLD_H-1)break;
-      carve(Math.round((x+nx)/2),Math.round((y+ny)/2)); // بدون شکاف در رود
-      if(elev[ny*WORLD_W+nx]>elev[i]+0.08)break;
-      x=nx;y=ny;
+      if(Math.hypot(x-target.x,y-target.y)<3)break;
+      let best=null,bestScore=Infinity;
+      for(const [dx,dy] of dirs){
+        const nx=x+dx,ny=y+dy;
+        if(nx<1||ny<1||nx>=WORLD_W-1||ny>=WORLD_H-1)continue;
+        const ni=ny*WORLD_W+nx;
+        if(seen.has(ni))continue;
+        const dh=elev[ni]-elev[y*WORLD_W+x];
+        const dot=(dx*prevX+dy*prevY)/(Math.hypot(dx,dy)*Math.max(1,Math.hypot(prevX,prevY)));
+        const targetDot=((target.x-nx)*((target.x-x)||1)+(target.y-ny)*((target.y-y)||1));
+        const score=elev[ni]*2.6+Math.max(0,dh)*15+Math.max(0,-dh)*0.12
+          -dot*0.12-Math.max(0,targetDot)*0.000002+(hash2(nx+seed,ny-seed)-0.5)*0.018;
+        if(score<bestScore){bestScore=score;best={x:nx,y:ny,dx,dy};}
+      }
+      if(!best)break;
+      const current=elev[y*WORLD_W+x],next=elev[best.y*WORLD_W+best.x];
+      if(next>current+0.065&&stalls>4)break;
+      if(next>=current-0.001)stalls++;else stalls=0;
+      x=best.x;y=best.y;prevX=best.dx;prevY=best.dy;
+      seen.add(y*WORLD_W+x);
+      path.push({x:x+0.5,y:y+0.5});
+      if(elev[y*WORLD_W+x]<0.32)break;
+    }
+    if(path.length<24||Math.hypot(path[path.length-1].x-target.x,path[path.length-1].y-target.y)>90)continue;
+    usedSources.push(src);
+    const riverIndex=rivers.length;
+    const baseWidth=1.05+rng()*0.75;
+    const river={id:'river-'+riverIndex,source:{x:path[0].x,y:path[0].y},mouth:{...path[path.length-1]},width:baseWidth,points:path};
+    rivers.push(river);
+  }
+  // Carve smooth variable-width channels from the centreline. The vector river
+  // path remains available to the renderer for anti-aliased, rounded banks.
+  for(const river of rivers){
+    const pts=river.points;
+    for(let k=1;k<pts.length;k++){
+      const a=pts[k-1],b=pts[k],dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1;
+      const nx=-dy/len,ny=dx/len;
+      const width=river.width*(0.82+0.18*Math.sin(k/pts.length*Math.PI));
+      const steps=Math.ceil(len*1.5);
+      for(let s=0;s<=steps;s++){
+        const q=s/steps,px=a.x+dx*q,py=a.y+dy*q;
+        for(let off=-Math.ceil(width*2);off<=Math.ceil(width*2);off++){
+          const x=Math.round(px+nx*off),y=Math.round(py+ny*off);
+          if(x<1||y<1||x>=WORLD_W-1||y>=WORLD_H-1)continue;
+          const dist=Math.abs(off);
+          if(dist<=width+0.35&&t[y*WORLD_W+x]>=BIOME.SAND){
+            t[y*WORLD_W+x]=BIOME.SEA;
+            ground[y*WORLD_W+x]=Math.min(ground[y*WORLD_W+x],0.12);
+          }else if(dist<=width+1.5&&t[y*WORLD_W+x]>=BIOME.GRASS&&t[y*WORLD_W+x]!==BIOME.SEA){
+            ground[y*WORLD_W+x]=Math.min(ground[y*WORLD_W+x],0.34+(dist-width)*0.018);
+          }
+        }
+      }
     }
   }
   // دریاچه‌ها: شکل نامنظم و گرد
@@ -68,7 +138,7 @@ export function generateWorld(seed=1337){
       if(dx*dx+dy*dy<=lim&&nx>0&&ny>0&&nx<WORLD_W-1&&ny<WORLD_H-1&&t[ny*WORLD_W+nx]>=BIOME.GRASS){
         t[ny*WORLD_W+nx]=BIOME.SEA;ground[ny*WORLD_W+nx]=Math.min(ground[ny*WORLD_W+nx],0.12);}}
   }
-  t.ground=ground;t.elev=elev;
+  t.ground=ground;t.elev=elev;t.rivers=rivers;
   return t;
 }
 
