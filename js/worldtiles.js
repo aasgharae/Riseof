@@ -1,7 +1,6 @@
 // Hybrid world-map raster layer.
-// The master image is split into independent 3x3 runtime tiles. Only tiles
-// intersecting the current camera viewport are drawn. The original procedural
-// terrain remains the fallback and remains the source of gameplay coordinates.
+// The master image is split into independent runtime tiles. A lightweight
+// biome/land mask is sampled from the same image for castle alignment audits.
 export class WorldTileLayer {
   constructor({url,worldWidth,worldHeight,columns=3,rows=3}){
     this.url=url;this.worldWidth=worldWidth;this.worldHeight=worldHeight;
@@ -33,8 +32,62 @@ export class WorldTileLayer {
           y:this.mapRect.y+row/this.rows*this.mapRect.h,
           w:this.mapRect.w/this.columns,h:this.mapRect.h/this.rows});
       }
+      this._buildBiomeMask();
       this.ready=true;
+      if(typeof this.onReady==='function')this.onReady(this);
     }catch(error){this.error=error;}
+  }
+  _buildBiomeMask(){
+    const w=Math.round(this.worldWidth),h=Math.round(this.worldHeight);
+    const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    ctx.fillStyle='rgb(16,50,85)';ctx.fillRect(0,0,w,h);
+    ctx.drawImage(this.image,this.mapRect.x,this.mapRect.y,this.mapRect.w,this.mapRect.h);
+    const data=ctx.getImageData(0,0,w,h).data,n=w*h;
+    const water=new Uint8Array(n),ocean=new Uint8Array(n),queue=new Int32Array(n);
+    const biome=new Uint8Array(n);
+    // Candidate water is blue/cyan. Flood-fill only water connected to the
+    // outer border, keeping inland lakes/rivers distinct from the ocean.
+    for(let i=0,p=0;i<n;i++,p+=4){
+      const r=data[p],g=data[p+1],b=data[p+2];
+      if(b>r*1.15&&b>g*1.025&&b>70)water[i]=1;
+    }
+    let head=0,tail=0;
+    const push=i=>{if(i>=0&&i<n&&water[i]&&!ocean[i]){ocean[i]=1;queue[tail++]=i;}};
+    for(let x=0;x<w;x++){push(x);push((h-1)*w+x);}
+    for(let y=0;y<h;y++){push(y*w);push(y*w+w-1);}
+    while(head<tail){
+      const i=queue[head++],x=i%w;
+      if(x>0)push(i-1);if(x<w-1)push(i+1);
+      if(i>=w)push(i-w);if(i<n-w)push(i+w);
+    }
+    for(let i=0,p=0;i<n;i++,p+=4){
+      const r=data[p],g=data[p+1],b=data[p+2],max=Math.max(r,g,b),min=Math.min(r,g,b);
+      if(ocean[i])biome[i]=0;                 // ocean
+      else if(water[i])biome[i]=1;            // river / lake
+      else if(max>185&&max-min<58)biome[i]=2;// snow / ice
+      else if(r>g*1.06&&g>b*1.08&&r>105)biome[i]=3; // desert / dry earth
+      else if(g>r*1.06&&g>b*.98&&g<175)biome[i]=4; // forest
+      else if(max-min<45&&max<170)biome[i]=6; // rocky mountain
+      else biome[i]=5;                        // grass / plains
+    }
+    this.maskWidth=w;this.maskHeight=h;this.biomeMask=biome;this.landMask=new Uint8Array(n);
+    for(let i=0;i<n;i++)this.landMask[i]=ocean[i]?0:1;
+    this.biomeCounts={ocean:0,water:0,snow:0,desert:0,forest:0,plains:0,mountain:0};
+    const names=['ocean','water','snow','desert','forest','plains','mountain'];
+    for(let i=0;i<n;i++)this.biomeCounts[names[biome[i]]]++;
+  }
+  biomeAt(x,y){
+    if(!this.ready||!this.biomeMask||x<0||y<0||x>=this.worldWidth||y>=this.worldHeight)return 'outside';
+    const b=this.biomeMask[Math.floor(y)*this.maskWidth+Math.floor(x)];
+    return ['ocean','water','snow','desert','forest','plains','mountain'][b]||'unknown';
+  }
+  analyzePoints(points=[]){
+    const items=points.filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)));
+    const details=items.map((p,i)=>({id:p.id??p.player_id??null,name:p.name??p.display_name??null,x:Number(p.x),y:Number(p.y),biome:this.biomeAt(Number(p.x),Number(p.y))}));
+    const water=details.filter(p=>p.biome==='ocean'||p.biome==='water'||p.biome==='outside');
+    const land=details.length-water.length;
+    return {total:details.length,land,water:water.length,landPercent:details.length?Math.round(land/details.length*1000)/10:0,biomeCounts:{...this.biomeCounts},waterPoints:water.slice(0,60)};
   }
   draw(ctx,{left,top,right,bottom,ppu}){
     if(!this.ready)return false;
