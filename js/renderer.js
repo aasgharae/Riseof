@@ -18,35 +18,47 @@ const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42'
 
 const WORLD_TILE_PX=30; // پیکسل کنواس برای هر تایل در زوم ۱
 
-function drawTribeMark(c,x,y,size,type=0,color='#a94b43',time=0){
-  const s=Math.max(12,size),r=s*.5;
-  c.save();c.translate(x,y);c.shadowColor='rgba(0,0,0,.5)';c.shadowBlur=Math.max(2,s*.12);
-  c.fillStyle='rgba(0,0,0,.28)';c.beginPath();c.ellipse(0,r*.58,r*.9,r*.28,0,0,Math.PI*2);c.fill();
+function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0){
+  const s=Math.max(15,size),r=s*.5;
+  const flags=[
+    {field:'pirate',cloth:'#25272d',ink:'#f2ead7'},
+    {field:'bear',cloth:'#39804f',ink:'#f0e5c8'},
+    {field:'wolf',cloth:'#347da8',ink:'#eef6ff'},
+    {field:'tree',cloth:'#8a603d',ink:'#f1dfbd'}
+  ];
+  const flag=flags[((type%4)+4)%4];
+  c.save();c.translate(x,y);
+  c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=Math.max(2,s*.12);
+  c.fillStyle='rgba(0,0,0,.34)';c.beginPath();c.ellipse(0,r*.62,r*.94,r*.27,0,0,Math.PI*2);c.fill();
   c.shadowBlur=0;c.lineJoin='round';c.lineCap='round';
-  const poly=(pts,fill,stroke='#241c19')=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=Math.max(1,s*.055);c.stroke();};
-  const line=(pts,stroke,w=s*.09)=>{c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.strokeStyle=stroke;c.lineWidth=w;c.stroke();};
-  if(type===0){ // دندان‌گرگ: دو نیزه و نشان گرگ
-    line([[-r*.65,r*.35],[-r*.65,-r*.9]],'#d9c7a2',s*.09);line([[r*.65,r*.35],[r*.65,-r*.9]],'#d9c7a2',s*.09);
-    poly([[-r*.7,-r*.15],[-r*.35,-r*.55],[0,-r*.28],[r*.35,-r*.55],[r*.7,-r*.15],[r*.45,r*.55],[0,r*.75],[-r*.45,r*.55]],color);
-    c.fillStyle='#f5d9a0';c.beginPath();c.arc(-r*.22,r*.08,s*.045,0,7);c.arc(r*.22,r*.08,s*.045,0,7);c.fill();
-  }else if(type===1){ // شن‌زادگان: چادرهای بیابانی
-    poly([[-r,-r*.45],[0,-r*1.05],[r,-r*.45],[r*.78,r*.5],[-r*.78,r*.5]],color);
-    poly([[-r*.18,r*.5],[0,-r*.25],[r*.18,r*.5]],'#ead2a2','#59402b');
-    line([[-r*1.05,-r*.5],[r*1.05,-r*.5]],'#ead2a2',s*.06);
-  }else if(type===2){ // فرزندان جنگل: توتم درخت
-    line([[0,r*.55],[0,-r*.25]],'#755038',s*.2);
-    for(const [dx,dy,rr] of [[0,-r*.7,r*.48],[-r*.4,-r*.25,r*.35],[r*.4,-r*.25,r*.35]]){c.fillStyle=color;c.strokeStyle='#243b2a';c.lineWidth=s*.05;c.beginPath();c.arc(dx,dy,rr,0,7);c.fill();c.stroke();}
-  }else if(type===3){ // گرگ‌های یخ: بلور
-    poly([[0,-r*1.1],[r*.42,-r*.25],[r*.24,r*.72],[0,r*.95],[-r*.24,r*.72],[-r*.42,-r*.25]],'#b9edf7','#427d98');
-    poly([[0,-r*1.1],[r*.08,-r*.1],[0,r*.95],[-r*.24,r*.72],[-r*.42,-r*.25]],color,'#427d98');
-  }else if(type===4){ // فرقه خاکستر: ستون سنگی و جمجمه
-    poly([[-r*.58,r*.62],[-r*.4,-r*.75],[r*.4,-r*.75],[r*.58,r*.62]],'#625d68','#28232d');
-    c.fillStyle='#ddd5c8';c.beginPath();c.arc(0,-r*.1,r*.34,0,7);c.fill();
-    c.fillStyle='#302b35';c.beginPath();c.arc(-r*.13,-r*.12,r*.07,0,7);c.arc(r*.13,-r*.12,r*.07,0,7);c.fill();
-    line([[-r*.17,r*.16],[r*.17,r*.16]],'#302b35',s*.05);
-  }else{ // آذرپر: نشان شعله
-    c.beginPath();c.moveTo(0,-r*1.05);c.bezierCurveTo(r*.95,-r*.1,r*.65,r*.85,0,r*.82);c.bezierCurveTo(-r*.9,r*.7,-r*.75,-r*.05,0,-r*1.05);c.fillStyle=color;c.fill();c.strokeStyle='#6d281e';c.lineWidth=s*.06;c.stroke();
-    c.beginPath();c.moveTo(0,r*.48);c.bezierCurveTo(r*.38,r*.05,r*.12,-r*.12,0,-r*.45);c.bezierCurveTo(-r*.42,r*.02,-r*.35,r*.35,0,r*.48);c.fillStyle='#ffd27a';c.fill();
+  // چادر مخروطی با پارچه رنگی، درزهای دوخته‌شده و ورودی تیره
+  c.beginPath();c.moveTo(-r*.94,r*.43);c.quadraticCurveTo(-r*.78,-r*.22,0,-r*1.02);c.quadraticCurveTo(r*.78,-r*.22,r*.94,r*.43);c.closePath();
+  c.fillStyle=color;c.fill();c.strokeStyle='rgba(20,18,16,.9)';c.lineWidth=Math.max(1.2,s*.065);c.stroke();
+  c.beginPath();c.moveTo(0,-r*.98);c.lineTo(0,r*.42);c.strokeStyle='rgba(245,224,185,.48)';c.lineWidth=Math.max(1,s*.035);c.stroke();
+  c.beginPath();c.moveTo(-r*.24,r*.43);c.quadraticCurveTo(-r*.2,-r*.02,0,-r*.38);c.quadraticCurveTo(r*.2,-r*.02,r*.24,r*.43);c.closePath();
+  c.fillStyle='rgba(20,16,14,.78)';c.fill();c.strokeStyle='rgba(245,224,185,.58)';c.lineWidth=Math.max(1,s*.035);c.stroke();
+  // تیرک پرچم و پرچم اختصاصی هر قبیله
+  const px=r*.67,top=-r*1.32;
+  c.beginPath();c.moveTo(px,r*.22);c.lineTo(px,top);c.strokeStyle='#d9c7a4';c.lineWidth=Math.max(1.3,s*.055);c.stroke();
+  c.beginPath();c.moveTo(px,top);c.lineTo(px+r*.72,top+r*.2);c.lineTo(px,top+r*.48);c.closePath();
+  c.fillStyle=flag.cloth;c.fill();c.strokeStyle='rgba(15,12,10,.9)';c.lineWidth=Math.max(1,s*.035);c.stroke();
+  const fx=px+r*.23,fy=top+r*.23;
+  c.fillStyle=flag.ink;c.strokeStyle=flag.ink;c.lineWidth=Math.max(1,s*.045);
+  if(type===0){ // دزدان دریایی: جمجمه و استخوان‌های ضربدری
+    c.beginPath();c.arc(fx,fy-r*.015,r*.105,0,Math.PI*2);c.fill();
+    c.fillStyle=flag.cloth;c.beginPath();c.arc(fx-r*.04,fy-r*.035,r*.025,0,7);c.arc(fx+r*.04,fy-r*.035,r*.025,0,7);c.fill();
+    c.beginPath();c.moveTo(fx-r*.12,fy+r*.12);c.lineTo(fx+r*.12,fy+r*.12);c.stroke();
+    c.beginPath();c.moveTo(fx-r*.13,fy+r*.18);c.lineTo(fx+r*.13,fy+r*.28);c.moveTo(fx+r*.13,fy+r*.18);c.lineTo(fx-r*.13,fy+r*.28);c.stroke();
+  }else if(type===1){ // خرس
+    c.beginPath();c.arc(fx-r*.075,fy-r*.08,r*.055,0,7);c.arc(fx+r*.075,fy-r*.08,r*.055,0,7);c.arc(fx,fy,r*.12,0,7);c.fill();
+    c.fillStyle=flag.cloth;c.beginPath();c.arc(fx-r*.045,fy-r*.005,r*.018,0,7);c.arc(fx+r*.045,fy-r*.005,r*.018,0,7);c.fill();
+    c.fillStyle=flag.ink;c.beginPath();c.arc(fx,fy+r*.045,r*.025,0,7);c.fill();
+  }else if(type===2){ // گرگ
+    c.beginPath();c.moveTo(fx-r*.13,fy-r*.12);c.lineTo(fx-r*.11,fy+r*.13);c.lineTo(fx,fy+r*.06);c.lineTo(fx+r*.11,fy+r*.13);c.lineTo(fx+r*.13,fy-r*.12);c.lineTo(fx,fy-r*.02);c.closePath();c.fill();
+    c.fillStyle=flag.cloth;c.beginPath();c.arc(fx-r*.045,fy+r*.015,r*.018,0,7);c.arc(fx+r*.045,fy+r*.015,r*.018,0,7);c.fill();
+  }else{ // درخت
+    c.beginPath();c.moveTo(fx,fy-r*.16);c.lineTo(fx-r*.13,fy+r*.04);c.lineTo(fx-r*.06,fy+r*.04);c.lineTo(fx-r*.16,fy+r*.17);c.lineTo(fx+r*.16,fy+r*.17);c.lineTo(fx+r*.06,fy+r*.04);c.lineTo(fx+r*.13,fy+r*.04);c.closePath();c.fill();
+    c.beginPath();c.moveTo(fx,fy+r*.17);c.lineTo(fx,fy+r*.28);c.stroke();
   }
   c.restore();
 }
