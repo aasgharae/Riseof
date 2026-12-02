@@ -86,6 +86,12 @@ export class Renderer{
     cv.addEventListener('click',e=>{
       if(this._moved>3)return;
       const r=cv.getBoundingClientRect();
+      if(this.view==='world'){
+        const ppu=this._ppu()*this.zoom;
+        const wx=this.camX+(e.clientX-r.left-r.width/2)*2/ppu;
+        const wy=this.camY+(e.clientY-r.top-r.height/2)*2/ppu;
+        this.hoverCell=worldToCell(wx,wy);
+      }
       const hit=this.hitTest(e.clientX-r.left,e.clientY-r.top);
       if(hit&&this.onTap)this.onTap(hit);
     });
