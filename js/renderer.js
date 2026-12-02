@@ -114,7 +114,7 @@ export class Renderer{
     for(const k of this.S.camps||[]){if(test(k.x,k.y,ppu*1.2))return{kind:'camp',camp:k};}
     for(const st of this.S.sites||[]){if(test(st.x,st.y,ppu*1.2))return{kind:'site',site:st};}
     for(const tr of this.S.tribes){if(test(tr.x,tr.y,ppu*1.5))return{kind:'tribe',tribe:tr};}
-    if(this.campMode){const wx=this.camX+(px2-W/2)/ppu,wy=this.camY+(py2-this.cv.height/2)/ppu;return{kind:'empty',wx,wy,cell:worldToCell(wx,wy)};}
+    if(this.campMode){const wx=this.camX+(px2-W/2)/ppu,wy=this.camY+(py2-this.cv.height/2)/ppu;return{kind:'empty',wx:this.camX+(px2-W/2)/ppu,wy:this.camY+(py2-this.cv.height/2)/ppu,cell:worldToCell(wx,wy)};}
     return null;}
   _clampCam(){
     const hw=this.cv.width/2/this._ppu()/this.zoom, hh=this.cv.height/2/this._ppu()/this.zoom;
