@@ -2,9 +2,9 @@
 
 Place the supplied 4:3 master map image here as:
 
-`assets/world/world-master.jpg`
+`assets/world/world-master.webp`
 
-Recommended source: 1536×1152 or larger, JPEG/WebP, ideally under 1.5 MB.
+Recommended source: 1536×1152 or larger, WebP/JPEG, ideally under 1.5 MB.
 Do not crop or stretch it. The renderer preserves its aspect ratio and contains it
 inside the existing 800×560 world bounds.
 
