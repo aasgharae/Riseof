@@ -425,7 +425,7 @@ function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
   const menuEta=t.isRealPlayer?'فوری':(mapMenuPath?.ok?Math.ceil(mapMenuPath.cost/legSpeed(selCmd)):'—');
-  B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
+  B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+(isPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
     +'<div class="q">⚔ پاور '+powTxt(t)+' • 📏'+Math.round(dist(t))+' • ⏱'+menuEta+'ث</div></div>'
     +'<div class="map-actions">'
     +'<button class="map-action" '+(isAlly?'disabled':'')+' onclick="openDetail(\''+t.id+'\')">🚩<br>حمله</button>'
