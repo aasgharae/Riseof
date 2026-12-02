@@ -53,7 +53,7 @@ try{
 }catch(error){console.warn('Legacy slot mask unavailable; retaining seeded fallback slots.',error);}
 R.worldMapPreview=false;
 
-// ---- جهان: ۶۰۰ قلعه، ۵ قبیله، گنج و غار در مرکز ----
+// ---- جهان: ۶۰۰ سکونتگاه قبیله‌ای، ۵ قلمرو، گنج و غار در مرکز ----
 (function populate(){
   // Rebuild the original seeded slots first, then move only positions that
   // conflict with the master-map land mask. Valid legacy castles keep coords.
@@ -75,9 +75,9 @@ R.worldMapPreview=false;
     S.tribes=spots.slice(0,CASTLE_COUNT).map((sp,i)=>{
       const dRatio=Math.hypot(sp.x-home.x,sp.y-home.y)/maxDist;
       const level=Math.max(1,Math.min(30,tribeLevelAt(dRatio)+Math.floor(rng()*5)-2));
-      return buildTribe('t'+i,'قلعه '+EXTRA_NAMES[i%EXTRA_NAMES.length]+' '+(Math.floor(i/EXTRA_NAMES.length)+1),sp.x,sp.y,level,rng,NPC.buff);});
+      return buildTribe('t'+i,'قبیله '+EXTRA_NAMES[i%EXTRA_NAMES.length]+' '+(Math.floor(i/EXTRA_NAMES.length)+1),sp.x,sp.y,level,rng,NPC.buff);});
     S.buffed=true;S.buffVer=2;
-    addLog(S,'info','🌍 جهان جدید ساخته شد: '+S.tribes.length+' قلعه در نقشه');
+    addLog(S,'info','🌍 جهان جدید ساخته شد: '+S.tribes.length+' سکونتگاه قبیله‌ای در نقشه');
   }
   if((S.buffVer||0)<2){const k=S.buffed?NPC.buff/1.4:NPC.buff;for(const t of S.tribes){scaleTribe(t,k);t.base=t.power;}S.buffed=true;S.buffVer=2;}
   // Stable IDs t0..t599 map to corrected slots. Only invalid positions move;
