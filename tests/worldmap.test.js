@@ -33,6 +33,6 @@ test('master-map gameplay terrain makes ocean impassable and rivers slow-passabl
   const BIOME={DEEP:0,SEA:1,SAND:2,GRASS:3,FOREST:5,MOUNT:8,SNOW:9};
   const terrain=layer.toGameplayTerrain(BIOME);
   assert.deepEqual(Array.from(terrain),[BIOME.DEEP,BIOME.SEA,BIOME.FOREST,BIOME.GRASS]);
-  assert.equal(terrain.ground[0],0.12);
-  assert.equal(terrain.ground[2],0.48);
+  assert.ok(Math.abs(terrain.ground[0]-0.12)<1e-6);
+  assert.ok(Math.abs(terrain.ground[2]-0.48)<1e-6);
 });
