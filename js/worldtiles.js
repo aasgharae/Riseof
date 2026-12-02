@@ -82,12 +82,33 @@ export class WorldTileLayer {
     const b=this.biomeMask[Math.floor(y)*this.maskWidth+Math.floor(x)];
     return ['ocean','water','snow','desert','forest','plains','mountain'][b]||'unknown';
   }
-  analyzePoints(points=[]){
+  analyzePoints(points=[],{minSpacing=6,maxRelocation=18}={}){
     const items=points.filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)));
-    const details=items.map((p,i)=>({id:p.id??p.player_id??null,name:p.name??p.display_name??null,x:Number(p.x),y:Number(p.y),biome:this.biomeAt(Number(p.x),Number(p.y))}));
-    const water=details.filter(p=>p.biome==='ocean'||p.biome==='water'||p.biome==='outside');
-    const land=details.length-water.length;
-    return {total:details.length,land,water:water.length,landPercent:details.length?Math.round(land/details.length*1000)/10:0,biomeCounts:{...this.biomeCounts},waterPoints:water.slice(0,60)};
+    const details=items.map(p=>({id:p.id??p.player_id??null,type:p.type||'unknown',name:p.name??p.display_name??null,x:Number(p.x),y:Number(p.y),biome:this.biomeAt(Number(p.x),Number(p.y))}));
+    const isWater=p=>p.biome==='ocean'||p.biome==='water'||p.biome==='outside';
+    const water=details.filter(isWater),land=details.length-water.length;
+    const occupied=details.filter(p=>!isWater(p)).map(p=>({x:p.x,y:p.y}));
+    const suggestions=[];
+    for(const point of water){
+      let best=null;
+      // Search outward in half-world-unit increments. Never overwrite a live
+      // coordinate; this is a proposal list only.
+      for(let radius=.5;radius<=maxRelocation&&!best;radius+=.5){
+        const steps=Math.max(12,Math.ceil(2*Math.PI*radius/.5));
+        for(let k=0;k<steps;k++){
+          const a=k/steps*Math.PI*2,x=point.x+Math.cos(a)*radius,y=point.y+Math.sin(a)*radius;
+          if(this.biomeAt(x,y)==='water'||this.biomeAt(x,y)==='ocean'||this.biomeAt(x,y)==='outside')continue;
+          if(occupied.some(p=>Math.hypot(p.x-x,p.y-y)<minSpacing))continue;
+          if(suggestions.some(p=>p.suggested&&Math.hypot(p.suggested.x-x,p.suggested.y-y)<minSpacing))continue;
+          best={x:Math.round(x*10)/10,y:Math.round(y*10)/10,biome:this.biomeAt(x,y)};
+          break;
+        }
+      }
+      suggestions.push({id:point.id,type:point.type,name:point.name,from:{x:point.x,y:point.y},biome:point.biome,suggested:best,distance:best?Math.round(Math.hypot(best.x-point.x,best.y-point.y)*10)/10:null});
+    }
+    const byType={};
+    for(const p of details){const k=p.type||'unknown';byType[k]??={total:0,water:0};byType[k].total++;if(isWater(p))byType[k].water++;}
+    return {total:details.length,land,water:water.length,landPercent:details.length?Math.round(land/details.length*1000)/10:0,byType,biomeCounts:{...this.biomeCounts},waterPoints:water,suggestions};
   }
   draw(ctx,{left,top,right,bottom,ppu}){
     if(!this.ready)return false;
