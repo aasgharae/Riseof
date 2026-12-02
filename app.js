@@ -4,7 +4,7 @@ import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,ava
 import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
 import{armyPower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
 import{hospitalLevel,woundedCount,healingCount,addWounded,healCost,healTime}from'./hospital.js';
-import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid}from'./npc.js';
+import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid,TRIBE_ARCHETYPES,tribeTypeForId,tribeNameForId}from'./npc.js';
 import{genSites,siteReady,lootSite,SITE_KINDS}from'./sites.js';
 import{ensureQuests,questsHTML,claimQuest,claimAch,countClaimable,bump,ACH,getStat}from'./quests.js';
 import{COMMANDERS,CMD,MAX_UNLOCK,MAX_CMD_LEVEL,TOKEN_LEVELS,ensureCmd,grantTokens,unlockCmd,upgradeCmd,upgradeCost as cmdUpCost,busyCmds,freeCmds,cmdFx,homeFx,battleMods,energyCost,armyCap,fxChips,scaleOf}from'./commanders.js';
@@ -88,7 +88,7 @@ R.worldMapPreview=false;
     const pos=correctedNpcSpots[idx];
     if(pos){t.x=pos.x;t.y=pos.y;}
   }
-  for(const t of S.tribes)if(!t.base)t.base=t.power;
+  for(const t of S.tribes){if(!t.base)t.base=t.power;const tribeType=tribeTypeForId(t.id);const archetype=TRIBE_ARCHETYPES[tribeType];t.tribeType=tribeType;t.tribeIcon=archetype.icon;t.factionName=archetype.name;t.color=archetype.color;t.name=tribeNameForId(t.id);}
   if(!S.sites||!S.sites.length){S.sites=genSites(terr,S.tribes,S.homePos,makeRng(777),30);
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}
   for(const t of S.tribes)if(t.spies==null)t.spies=Math.floor(t.level*6*0.8);
@@ -102,7 +102,7 @@ R.worldMapPreview=false;
   R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
+    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
   }).filter(Boolean);
   const realBoardPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const st=p.state&&typeof p.state==='object'?p.state:{};
@@ -119,7 +119,7 @@ R.worldMapPreview=false;
   R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=bossPhase(S)==='active';save(S);
 })();
 ensurePlayers(S);if(!S.profile)S.profile={name:playerById(S,'me')?.name||'فرمانروا',avatarId:DEFAULT_AVATAR_ID,flag:'🏰',title:'فرمانروای قلمرو',bio:'',unlockedHeroSkins:[],unlockedCastleSkins:[]};
-S.profile.avatarId=BASE_AVATARS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:(HERO_SKINS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:DEFAULT_AVATAR_ID);S.profile.unlockedHeroSkins=Array.isArray(S.profile.unlockedHeroSkins)?S.profile.unlockedHeroSkins:[];S.profile.unlockedCastleSkins=Array.isArray(S.profile.unlockedCastleSkins)?S.profile.unlockedCastleSkins:[];ensureShield(S);initAdmin(S);R.setView('world'); // ورود: دوربین روی قلعه خودت، زوم نزدیک
+S.profile.avatarId=BASE_AVATARS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:(HERO_SKINS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:DEFAULT_AVATAR_ID);S.profile.unlockedHeroSkins=Array.isArray(S.profile.unlockedHeroSkins)?S.profile.unlockedHeroSkins:[];S.profile.unlockedCastleSkins=Array.isArray(S.profile.unlockedCastleSkins)?S.profile.unlockedCastleSkins:[];for(const id of ['castle-dragon','castle-ice','castle-gold'])if(!S.profile.unlockedCastleSkins.includes(id))S.profile.unlockedCastleSkins.push(id);ensureShield(S);initAdmin(S);R.setView('world'); // ورود: دوربین روی قلعه خودت، زوم نزدیک
 
 
 const toast=m=>{const t=$('toast');if(!t)return;t.innerHTML=m;clearTimeout(t._h);t._h=setTimeout(()=>t.textContent='',2600);};
@@ -990,7 +990,7 @@ function renderProfile(){
 }
 window.chooseAvatar=id=>{const p=S.profile||{};if(!BASE_AVATARS.some(a=>a.id===id)&&!(p.unlockedHeroSkins||[]).includes(id))return toast('این اسکین هنوز آزاد نشده است');p.avatarId=id;S.profile=p;save(S);renderSheet();updateDrawerUser();};
 window.buyProfileFrame=async id=>{const f=PROFILE_FRAMES.find(x=>x.id===id);if(!f)return;const p=S.profile||(S.profile={});p.unlockedFrames=Array.isArray(p.unlockedFrames)?p.unlockedFrames:[];if(!p.unlockedFrames.includes(id)){const balance=await spendOnlineGold(f.cost,'profile_frame');if(balance===null)return;S.resources.gold=balance;p.unlockedFrames.push(id);}p.frameId=id;save(S);updTop();renderSheet();toast('قاب پروفایل فعال شد');};
-window.chooseCastleSkin=id=>{const p=S.profile||{};if(!(p.unlockedCastleSkins||[]).includes(id))return toast('این اسکین قلعه هنوز آزاد نشده است');p.castleSkinId=id;S.profile=p;save(S);renderSheet();};
+window.chooseCastleSkin=async id=>{const p=S.profile||{};if(!(p.unlockedCastleSkins||[]).includes(id))return toast('این اسکین قلعه هنوز آزاد نشده است');try{if(ONLINE?.api?.setCastleSkin)await ONLINE.api.setCastleSkin(id);}catch(error){return toast('ثبت اسکین روی سرور ناموفق بود: '+(error?.message||'خطا'));}p.castleSkinId=id;S.profile=p;save(S);R.setState(S);renderSheet();toast('اسکین قلعه فعال شد');};
 window.saveProfile=()=>{
   const name=$('profileName')?.value.trim()||'';
   if(name.length<3)return toast('نام فرمانروا حداقل ۳ نویسه باشد');
