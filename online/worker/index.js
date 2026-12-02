@@ -606,6 +606,9 @@ export default {
             if (!Number.isSafeInteger(n) || n < 0) throw new Error("invalid_saved_troops");
             out[kind] = n;
           }
+          const spies = Number(raw.spy || 0);
+          if (!Number.isSafeInteger(spies) || spies < 0) throw new Error("invalid_saved_troops");
+          out.spy = spies;
           return out;
         };
         const applyPending = (army,state) => {
@@ -615,13 +618,13 @@ export default {
         };
         const attackerBefore = applyPending(readArmy(me.state),me.state), defenderBefore = applyPending(readArmy(enemy.state),enemy.state);
         for (const [kind,n] of Object.entries(sent)) if (n > (attackerBefore[kind] || 0)) return json({error:"not_enough_troops",troop:kind,available:attackerBefore[kind]||0},409,cors);
-        const defenderPower = Object.entries(defenderBefore).reduce((sum,[kind,n])=>sum+n*allowedPower[kind],0);
+        const defenderPower = Object.entries(defenderBefore).reduce((sum,[kind,n])=>sum+n*(allowedPower[kind]||0),0);
         const win = attackPower > defenderPower * 1.02;
         const ratio = attackPower / Math.max(1,defenderPower);
         const attackerLossRate = win ? Math.min(0.6,0.03+0.5*Math.pow(Math.min(1,defenderPower/Math.max(1,attackPower)),1.5))
           : Math.min(0.9,0.45+0.5*(1-Math.min(1,ratio)));
         const defenderLossRate = win ? 1 : Math.min(0.6,0.6*ratio);
-        const lossesFor = (army,rate) => Object.fromEntries(Object.entries(army).map(([k,n])=>[k,Math.min(n,Math.max(0,Math.floor(n*rate+0.5)))]).filter(([,n])=>n>0));
+        const lossesFor = (army,rate) => Object.fromEntries(Object.entries(army).filter(([k])=>k!=="spy").map(([k,n])=>[k,Math.min(n,Math.max(0,Math.floor(n*rate+0.5)))]).filter(([,n])=>n>0));
         const attackerLosses = lossesFor(sent,attackerLossRate);
         const defenderLosses = lossesFor(defenderBefore,defenderLossRate);
         const attackerSurvivors = {...sent};
@@ -630,9 +633,9 @@ export default {
         for (const [k,n] of Object.entries(sent)) attackerAfter[k]=Math.max(0,(attackerAfter[k]||0)-n+(attackerSurvivors[k]||0));
         const defenderAfter = {...defenderBefore};
         for (const [k,n] of Object.entries(defenderLosses)) defenderAfter[k]=Math.max(0,(defenderAfter[k]||0)-n);
-        const powerOf = army => Object.entries(army).reduce((sum,[kind,n])=>sum+n*allowedPower[kind],0);
+        const powerOf = army => Object.entries(army).reduce((sum,[kind,n])=>sum+n*(allowedPower[kind]||0),0);
         const delta = {...(enemy.state?.pvpPendingDelta || {})};
-        for (const kind of Object.keys(allowedPower)) {
+        for (const kind of Object.keys(defenderAfter)) {
           const change=(Number(defenderAfter[kind])||0)-(Number(defenderBefore[kind])||0);
           const total=(Number(delta[kind])||0)+change;
           if(total)delta[kind]=total;else delete delta[kind];
