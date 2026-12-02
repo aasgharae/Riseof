@@ -3,12 +3,10 @@ import{genGarrison,armyPower,armyCount,battle,marginFactor,carryLimit}from'./com
 import{npcKillsInit}from'./leaderboard.js';
 import{findPath}from'./js/pathfinding.js';
 export const TRIBE_ARCHETYPES=[
-  {id:0,name:'دندان‌گرگ',label:'قبیله دندان‌گرگ',icon:'🐺',color:'#a94b43'},
-  {id:1,name:'شن‌زادگان',label:'قبیله شن‌زادگان',icon:'⛺',color:'#c28a43'},
-  {id:2,name:'فرزندان جنگل',label:'فرزندان جنگل',icon:'🌲',color:'#4f9462'},
-  {id:3,name:'گرگ‌های یخ',label:'گرگ‌های یخ',icon:'❄️',color:'#75b9d2'},
-  {id:4,name:'فرقه خاکستر',label:'فرقه خاکستر',icon:'☠️',color:'#77717d'},
-  {id:5,name:'آذرپر',label:'قبیله آذرپر',icon:'🔥',color:'#c75a35'}
+  {id:0,name:'دزدان دریایی',label:'قبیله دزدان دریایی',icon:'🏴‍☠️',color:'#25272d',flag:'pirate',tent:'#25272d'},
+  {id:1,name:'قبیله خرس',label:'قبیله خرس',icon:'🐻',color:'#39804f',flag:'bear',tent:'#39804f'},
+  {id:2,name:'گرگ‌های آبی',label:'قبیله گرگ',icon:'🐺',color:'#347da8',flag:'wolf',tent:'#347da8'},
+  {id:3,name:'نگهبانان درخت',label:'قبیله درخت',icon:'🌳',color:'#8a603d',flag:'tree',tent:'#8a603d'}
 ];
 export function tribeTypeForId(id){const m=String(id||'').match(/(\d+)$/);return m?Number(m[1])%TRIBE_ARCHETYPES.length:0;}
 export function tribeNameForId(id){const a=TRIBE_ARCHETYPES[tribeTypeForId(id)];const m=String(id||'').match(/(\d+)$/);return a.label+' '+(m?Number(m[1])+1:1);}
