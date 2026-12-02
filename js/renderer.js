@@ -198,7 +198,7 @@ export class Renderer{
   }
 
   _updateMapAlignment(){
-    if(!this.worldTiles?.ready)return null;
+    if(!this.worldTiles?.maskReady)return null;
     const points=[
       ...(this.S?.tribes||[]).map(p=>({...p,type:'npc',id:p.id,name:p.name})),
       ...(this.S?.homePos?[{...this.S.homePos,type:'home',id:'__home__',name:'قلعه شما'}]:[]),
@@ -241,7 +241,7 @@ export class Renderer{
     const scr=(wx,wy)=>[(wx-vx0)*ppu,(wy-vy0)*ppu];
     c.fillStyle='#1d4570';c.fillRect(0,0,W,H);
     // Raster master-map preview (opt-in); procedural terrain remains the default/fallback.
-    const rasterPreview=this.worldMapPreview&&this.worldTiles?.ready;
+    const rasterPreview=this.worldMapPreview&&this.worldTiles?.imageReady;
     if(rasterPreview){
       this.worldTiles.draw(c,{left:vx0,top:vy0,right:vx1,bottom:vy1,ppu});
     }else{
