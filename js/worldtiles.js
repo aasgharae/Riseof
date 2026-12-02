@@ -5,10 +5,11 @@ export class WorldTileLayer {
   constructor({url,worldWidth,worldHeight,columns=3,rows=3}){
     this.url=url;this.worldWidth=worldWidth;this.worldHeight=worldHeight;
     this.columns=columns;this.rows=rows;this.tiles=[];this.ready=false;this.error=null;
+    this.readyPromise=new Promise(resolve=>{this._resolveReady=resolve;});
     this.image=new Image();
     this.image.decoding='async';
-    this.image.onload=()=>this._slice();
-    this.image.onerror=()=>{this.error=new Error('World master image could not be loaded: '+this.url);};
+    this.image.onload=()=>{this._slice();this._resolveReady(this.ready);};
+    this.image.onerror=()=>{this.error=new Error('World master image could not be loaded: '+this.url);this._resolveReady(false);};
     this.image.src=url;
   }
   _slice(){
@@ -81,6 +82,20 @@ export class WorldTileLayer {
     if(!this.ready||!this.biomeMask||x<0||y<0||x>=this.worldWidth||y>=this.worldHeight)return 'outside';
     const b=this.biomeMask[Math.floor(y)*this.maskWidth+Math.floor(x)];
     return ['ocean','water','snow','desert','forest','plains','mountain'][b]||'unknown';
+  }
+  toGameplayTerrain(BIOME){
+    if(!this.ready||!this.biomeMask)throw new Error('World map biome mask is not ready');
+    const terrain=new Uint8Array(this.maskWidth*this.maskHeight);
+    const lookup=[BIOME.SEA,BIOME.SEA,BIOME.SNOW,BIOME.SAND,BIOME.FOREST,BIOME.GRASS,BIOME.MOUNT];
+    for(let i=0;i<terrain.length;i++)terrain[i]=lookup[this.biomeMask[i]]??BIOME.SEA;
+    const ground=new Float32Array(terrain.length),elev=new Float32Array(terrain.length);
+    for(let i=0;i<terrain.length;i++){
+      const b=terrain[i],water=b===BIOME.DEEP||b===BIOME.SEA;
+      ground[i]=water?0.12:(b===BIOME.SNOW||b===BIOME.MOUNT?0.78:0.48);
+      elev[i]=ground[i];
+    }
+    terrain.ground=ground;terrain.elev=elev;
+    return terrain;
   }
   analyzePoints(points=[],{minSpacing=6,maxRelocation=18}={}){
     const items=points.filter(p=>p&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)));
