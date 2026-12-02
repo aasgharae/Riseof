@@ -712,7 +712,7 @@ if(cur==='attack'){
   const campNow=detailCamp&&S.camps.find(k=>k.id===detailCamp);
   if(campNow)h+='<div class="card hero"><b>⛺ حمله‌ی غافلگیرانه از کمپ '+campNow.cmdIcon+'</b><div class="q">👥 '+fmt(armyCount(campNow.army))+' • سریع‌تر، +۲۰٪ قدرت، نادیده‌گرفتن بخشی از دیوار <button class="btn sm ghost" onclick="homeMode()">حالت عادی</button></div></div>';
   h+='<div class="card"><div class="bhead">⛺ <b>کمپ‌ها</b><span class="lvl">'+S.camps.length+'/'+maxCamps(S)+'</span><button class="btn sm" onclick="startCamp()">+ برپایی کمپ</button></div>'
-    +(S.camps.length?S.camps.map(k=>'<div class="q">'+(k.cmdIcon||'')+' '+(k.cmd?CMD[k.cmd].name:'')+' • 👥'+fmt(armyCount(k.army))+' <button class="btn sm" onclick="useCamp(\''+k.id+'\')">⚔ حمله از کمپ</button> <button class="btn sm ghost" onclick="recallCamp(\''+k.id+'\')">↩ فراخوان</button></div>').join('')
+    +(S.camps.length?S.camps.map(k=>'<div class="q">'+(k.field?'🚩 موضع':'⛺ کمپ')+' '+(k.cmdIcon||'')+' '+(k.cmd?CMD[k.cmd].name:'')+' • 👥'+fmt(armyCount(k.army))+' <button class="btn sm" onclick="useCamp(\''+k.id+'\')">⚔ حمله از موضع</button> <button class="btn sm ghost" onclick="recallCamp(\''+k.id+'\')">↩ فراخوان</button></div>').join('')
       :'<div class="q">با لشکر و فرمانده در یک نقطه‌ی خالی کمپ بزن: لشکرهای دشمن که از کنارش رد شوند کمین می‌شوند و حمله از کمپ سریع‌تر و غافلگیرانه است.</div>')+'</div>';
   for(const r of S.incoming)h+='<div class="card danger"><b>⚠️ حمله دشمن: '+r.name+'</b><div class="q">⏱ '+formatDuration(r.left)+' تا رسیدن • 👥'+fmt(armyCount(r.army))+' ⚔'+fmt(r.power)+' — دفاع شما ⚔'+fmt(armyPower(S.troops))+'</div></div>';
   h+=S.marches.map((m,i)=>{const tr=getTarget(m.target);
