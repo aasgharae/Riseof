@@ -641,12 +641,16 @@ export default {
         const updated = await sql.query(
           "WITH participants AS MATERIALIZED (SELECT id,state FROM players WHERE id IN ($1::uuid,$2::uuid) AND world_id=$3::uuid FOR UPDATE), " +
           "pair AS MATERIALIZED (SELECT a.state AS astate,d.state AS dstate FROM participants a CROSS JOIN participants d " +
-          "WHERE a.id=$1::uuid AND d.id=$2::uuid AND NOT (COALESCE(a.state->'pvpRecentRequests','[]'::jsonb) @> jsonb_build_array($9::text))), " +
+          "WHERE a.id=$1::uuid AND d.id=$2::uuid " +
+          "AND COALESCE(a.state->'leaderboard'->'troops',a.state->'troops','{}'::jsonb)=$11::jsonb " +
+          "AND COALESCE(d.state->'leaderboard'->'troops',d.state->'troops','{}'::jsonb)=$12::jsonb " +
+          "AND COALESCE(a.state->'pvpPendingDelta','{}'::jsonb)=$13::jsonb AND COALESCE(d.state->'pvpPendingDelta','{}'::jsonb)=$14::jsonb " +
+          "AND NOT (COALESCE(a.state->'pvpRecentRequests','[]'::jsonb) @> jsonb_build_array($9::text))), " +
           "changed AS (UPDATE players p SET state=CASE WHEN p.id=$1::uuid THEN " +
           "jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$4::jsonb,true),'{leaderboard,power}',to_jsonb($5::bigint),true),'{pvpRecentRequests}',(COALESCE(p.state->'pvpRecentRequests','[]'::jsonb)||jsonb_build_array($9::text)),true),'{pvpPendingDelta}','{}'::jsonb,true),'{leaderboard,kills}',to_jsonb(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0)+$10::bigint),true) " +
           "ELSE jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$6::jsonb,true),'{leaderboard,power}',to_jsonb($7::bigint),true),'{pvpPendingDelta}',$8::jsonb,true) " +
           "FROM pair WHERE p.id IN ($1::uuid,$2::uuid) RETURNING p.id::text AS player_id) SELECT player_id FROM changed",
-          [me.player_id,targetId,me.world_id,JSON.stringify(attackerAfter),powerOf(attackerAfter),JSON.stringify(defenderAfter),powerOf(defenderAfter),JSON.stringify(delta),requestId,defenderLossCount]
+          [me.player_id,targetId,me.world_id,JSON.stringify(attackerAfter),powerOf(attackerAfter),JSON.stringify(defenderAfter),powerOf(defenderAfter),JSON.stringify(delta),requestId,defenderLossCount,JSON.stringify(me.state?.leaderboard?.troops||me.state?.troops||{}),JSON.stringify(enemy.state?.leaderboard?.troops||enemy.state?.troops||{}),JSON.stringify(me.state?.pvpPendingDelta||{}),JSON.stringify(enemy.state?.pvpPendingDelta||{})]
         );
         if (updated.length !== 2) return json({error:"attack_conflict_or_duplicate"},409,cors);
         return json({ok:true,win,attackerPower:attackPower,defenderPower,attackerLosses,attackerSurvivors,defenderLosses,
@@ -683,17 +687,13 @@ export default {
         for (const [kind,deltaRaw] of Object.entries(pending)) if (kind in allowedPower) troops[kind]=Math.max(0,(troops[kind]||0)+Number(deltaRaw||0));
         power = Object.entries(troops).reduce((sum,[kind,count])=>sum+count*allowedPower[kind],0);
         const rows = await sql.query(
-          "UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}', " +
-          "jsonb_build_object('power',$3::bigint,'kills',GREATEST(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0),$4::bigint),'troops',$5::jsonb,'level',$6::int),true),last_active_at=now() " +
-          "FROM worlds w WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' " +
+          "UPDATE players p SET state=jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}', " +
+          "jsonb_build_object('power',$3::bigint,'kills',GREATEST(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0),$4::bigint),'troops',$5::jsonb,'level',$6::int),true),'{pvpPendingDelta}','{}'::jsonb,true),last_active_at=now() " +
+          "FROM worlds w WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' AND COALESCE(p.state->'pvpPendingDelta','{}'::jsonb)=$7::jsonb " +
           "RETURNING p.state->'leaderboard' AS leaderboard",
-          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level]
+          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level,JSON.stringify(pending)]
         );
-        if (!rows.length) return json({error:"player_not_found_in_world"},404,cors);
-        await sql.query(
-          "UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{pvpPendingDelta}','{}'::jsonb,true) FROM worlds w WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug=$2",
-          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main"]
-        );
+        if (!rows.length) return json({error:"pvp_sync_conflict"},409,cors);
         return json({ok:true,leaderboard:rows[0].leaderboard},200,cors);
       }
       if (url.pathname === "/api/game/map" && request.method === "GET") {
