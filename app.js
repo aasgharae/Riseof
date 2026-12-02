@@ -4,7 +4,7 @@ import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,ava
 import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
 import{armyPower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
 import{hospitalLevel,woundedCount,healingCount,addWounded,healCost,healTime}from'./hospital.js';
-import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid,TRIBE_ARCHETYPES,tribeTypeForId,tribeNameForId}from'./npc.js';
+import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid,TRIBE_ARCHETYPES,tribeTypeForId,tribeNameForId}from'./npc.js?v=five-iranian-tribes-20261202c';
 import{genSites,siteReady,lootSite,SITE_KINDS}from'./sites.js';
 import{ensureQuests,questsHTML,claimQuest,claimAch,countClaimable,bump,ACH,getStat}from'./quests.js';
 import{COMMANDERS,CMD,MAX_UNLOCK,MAX_CMD_LEVEL,TOKEN_LEVELS,ensureCmd,grantTokens,unlockCmd,upgradeCmd,upgradeCost as cmdUpCost,busyCmds,freeCmds,cmdFx,homeFx,battleMods,energyCost,armyCap,fxChips,scaleOf}from'./commanders.js';
@@ -16,7 +16,7 @@ import{ensurePlayers,others,playerById,threadOf,pushMsg,unreadFor,markRead,bumpU
 import{initAdmin}from'./admin.js';
 import{createClan,myClan,clanById,clanMembers,castleCount,joinClan,requestClan,approveClanRequest,rejectClanRequest,leaveClan,kickClan,allied,ensureShield,shieldActive,breakShield,shieldLeft,SHOP,buyItem,CLAN_COST,CLAN_MAX_CASTLES,clanChatOf,pushClanMsg,unreadClan}from'./clans.js';
 import{ENERGY,SEASON,CAMP,maxCamps,BOSS_POS}from'./config.js';
-import{Renderer}from'./js/renderer.js?v=tribal-camps-20261202a';
+import{Renderer}from'./js/renderer.js?v=five-iranian-tribes-20261202c';
 import{findPath}from'./js/pathfinding.js';
 import{placeCastles,findHome,generateWorld}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
