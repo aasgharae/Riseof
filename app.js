@@ -44,13 +44,23 @@ save(S);
 const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
 // Use the master image as both the visible map and the gameplay terrain.
 // If the asset cannot load, retain the original procedural world unchanged.
-const masterMapReady=await R.worldTiles.readyPromise;
-if(masterMapReady){
-  R.terr=R.worldTiles.toGameplayTerrain(BIOME);
-  R.ground=R.terr.ground;
-  R.worldMapPreview=true;
-  R._buildScenery();
-  R._bakeTerrain();
+let masterMapReady=false;
+try{
+  masterMapReady=await Promise.race([
+    R.worldTiles.readyPromise,
+    new Promise(resolve=>setTimeout(()=>resolve(false),10000))
+  ]);
+  if(masterMapReady){
+    const masterTerrain=R.worldTiles.toGameplayTerrain(BIOME);
+    R.terr=masterTerrain;
+    R.ground=masterTerrain.ground;
+    R.worldMapPreview=true;
+    R._buildScenery();
+    R._bakeTerrain();
+  }
+}catch(error){
+  console.warn('Master map initialization failed; using procedural fallback.',error);
+  R.worldMapPreview=false;
 }
 
 // ---- جهان: ۶۰۰ قلعه، ۵ قبیله، گنج و غار در مرکز ----
