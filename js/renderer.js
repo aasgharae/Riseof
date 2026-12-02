@@ -39,7 +39,7 @@ export class Renderer{
     this._bakeTerrain();
     // Opt-in preview only: never changes live map or gameplay coordinates.
     this.worldMapPreview=new URLSearchParams(globalThis.location?.search||'').get('worldmap')==='preview';
-    this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H});
+    this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/rise-world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H});
 
     this._bindInput();
   }
