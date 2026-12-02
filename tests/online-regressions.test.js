@@ -46,11 +46,15 @@ test('health endpoint reports missing social and archive schema',()=>{
   assert.match(worker,/chat_archive_columns/);
 });
 
-test('camp placement hit testing defines canvas-space pointer coordinates',()=>{
+test('empty map cells are selectable without camp mode and snap to cell centers',()=>{
   const hitTest=renderer.slice(renderer.indexOf('  hitTest(cx,cy){'),renderer.indexOf('  _clampCam()',renderer.indexOf('  hitTest(cx,cy){')));
   assert.match(hitTest,/const px2=cx\*2,py2=cy\*2/);
-  assert.match(hitTest,/wx:this\.camX\+\(px2-W\/2\)\/ppu/);
-  assert.match(hitTest,/wy:this\.camY\+\(py2-this\.cv\.height\/2\)\/ppu/);
+  assert.match(hitTest,/const cell=worldToCell\(wx,wy\)/);
+  assert.match(hitTest,/cellToWorld\(cell\.col,cell\.row\)/);
+  assert.doesNotMatch(hitTest,/if\(this\.campMode\)/);
+  assert.match(app,/جابجایی به این نقطه/);
+  assert.match(app,/کمپ کردن در این نقطه/);
+  assert.match(app,/deployField:campDraftMode==='move'/);
 });
 
 test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>{
