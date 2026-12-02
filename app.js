@@ -18,7 +18,7 @@ import{createClan,myClan,clanById,clanMembers,castleCount,joinClan,requestClan,a
 import{ENERGY,SEASON,CAMP,maxCamps,BOSS_POS}from'./config.js';
 import{Renderer}from'./js/renderer.js';
 import{findPath}from'./js/pathfinding.js';
-import{placeCastles,findHome}from'./js/worldgen.js';
+import{placeCastles,findHome,generateWorld}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
 import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.js';
 let ONLINE;
@@ -42,13 +42,41 @@ S.profile = S.profile || {};
 S.profile.name = ONLINE.user.name || ONLINE.snapshot.display_name || 'فرمانروا';
 save(S);
 const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
+// Use the master image as both the visible map and the gameplay terrain.
+// If the asset cannot load, retain the original procedural world unchanged.
+let masterMapReady=false;
+try{
+  masterMapReady=await Promise.race([
+    R.worldTiles.readyPromise,
+    new Promise(resolve=>setTimeout(()=>resolve(false),10000))
+  ]);
+  if(masterMapReady){
+    const masterTerrain=R.worldTiles.toGameplayTerrain(BIOME);
+    R.terr=masterTerrain;
+    R.ground=masterTerrain.ground;
+    R.worldMapPreview=true;
+    R._buildScenery();
+    R._bakeTerrain();
+  }
+}catch(error){
+  console.warn('Master map initialization failed; using procedural fallback.',error);
+  R.worldMapPreview=false;
+}
 
 // ---- جهان: ۶۰۰ قلعه، ۵ قبیله، گنج و غار در مرکز ----
 (function populate(){
-  const terr=R.terr;
-  const home=findHome(terr);
-  // The first 600 deterministic land positions are NPC castles; later positions are reserved for real players.
-  const spots=placeCastles(terr,CASTLE_COUNT+1000,555).filter(p=>Math.hypot(p.x-home.x,p.y-home.y)>11);
+  // Rebuild the original seeded slots first, then move only positions that
+  // conflict with the master-map land mask. Valid legacy castles keep coords.
+  const legacyTerrain=generateWorld(1337);
+  const legacyHome=findHome(legacyTerrain);
+  const legacySpots=placeCastles(legacyTerrain,CASTLE_COUNT+1000,555)
+    .filter(p=>Math.hypot(p.x-legacyHome.x,p.y-legacyHome.y)>11);
+  const correction=R.worldTiles?.ready
+    ? R.worldTiles.correctPoints([{...legacyHome,id:'__home__'},...legacySpots.map((p,i)=>({...p,id:'slot-'+i}))],{castleSpacing:6,homeSpacing:11,maxRadius:180})
+    : {points:[legacyHome,...legacySpots],moved:0,moves:[],unresolved:[]};
+  const home=correction.points[0]||legacyHome;
+  const spots=correction.points.slice(1).map(({x,y})=>({x,y}));
+  window.__RISE_CASTLE_RELOCATION__={moved:correction.moved,checked:correction.checked,unresolved:correction.unresolved,moves:correction.moves};
   window.__RISE_PLAYER_SPOTS__=spots;
   if(!S.tribes.length){
     S.homePos=home;
@@ -62,6 +90,14 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
     addLog(S,'info','🌍 جهان جدید ساخته شد: '+S.tribes.length+' قلعه در نقشه');
   }
   if((S.buffVer||0)<2){const k=S.buffed?NPC.buff/1.4:NPC.buff;for(const t of S.tribes){scaleTribe(t,k);t.base=t.power;}S.buffed=true;S.buffVer=2;}
+  // Stable IDs t0..t599 map to corrected slots. Only invalid positions move;
+  // all valid NPC coordinates, IDs, stats and progress remain unchanged.
+  const correctedNpcSpots=spots.slice(0,CASTLE_COUNT);
+  for(const t of S.tribes){
+    const match=String(t.id||'').match(/^t(\\d+)$/),idx=match?Number(match[1]):-1;
+    const pos=correctedNpcSpots[idx];
+    if(pos){t.x=pos.x;t.y=pos.y;}
+  }
   for(const t of S.tribes)if(!t.base)t.base=t.power;
   if(!S.sites||!S.sites.length){S.sites=genSites(terr,S.tribes,S.homePos,makeRng(777),30);
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}

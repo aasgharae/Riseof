@@ -10,6 +10,7 @@ import {FACTIONS} from '../config.js';
 import {armyPower} from '../combat.js';
 import {pointOnRoute} from './pathfinding.js';
 import {castleSkinById} from '../cosmetics.js';
+import {WorldTileLayer} from './worldtiles.js';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
 
@@ -36,6 +37,9 @@ export class Renderer{
     this._res=3; this._vis=[];
     this._buildScenery();
     this._bakeTerrain();
+    // Opt-in preview only: never changes live map or gameplay coordinates.
+    this.worldMapPreview=new URLSearchParams(globalThis.location?.search||'').get('worldmap')==='preview';
+    this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H});
 
     this._bindInput();
   }
@@ -79,7 +83,7 @@ export class Renderer{
     return this.view==='world'?WORLD_TILE_PX:Math.min(2*r.width/21,2*r.height/15)/1.15;}
   setView(v){this.view=v;this.zoom=v==='world'?WORLD_ENTRY_ZOOM:1.15;if(v!=='world'){this.ccx=13;this.ccy=9.8;}
     if(v==='world'&&this.S?.homePos){this.camX=this.S.homePos.x;this.camY=this.S.homePos.y;}}
-  setState(s){this.S=s;}
+  setState(s){this.S=s;this.alignmentReport=null;}
   centerOn(x,y){this.view='world';this.camX=x;this.camY=y;this.vx=0;this.vy=0;this._inertia=false;
     this.hl={x,y,until:performance.now()+4500};}
   zoomBy(f){this.zoom=Math.min(this.maxZoom,Math.max(this.minZoom,this.zoom*f));}
@@ -193,17 +197,61 @@ export class Renderer{
     this._bake=cv;
   }
 
+  _updateMapAlignment(){
+    if(!this.worldTiles?.ready)return null;
+    const points=[
+      ...(this.S?.tribes||[]).map(p=>({...p,type:'npc',id:p.id,name:p.name})),
+      ...(this.S?.homePos?[{...this.S.homePos,type:'home',id:'__home__',name:'قلعه شما'}]:[]),
+      ...(this.otherPlayers||[]).map(p=>({...p,type:'player',id:p.id,name:p.name}))
+    ];
+    this.alignmentReport=this.worldTiles.analyzePoints(points,{minSpacing:6,maxRelocation:18});
+    if(typeof window!=='undefined')window.__RISE_MAP_ALIGNMENT__=this.alignmentReport;
+    return this.alignmentReport;
+  }
+  _drawAlignmentAudit(c,scr,ppu,W,H){
+    const report=this.alignmentReport;
+    if(!this.worldMapPreview||!report)return;
+    c.save();
+    for(const item of report.suggestions||[]){
+      const [x,y]=scr(item.from.x,item.from.y);
+      if(x<-30||x>W+30||y<-30||y>H+30)continue;
+      const radius=Math.max(7,Math.min(18,ppu*.65));
+      c.strokeStyle='#ff4057';c.lineWidth=Math.max(2,ppu*.09);
+      c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.stroke();
+      if(item.suggested){
+        const [tx,ty]=scr(item.suggested.x,item.suggested.y);
+        c.strokeStyle='#76f0a0';c.lineWidth=Math.max(1.5,ppu*.06);
+        c.setLineDash([Math.max(3,ppu*.18),Math.max(3,ppu*.12)]);
+        c.beginPath();c.moveTo(x,y);c.lineTo(tx,ty);c.stroke();c.setLineDash([]);
+        c.fillStyle='#76f0a0';c.beginPath();c.arc(tx,ty,Math.max(4,ppu*.22),0,Math.PI*2);c.fill();
+      }
+    }
+    const label='بررسی زمین: '+report.land+'/'+report.total+' خشکی • '+report.water+' نقطه نیازمند بررسی';
+    c.font='bold 13px Vazirmatn, sans-serif';c.textAlign='right';c.textBaseline='top';
+    const tw=c.measureText(label).width;
+    c.fillStyle='rgba(12,20,28,.84)';c.beginPath();c.roundRect(W- tw-30,12,tw+18,30,8);c.fill();
+    c.fillStyle='#fff';c.fillText(label,W-20,20);
+    c.restore();
+  }
+
   drawWorld(c,W,H,ppu){
     this._clampCam();
+    if(this.worldTiles?.ready&&!this.alignmentReport)this._updateMapAlignment();
     const vx0=this.camX-W/2/ppu,vy0=this.camY-H/2/ppu,vx1=this.camX+W/2/ppu,vy1=this.camY+H/2/ppu;
     const scr=(wx,wy)=>[(wx-vx0)*ppu,(wy-vy0)*ppu];
     c.fillStyle='#1d4570';c.fillRect(0,0,W,H);
-    // زمین نقاشی‌شده (فقط بخش دیده‌شده کراپ می‌شود)
-    const RES=this._res;
-    const sx0=Math.max(0,vx0),sy0=Math.max(0,vy0),sx1=Math.min(WORLD_W,vx1),sy1=Math.min(WORLD_H,vy1);
-    if(sx1>sx0&&sy1>sy0){
-      c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
-      c.drawImage(this._bake,sx0*RES,sy0*RES,(sx1-sx0)*RES,(sy1-sy0)*RES,(sx0-vx0)*ppu,(sy0-vy0)*ppu,(sx1-sx0)*ppu,(sy1-sy0)*ppu);}
+    // Raster master-map preview (opt-in); procedural terrain remains the default/fallback.
+    const rasterPreview=this.worldMapPreview&&this.worldTiles?.ready;
+    if(rasterPreview){
+      this.worldTiles.draw(c,{left:vx0,top:vy0,right:vx1,bottom:vy1,ppu});
+    }else{
+      const RES=this._res;
+      const sx0=Math.max(0,vx0),sy0=Math.max(0,vy0),sx1=Math.min(WORLD_W,vx1),sy1=Math.min(WORLD_H,vy1);
+      if(sx1>sx0&&sy1>sy0){
+        c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+        c.drawImage(this._bake,sx0*RES,sy0*RES,(sx1-sx0)*RES,(sy1-sy0)*RES,(sx0-vx0)*ppu,(sy0-vy0)*ppu,(sx1-sx0)*ppu,(sy1-sy0)*ppu);
+      }
+    }
     const x0=Math.max(0,Math.floor(vx0)-2),x1=Math.min(WORLD_W,Math.ceil(vx1)+2);
     const y0=Math.max(0,Math.floor(vy0)-2),y1=Math.min(WORLD_H,Math.ceil(vy1)+4);
     // مرز قلمرو قبیله‌ها (خط‌چین از مرکز)
@@ -214,13 +262,13 @@ export class Renderer{
        c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*WORLD_W*ppu,cy+Math.sin(a)*WORLD_W*ppu);c.stroke();}
      c.restore();}
     // درخشش آب
-    if(this.zoom>=0.5){
+    if(!rasterPreview&&this.zoom>=0.5){
       c.fillStyle='rgba(255,255,255,.2)';
       for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
         if(this.terr[y*WORLD_W+x]<=BIOME.SEA&&hash2(x*1.3,y*0.7)<0.07){
           const[sx,sy]=scr(x,y);c.fillRect(sx+ppu*0.2,sy+ppu*0.5+Math.sin(this.t*2+x)*ppu*0.1,ppu*0.45,Math.max(1.5,ppu*0.06));}}}
     // کوه، تپه، جنگل — به ترتیب y برای هم‌پوشانی درست
-    const trees=this.zoom>=0.4,mtn=this.zoom>=0.16,thin=this.zoom<0.35;
+    const trees=!rasterPreview&&this.zoom>=0.4,mtn=!rasterPreview&&this.zoom>=0.16,thin=this.zoom<0.35;
     const vis=this._vis;vis.length=0;
     for(let gy=Math.max(0,(y0>>3)-1);gy<=(y1>>3)+1;gy++)
       for(let gx=Math.max(0,(x0>>3)-1);gx<=(x1>>3)+1;gx++){
@@ -377,6 +425,7 @@ export class Renderer{
     if((this.S.incoming||[]).length&&this.S.homePos){
       const[hx,hy]=scr(this.S.homePos.x,this.S.homePos.y),rr=Math.max(34,ppu*2.2)*(1+0.12*Math.sin(this.t*6));
       c.strokeStyle='rgba(255,70,70,.8)';c.lineWidth=4;c.beginPath();c.arc(hx,hy-ppu*0.3,rr,0,7);c.stroke();}
+    this._drawAlignmentAudit(c,scr,ppu,W,H);
     this._vignette(c,W,H);
     c.fillStyle='rgba(255,245,220,.75)';c.font='12px Vazirmatn';c.textAlign='center';
     c.fillText('برای جابه‌جایی بکشید • زوم با دو انگشت یا اسکرول • ضربه روی مینی‌مپ = پرش',W/2,H-14);}
