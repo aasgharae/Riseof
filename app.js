@@ -102,7 +102,7 @@ R.worldMapPreview=false;
   R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
+    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
   }).filter(Boolean);
   const realBoardPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const st=p.state&&typeof p.state==='object'?p.state:{};
@@ -112,7 +112,7 @@ R.worldMapPreview=false;
     return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
       displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
       kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
-      clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
+      clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
   });
   S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
   ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
@@ -1224,7 +1224,7 @@ async function refreshOnlineMap(){
     R.otherPlayers=(map.players||[])
       .filter(p=>p.player_id!==ONLINE.player.id)
       .map(p=>{const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-        const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;})
+        const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;})
       .filter(Boolean);
     const rows=map.players||[];
     const ownMapRow=rows.find(p=>p.player_id===ONLINE.player.id);
@@ -1236,7 +1236,7 @@ async function refreshOnlineMap(){
       return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
         displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
         kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
-        clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
+        clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
     if(cur==='board')renderSheet();
