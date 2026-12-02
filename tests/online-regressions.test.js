@@ -96,3 +96,28 @@ test('social clan lifecycle has atomic owner transfer and disband actions',()=>{
   assert.match(app,/onlineClanTransfer/);
   assert.match(app,/onlineClanDisband/);
 });
+
+test('NPC tribes render as six distinct non-castle settlements and public NPC wars stay hidden',()=>{
+  const npc=fs.readFileSync(new URL('../npc.js',import.meta.url),'utf8');
+  assert.match(npc,/TRIBE_ARCHETYPES/);
+  assert.match(npc,/tribeTypeForId/);
+  assert.match(renderer,/drawTribeMark\(c,px,py/);
+  assert.doesNotMatch(renderer,/for\(const m of S0\.npcMarches\|\|\[\]\)dash/);
+  assert.doesNotMatch(renderer,/for\(const m of this\.S\.npcMarches\|\|\[\]\)squad/);
+  assert.match(renderer,/for\(const r of S0\.incoming\|\|\[\]\)dash/);
+});
+test('player castle skins persist server-side and map rendering uses the selected skin',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/010_player_castle_skin.sql',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(migration,/ADD COLUMN IF NOT EXISTS castle_skin_id/);
+  assert.match(worker,/api\/game\/profile\/castle-skin/);
+  assert.match(worker,/p\.castle_skin_id/);
+  assert.match(api,/setCastleSkin/);
+  assert.match(app,/ONLINE\.api\.setCastleSkin/);
+  assert.match(renderer,/castleSkinById\(player\.castleSkinId\)/);
+});
+test('successful player attacks attempt a private Telegram notification to the defender',()=>{
+  assert.match(worker,/pvp_telegram_notification_failed/);
+  assert.match(worker,/enemy\.telegram_id/);
+  assert.match(worker,/هشدار حمله به قلعه شما/);
+});
