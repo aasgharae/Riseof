@@ -10,8 +10,8 @@ export const TRIBE_ARCHETYPES=[
   {id:4,name:'فرقه خاکستر',label:'فرقه خاکستر',icon:'☠️',color:'#77717d'},
   {id:5,name:'آذرپر',label:'قبیله آذرپر',icon:'🔥',color:'#c75a35'}
 ];
-export function tribeTypeForId(id){const m=String(id||'').match(/(\\d+)$/);return m?Number(m[1])%TRIBE_ARCHETYPES.length:0;}
-export function tribeNameForId(id){const a=TRIBE_ARCHETYPES[tribeTypeForId(id)];const m=String(id||'').match(/(\\d+)$/);return a.label+' '+(m?Number(m[1])+1:1);}
+export function tribeTypeForId(id){const m=String(id||'').match(/(\d+)$/);return m?Number(m[1])%TRIBE_ARCHETYPES.length:0;}
+export function tribeNameForId(id){const a=TRIBE_ARCHETYPES[tribeTypeForId(id)];const m=String(id||'').match(/(\d+)$/);return a.label+' '+(m?Number(m[1])+1:1);}
 
 // ضریب k روی نیروها، قدرت و غنیمت یک قلعه
 export function scaleTribe(t,k){
