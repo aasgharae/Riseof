@@ -4,7 +4,7 @@ import {WORLD_W, WORLD_H} from '../config.js';
 export {WORLD_W, WORLD_H};
 export const BIOME={DEEP:0, SEA:1, SAND:2, GRASS:3, MEADOW:4, FOREST:5, PINE:6, HILL:7, MOUNT:8, SNOW:9};
 
-// جهان بزرگ: خشکی وسیع، رودهای پیچ‌درپیچ، دریاچه، جنگل‌های کاج، رشته‌کوه‌های برفی
+// جهان بزرگ: خشکی، دریاچه، جنگل‌های کاج و رشته‌کوه‌های برفی
 // علاوه بر نوع زمین (t)، ارتفاع پیوسته‌ی «ground» هم برمی‌گرداند تا رندر ساحل‌های نرم بکشد
 export function generateWorld(seed=1337){
   const n1=makeNoise(seed), n2=makeNoise(seed+77), n3=makeNoise(seed+191), n4=makeNoise(seed+301);
@@ -40,43 +40,6 @@ export function generateWorld(seed=1337){
   const rng=makeRng(seed+999);
   // Rivers are intentionally disabled; terrain and lakes remain natural.
   const rivers=[];
-  const riverLanes=[0.31,0.69];
-  for(let r=0;r<riverLanes.length;r++){
-    const lane=riverLanes[r];
-    let source=null,bestSource=Infinity;
-    for(let y=24;y<WORLD_H*0.30;y+=2)for(let x=WORLD_W*(lane-0.13);x<WORLD_W*(lane+0.13);x+=2){
-      const ix=Math.floor(x),iy=Math.floor(y),i=iy*WORLD_W+ix;
-      if(t[i]<BIOME.GRASS||elev[i]<0.40)continue;
-      const score=Math.abs(x-WORLD_W*lane)*0.8+y*0.10-elev[i]*28;
-      if(score<bestSource){bestSource=score;source={x:ix+0.5,y:iy+0.5};}
-    }
-    if(!source)continue;
-    let mouth=null,bestMouth=Infinity;
-    for(let x=8;x<WORLD_W-8;x+=2){
-      const i=(WORLD_H-3)*WORLD_W+x;
-      if(elev[i]>=0.32)continue;
-      const score=Math.abs(x-WORLD_W*(lane+(r===0?0.10:-0.10)));
-      if(score<bestMouth){bestMouth=score;mouth={x:x+0.5,y:WORLD_H-3.5};}
-    }
-    if(!mouth)continue;
-    // A cubic Bezier creates one broad, readable diagonal sweep.
-    const dx=mouth.x-source.x,dy=mouth.y-source.y;
-    const bend=(r===0?1:-1)*Math.min(42,Math.abs(dx)*0.18);
-    const p1={x:source.x+dx*0.30+bend,y:source.y+dy*0.34};
-    const p2={x:source.x+dx*0.70-bend,y:source.y+dy*0.72};
-    const points=[];
-    const steps=150;
-    for(let k=0;k<=steps;k++){
-      const q=k/steps,z=1-q;
-      const x=z*z*z*source.x+3*z*z*q*p1.x+3*z*q*q*p2.x+q*q*q*mouth.x;
-      const y=z*z*z*source.y+3*z*z*q*p1.y+3*z*q*q*p2.y+q*q*q*mouth.y;
-      // Small deterministic lateral variation keeps the river organic without loops.
-      const wiggle=Math.sin(q*Math.PI*3+r*1.7)*1.8+Math.sin(q*Math.PI*7+r)*0.65;
-      const nx=-(dy/Math.hypot(dx,dy)),ny=dx/Math.hypot(dx,dy);
-      points.push({x:x+nx*wiggle,y:y+ny*wiggle});
-    }
-    rivers.push({id:'river-'+r,source,mouth,width:1.35+r*0.18,points});
-  }
   // دریاچه‌ها: شکل نامنظم و گرد
   for(let k=0;k<200;k++){
     const x=(rng()*WORLD_W)|0, y=(rng()*WORLD_H)|0, r=2+(rng()*3|0);
