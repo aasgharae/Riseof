@@ -11,6 +11,7 @@ import {armyPower} from '../combat.js';
 import {pointOnRoute} from './pathfinding.js';
 import {castleSkinById} from '../cosmetics.js';
 import {bakeWorldVisual} from './worldvisual.js?v=terrain-detail-20261202a';
+import {worldToCell,cellToWorld} from './worldgrid.js?v=grid-20261202a';
 import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202c';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
@@ -32,6 +33,7 @@ export class Renderer{
     this.camX=WORLD_W*0.34; this.camY=WORLD_H*0.46;
     this.vx=0; this.vy=0; this._pd=null; this._moved=0;
     this.hl=null; // search highlight {x,y,until}
+    this.hoverCell=null;
     this.scene=new CastleScene();this.ccx=13;this.ccy=9.8;
     this.terr=generateWorld(1337);
     this.ground=this.terr.ground;
@@ -42,7 +44,7 @@ export class Renderer{
     // Compatibility-only mask: never drawn or used as gameplay terrain.
     // It keeps legacy server map_slot coordinates stable while visuals are procedural.
     this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/rise-world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H,columns:6,rows:4});
-    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:'procedural-canvas',resolution:this._res,source:'seeded-terrain',legacySlotMask:'compatibility-only'};
+    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:'procedural-canvas',resolution:this._res,source:'seeded-terrain',rivers:'smoothed-vector',grid:'1x1-world-cells',legacySlotMask:'compatibility-only'};
 
     this._bindInput();
   }
@@ -51,6 +53,13 @@ export class Renderer{
     let lastX=0,lastY=0,lastT=0;
     cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);this._pin=1;this._moved=0;this.vx=0;this.vy=0;lastX=e.clientX;lastY=e.clientY;lastT=performance.now();});
     cv.addEventListener('pointermove',e=>{
+      if(!this._pin&&this.view==='world'){
+        const rect=cv.getBoundingClientRect(),ppu=this._ppu()*this.zoom;
+        const wx=this.camX+(e.clientX-rect.left-rect.width/2)/ppu;
+        const wy=this.camY+(e.clientY-rect.top-rect.height/2)/ppu;
+        this.hoverCell=worldToCell(wx,wy);
+        return;
+      }
       if(!this._pin)return;
       const dx=e.clientX-lastX,dy=e.clientY-lastY;
       if(Math.abs(dx)+Math.abs(dy)>3)this._moved++;
@@ -105,7 +114,7 @@ export class Renderer{
     for(const k of this.S.camps||[]){if(test(k.x,k.y,ppu*1.2))return{kind:'camp',camp:k};}
     for(const st of this.S.sites||[]){if(test(st.x,st.y,ppu*1.2))return{kind:'site',site:st};}
     for(const tr of this.S.tribes){if(test(tr.x,tr.y,ppu*1.5))return{kind:'tribe',tribe:tr};}
-    if(this.campMode)return{kind:'empty',wx:this.camX+(px2-W/2)/ppu,wy:this.camY+(py2-this.cv.height/2)/ppu};
+    if(this.campMode){const wx=this.camX+(px2-W/2)/ppu,wy=this.camY+(py2-this.cv.height/2)/ppu;return{kind:'empty',wx,wy,cell:worldToCell(wx,wy)};}
     return null;}
   _clampCam(){
     const hw=this.cv.width/2/this._ppu()/this.zoom, hh=this.cv.height/2/this._ppu()/this.zoom;
@@ -157,6 +166,73 @@ export class Renderer{
     this._bake=bakeWorldVisual(this.terr,this.ground,WORLD_W,WORLD_H,{resolution:this._res});
   }
 
+  _drawRivers(c,scr,ppu,view){
+    const rivers=this.terr.rivers||[];
+    if(!rivers.length)return;
+    c.save();c.lineCap='round';c.lineJoin='round';
+    for(const river of rivers){
+      const pts=river.points;if(!pts||pts.length<3)continue;
+      const width=river.width||1.5;
+      const trace=()=>{
+        c.beginPath();const first=scr(pts[0].x,pts[0].y);c.moveTo(first[0],first[1]);
+        for(let i=1;i<pts.length-1;i++){
+          const a=scr(pts[i].x,pts[i].y),b=scr(pts[i+1].x,pts[i+1].y);
+          c.quadraticCurveTo(a[0],a[1],(a[0]+b[0])/2,(a[1]+b[1])/2);
+        }
+        const last=scr(pts[pts.length-1].x,pts[pts.length-1].y);c.lineTo(last[0],last[1]);
+      };
+      const scale=Math.max(0.72,Math.min(1.45,0.9+width*0.08));
+      trace();c.strokeStyle='rgba(19,66,91,.55)';c.lineWidth=Math.max(1,ppu*(width*2.45+1.5)*scale);c.stroke();
+      trace();c.strokeStyle='rgba(205,194,147,.78)';c.lineWidth=Math.max(1,ppu*(width*2.05+0.8)*scale);c.stroke();
+      trace();c.strokeStyle='rgba(91,169,190,.98)';c.lineWidth=Math.max(1,ppu*(width*1.62)*scale);c.stroke();
+      trace();c.strokeStyle='rgba(38,119,157,.92)';c.lineWidth=Math.max(1,ppu*(width*1.02)*scale);c.stroke();
+      if(this.zoom>=0.38){
+        const count=Math.max(4,Math.floor(pts.length/20));
+        for(let n=0;n<count;n++){
+          const i=Math.min(pts.length-2,Math.floor((n+0.5)*pts.length/count));
+          const p=pts[i],q=pts[i+1],[x,y]=scr(p.x,p.y),[xx,yy]=scr(q.x,q.y);
+          const dx=xx-x,dy=yy-y,len=Math.hypot(dx,dy)||1;
+          const along=((this.t*0.12+n*0.37)%1-0.5)*ppu*1.4;
+          c.strokeStyle='rgba(218,246,245,.5)';c.lineWidth=Math.max(0.8,ppu*0.035);
+          c.beginPath();c.moveTo(x-dy/len*ppu*0.35+dx/len*along,y+dx/len*ppu*0.35+dy/len*along);
+          c.lineTo(x-dy/len*ppu*0.35+dx/len*(along+ppu*0.7),y+dx/len*ppu*0.35+dy/len*(along+ppu*0.7));c.stroke();
+        }
+      }
+    }
+    c.restore();
+  }
+
+  _drawWorldGrid(c,view,scr,ppu,W,H){
+    if(this.zoom<0.82)return;
+    const x0=Math.max(0,Math.floor(view.left)),x1=Math.min(WORLD_W,Math.ceil(view.right));
+    const y0=Math.max(0,Math.floor(view.top)),y1=Math.min(WORLD_H,Math.ceil(view.bottom));
+    if((x1-x0)*(y1-y0)>18000)return;
+    c.save();c.beginPath();c.rect(0,0,W,H);c.clip();
+    const alpha=Math.max(0.12,Math.min(0.34,(this.zoom-0.72)*0.22));
+    c.strokeStyle='rgba(15,39,48,'+alpha+')';c.lineWidth=Math.max(0.65,Math.min(1.1,ppu*0.018));
+    c.beginPath();
+    for(let x=x0;x<=x1;x++){const[sx]=scr(x,0);c.moveTo(sx,Math.max(0,(y0-view.top)*ppu));c.lineTo(sx,Math.min(H,(y1-view.top)*ppu));}
+    for(let y=y0;y<=y1;y++){const[,sy]=scr(0,y);c.moveTo(Math.max(0,(x0-view.left)*ppu),sy);c.lineTo(Math.min(W,(x1-view.left)*ppu),sy);}
+    c.stroke();
+    if(ppu>=34){
+      c.font='10px monospace';c.textAlign='left';c.textBaseline='top';c.fillStyle='rgba(24,43,45,.52)';
+      for(let y=Math.ceil(y0/5)*5;y<y1;y+=5)for(let x=Math.ceil(x0/5)*5;x<x1;x+=5){
+        const[sx,sy]=scr(x+0.06,y+0.06);if(sx>=0&&sx<W&&sy>=0&&sy<H)c.fillText(x+','+y,sx+2,sy+2);
+      }
+    }
+    if(this.hoverCell){
+      const cell=this.hoverCell,topLeft=scr(cell.col,cell.row);
+      c.fillStyle='rgba(255,209,102,.14)';c.fillRect(topLeft[0],topLeft[1],ppu,ppu);
+      c.strokeStyle='rgba(255,221,130,.9)';c.lineWidth=2;c.strokeRect(topLeft[0]+1,topLeft[1]+1,ppu-2,ppu-2);
+      const label='خانه '+cell.col+','+cell.row+'  •  #'+cell.id;
+      c.font='bold 12px Vazirmatn, sans-serif';const tw=c.measureText(label).width+18;
+      const bx=Math.max(8,Math.min(W-tw-8,topLeft[0])),by=Math.max(8,Math.min(H-30,topLeft[1]-34));
+      c.fillStyle='rgba(12,22,30,.88)';c.beginPath();c.roundRect(bx,by,tw,25,7);c.fill();
+      c.fillStyle='#ffe3a0';c.textAlign='left';c.textBaseline='middle';c.fillText(label,bx+9,by+13);
+    }
+    c.restore();
+  }
+
   drawWorld(c,W,H,ppu){
     this._clampCam();
     const vx0=this.camX-W/2/ppu,vy0=this.camY-H/2/ppu,vx1=this.camX+W/2/ppu,vy1=this.camY+H/2/ppu;
@@ -179,6 +255,10 @@ export class Renderer{
      for(let i=0;i<FACTIONS.length;i++){const a=i*Math.PI*2/FACTIONS.length;
        c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*WORLD_W*ppu,cy+Math.sin(a)*WORLD_W*ppu);c.stroke();}
      c.restore();}
+    // Smooth, anti-aliased vector rivers are drawn over the rasterized terrain.
+    this._drawRivers(c,scr,ppu, {left:vx0,top:vy0,right:vx1,bottom:vy1});
+    // مختصات خانه‌ها: هر خانه یک سلول ۱×۱ با شناسهٔ ثابت است.
+    this._drawWorldGrid(c,{left:vx0,top:vy0,right:vx1,bottom:vy1},scr,ppu,W,H);
     // درخشش آب
     if(!rasterPreview&&this.zoom>=0.5){
       c.fillStyle='rgba(255,255,255,.2)';
