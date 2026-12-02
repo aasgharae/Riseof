@@ -223,7 +223,7 @@ window.selAll=()=>{const cap=armyCap(S,expeditionCap(S),selCmd);let room=cap;sel
   for(const tid of Object.keys(TROOPS)){if(tid==='spy')continue;const take=Math.min(S.troops[tid]||0,room);if(take>0)selTroops[tid]=take;room-=take;}
   renderSheet();};
 window.selClear=()=>{selTroops={};renderSheet();};
-window.openDetail=(id)=>{detailId=id;selTroops={};openSheet('detail');};
+window.openDetail=(id)=>{detailId=id;selTroops={};if(getTarget(id)?.isRealPlayer)detailCamp=null;openSheet('detail');};
 window.backToAttack=()=>{detailId=null;openSheet('attack');};
 const BOSS_T={id:'boss',name:'غول آخر فصل',x:BOSS_POS.x,y:BOSS_POS.y};
 window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
