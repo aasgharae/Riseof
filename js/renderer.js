@@ -10,7 +10,7 @@ import {FACTIONS} from '../config.js';
 import {armyPower} from '../combat.js';
 import {pointOnRoute} from './pathfinding.js';
 import {castleSkinById} from '../cosmetics.js';
-import {WorldTileLayer} from './worldtiles.js';
+import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202b';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
 
