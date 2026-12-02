@@ -21,48 +21,35 @@ const WORLD_TILE_PX=30; // پیکسل کنواس برای هر تایل در ز�
 function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0){
   const s=Math.max(15,size),r=s*.5;
   const flags=[
-    {field:'pirate',cloth:'#25272d',ink:'#f2ead7'},
-    {field:'bear',cloth:'#39804f',ink:'#f0e5c8'},
-    {field:'wolf',cloth:'#347da8',ink:'#eef6ff'},
-    {field:'tree',cloth:'#8a603d',ink:'#f1dfbd'}
+    {cloth:'#25272d',ink:'#f2ead7',mark:'☠'},
+    {cloth:'#39804f',ink:'#f4e8c9',mark:'🦁'},
+    {cloth:'#347da8',ink:'#eef6ff',mark:'🦅'},
+    {cloth:'#d5aa28',ink:'#34250d',mark:'☾'},
+    {cloth:'#8a603d',ink:'#f7e6c5',mark:'☀'}
   ];
-  const flag=flags[((type%4)+4)%4];
+  const tribe=((Number(type)||0)%flags.length+flags.length)%flags.length;
+  const flag=flags[tribe];
   c.save();c.translate(x,y);
   c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=Math.max(2,s*.12);
   c.fillStyle='rgba(0,0,0,.34)';c.beginPath();c.ellipse(0,r*.62,r*.94,r*.27,0,0,Math.PI*2);c.fill();
   c.shadowBlur=0;c.lineJoin='round';c.lineCap='round';
-  // چادر مخروطی با پارچه رنگی، درزهای دوخته‌شده و ورودی تیره
+  // چادر مخروطی با رنگ اختصاصی هر دودمان
   c.beginPath();c.moveTo(-r*.94,r*.43);c.quadraticCurveTo(-r*.78,-r*.22,0,-r*1.02);c.quadraticCurveTo(r*.78,-r*.22,r*.94,r*.43);c.closePath();
   c.fillStyle=color;c.fill();c.strokeStyle='rgba(20,18,16,.9)';c.lineWidth=Math.max(1.2,s*.065);c.stroke();
   c.beginPath();c.moveTo(0,-r*.98);c.lineTo(0,r*.42);c.strokeStyle='rgba(245,224,185,.48)';c.lineWidth=Math.max(1,s*.035);c.stroke();
   c.beginPath();c.moveTo(-r*.24,r*.43);c.quadraticCurveTo(-r*.2,-r*.02,0,-r*.38);c.quadraticCurveTo(r*.2,-r*.02,r*.24,r*.43);c.closePath();
   c.fillStyle='rgba(20,16,14,.78)';c.fill();c.strokeStyle='rgba(245,224,185,.58)';c.lineWidth=Math.max(1,s*.035);c.stroke();
-  // تیرک پرچم و پرچم اختصاصی هر قبیله
+  // تیرک و پرچم اختصاصی پنج دودمان تاریخی
   const px=r*.67,top=-r*1.32;
   c.beginPath();c.moveTo(px,r*.22);c.lineTo(px,top);c.strokeStyle='#d9c7a4';c.lineWidth=Math.max(1.3,s*.055);c.stroke();
   c.beginPath();c.moveTo(px,top);c.lineTo(px+r*.72,top+r*.2);c.lineTo(px,top+r*.48);c.closePath();
   c.fillStyle=flag.cloth;c.fill();c.strokeStyle='rgba(15,12,10,.9)';c.lineWidth=Math.max(1,s*.035);c.stroke();
   const fx=px+r*.23,fy=top+r*.23;
-  c.fillStyle=flag.ink;c.strokeStyle=flag.ink;c.lineWidth=Math.max(1,s*.045);
-  if(type===0){ // دزدان دریایی: جمجمه و استخوان‌های ضربدری
-    c.beginPath();c.arc(fx,fy-r*.015,r*.105,0,Math.PI*2);c.fill();
-    c.fillStyle=flag.cloth;c.beginPath();c.arc(fx-r*.04,fy-r*.035,r*.025,0,7);c.arc(fx+r*.04,fy-r*.035,r*.025,0,7);c.fill();
-    c.beginPath();c.moveTo(fx-r*.12,fy+r*.12);c.lineTo(fx+r*.12,fy+r*.12);c.stroke();
-    c.beginPath();c.moveTo(fx-r*.13,fy+r*.18);c.lineTo(fx+r*.13,fy+r*.28);c.moveTo(fx+r*.13,fy+r*.18);c.lineTo(fx-r*.13,fy+r*.28);c.stroke();
-  }else if(type===1){ // خرس
-    c.beginPath();c.arc(fx-r*.075,fy-r*.08,r*.055,0,7);c.arc(fx+r*.075,fy-r*.08,r*.055,0,7);c.arc(fx,fy,r*.12,0,7);c.fill();
-    c.fillStyle=flag.cloth;c.beginPath();c.arc(fx-r*.045,fy-r*.005,r*.018,0,7);c.arc(fx+r*.045,fy-r*.005,r*.018,0,7);c.fill();
-    c.fillStyle=flag.ink;c.beginPath();c.arc(fx,fy+r*.045,r*.025,0,7);c.fill();
-  }else if(type===2){ // گرگ
-    c.beginPath();c.moveTo(fx-r*.13,fy-r*.12);c.lineTo(fx-r*.11,fy+r*.13);c.lineTo(fx,fy+r*.06);c.lineTo(fx+r*.11,fy+r*.13);c.lineTo(fx+r*.13,fy-r*.12);c.lineTo(fx,fy-r*.02);c.closePath();c.fill();
-    c.fillStyle=flag.cloth;c.beginPath();c.arc(fx-r*.045,fy+r*.015,r*.018,0,7);c.arc(fx+r*.045,fy+r*.015,r*.018,0,7);c.fill();
-  }else{ // درخت
-    c.beginPath();c.moveTo(fx,fy-r*.16);c.lineTo(fx-r*.13,fy+r*.04);c.lineTo(fx-r*.06,fy+r*.04);c.lineTo(fx-r*.16,fy+r*.17);c.lineTo(fx+r*.16,fy+r*.17);c.lineTo(fx+r*.06,fy+r*.04);c.lineTo(fx+r*.13,fy+r*.04);c.closePath();c.fill();
-    c.beginPath();c.moveTo(fx,fy+r*.17);c.lineTo(fx,fy+r*.28);c.stroke();
-  }
+  c.textAlign='center';c.textBaseline='middle';c.fillStyle=flag.ink;
+  c.font=`bold ${Math.max(9,r*.34)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  c.fillText(flag.mark,fx,fy);
   c.restore();
 }
-
 // مختصات رویداد pointer برحسب CSS pixel هستند، اما Canvas با DPR=2 رسم می‌شود.
 export function isWithinHitRadius(pointerX,pointerY,targetX,targetY,radius){
   const dx=pointerX-targetX,dy=pointerY-targetY;
