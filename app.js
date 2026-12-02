@@ -126,7 +126,7 @@ const toast=m=>{const t=$('toast');if(!t)return;t.innerHTML=m;clearTimeout(t._h)
 function fmt(n){n=Math.floor(n);if(n>=1e12)return(n/1e12).toFixed(1)+'T';if(n>=1e9)return(n/1e9).toFixed(1)+'B';if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return n;}
 function origin(){const k=detailCamp&&S.camps.find(x=>x.id===detailCamp);return k?{x:k.x,y:k.y,camp:k}:{x:S.homePos.x,y:S.homePos.y};}
 function dist(t){const o=origin();return Math.hypot(t.x-o.x,t.y-o.y);}
-function legSpeed(cmd){const o=origin();return o.camp?campSpeed(S,o.camp.cmd):marchSpeed()*(1+(cmdFx(S,cmd).speed||0));}
+function legSpeed(cmd){const o=origin();return o.camp&&!o.camp.field?campSpeed(S,o.camp.cmd):marchSpeed()*(1+(cmdFx(S,cmd).speed||0));}
 function eta(t){return Math.ceil(dist(t)/legSpeed(selCmd));}
 const intelOf=t=>getIntel(S,t.id,Date.now(),homeFx(S,'spy'));
 const powTxt=t=>intelOf(t)?'⚔'+fmt(t.power):'⚔≈'+fmt(estPower(t))+' ؟';
@@ -249,20 +249,20 @@ window.launch=(targetId)=>{
   if(!spendEnergy(S,cost))return toast('⚡ انرژی امروز کافی نیست ('+cost+' لازم، '+S.energy.v+' مانده)');
   if(camp)camp.army={};else for(const tid in army)S.troops[tid]-=army[tid];
   const travel=path.cost/legSpeed(cmd);
-  S.marches.push({army,target:targetId,tx:tr.x,ty:tr.y,hx:o.x,hy:o.y,route:path.points,travelLeft:travel,travelTotal:travel,cmd,fromCamp:camp?camp.id:null,surprise:!!camp});
+  S.marches.push({army,target:targetId,tx:tr.x,ty:tr.y,hx:o.x,hy:o.y,route:path.points,travelLeft:travel,travelTotal:travel,cmd,fromCamp:camp?camp.id:null,surprise:!!camp&&!camp.field});
   bump(S,'marches');
   if(breakShield(S))addLog(S,'info','🛡 چون حمله کردی، جادوی محافظتت از بین رفت');
   addLog(S,'info','🚩 '+(camp?'حمله‌ی غافلگیرانه از کمپ':'لشکر')+' به سمت '+tr.name+' حرکت کرد ('+fmt(armyCount(army))+' نفر'+(cmd?' • '+CMD[cmd].icon+CMD[cmd].name:'')+')');
   selTroops={};save(S);updTop();openSheet('attack');toast('🚩 به سمت '+tr.name+' — '+formatDuration(travel)+' • ⚡-'+cost);};
 // برپایی کمپ: لشکر + فرمانده ارشد به یک نقطه‌ی خالی می‌روند و همان‌جا می‌مانند
 window.startCamp=()=>{
-  if(S.camps.length>=maxCamps(S))return toast('حداکثر '+maxCamps(S)+' کمپ (با سطح لشکر بیشتر می‌شود)');
+  if(S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر '+maxCamps(S)+' کمپ (با سطح لشکر بیشتر می‌شود)');
   $('sheet').hidden=true;R.campMode=true;R.setView('world');setViewUI('world');
   $('modeBar').hidden=false;$('modeBar').innerHTML='⛺ روی یک نقطه‌ی خالی از نقشه ضربه بزن <button onclick="cancelCamp()">لغو</button>';};
 window.cancelCamp=()=>{R.campMode=false;$('modeBar').hidden=true;};
 window.deployCamp=()=>{
   if(!campDraft)return;const err=campSpotError(S,R.terr,campDraft.x,campDraft.y);if(err)return toast(err);
-  if(S.camps.length>=maxCamps(S))return toast('حداکثر کمپ پر است');
+  if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر کمپ پر است');
   if(S.marches.length>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
   const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(!cmd)return toast('برای کمپ باید یک فرمانده ارشد انتخاب کنی');
   const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
@@ -271,13 +271,13 @@ window.deployCamp=()=>{
   const cost=energyCost(S,cmd);if(!spendEnergy(S,cost))return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
   for(const tid in army)S.troops[tid]-=army[tid];
   const d=path.cost/legSpeed(cmd);
-  S.marches.push({army,target:null,deployCamp:true,tx:campDraft.x,ty:campDraft.y,hx:S.homePos.x,hy:S.homePos.y,route:path.points,travelLeft:d,travelTotal:d,cmd});
-  bump(S,'marches');addLog(S,'info','⛺ لشکر برای برپایی کمپ حرکت کرد');campDraft=null;selTroops={};save(S);updTop();openSheet('attack');toast('⛺ در راه کمپ — ⚡-'+cost);};
+  S.marches.push({army,target:null,deployCamp:campDraftMode==='camp',deployField:campDraftMode==='move',tx:campDraft.x,ty:campDraft.y,hx:S.homePos.x,hy:S.homePos.y,route:path.points,travelLeft:d,travelTotal:d,cmd});
+  bump(S,'marches');addLog(S,'info',campDraftMode==='camp'?'⛺ لشکر برای برپایی کمپ حرکت کرد':'🚩 لشکر برای جابه‌جایی به نقطه‌ی انتخابی حرکت کرد');const mode=campDraftMode;campDraft=null;selTroops={};save(S);updTop();openSheet('attack');toast((mode==='camp'?'⛺ در راه برپایی کمپ':'🚩 لشکر در حال جابه‌جایی')+' — ⚡-'+cost);};
 window.useCamp=(id)=>{detailCamp=id;openSheet('attack');};
 window.homeMode=()=>{detailCamp=null;openSheet('attack');};
 window.recallCamp=(id)=>{const k=S.camps.find(x=>x.id===id);if(!k)return;
   S.camps=S.camps.filter(x=>x!==k);
-  if(armyCount(k.army)>0){const path=findPath(R.terr,{x:k.x,y:k.y},{x:S.homePos.x,y:S.homePos.y});if(path.ok){const d=path.cost/(marchSpeed()*(1+(cmdFx(S,k.cmd).speed||0)));
+  if(armyCount(k.army)>0){const path=findPath(R.terr,{x:k.x,y:k.y},{x:S.homePos.x,y:S.homePos.y});if(path.ok){const d=path.cost/(!k.field?campSpeed(S,k.cmd):marchSpeed()*(1+(cmdFx(S,k.cmd).speed||0)));
     S.marches.push({army:k.army,target:null,returning:true,cmd:k.cmd,tx:S.homePos.x,ty:S.homePos.y,hx:k.x,hy:k.y,route:path.points,travelLeft:d,travelTotal:d});}else addLog(S,'lose','⛔ مسیر بازگشت کمپ پیدا نشد');}
   detailCamp=null;save(S);renderSheet();toast('⛺ کمپ جمع شد و لشکر برمی‌گردد');};
 // جاسوسی
@@ -301,7 +301,7 @@ function sendBack(army,hx,hy,m){
   if(armyCount(army)<=0)return;
   const camp=m&&m.fromCamp?S.camps.find(k=>k.id===m.fromCamp):null;
   const tx=camp?camp.x:S.homePos.x,ty=camp?camp.y:S.homePos.y;
-  const sp=camp?campSpeed(S,m.cmd):marchSpeed()*(1+(cmdFx(S,m?.cmd).speed||0));
+  const sp=camp&&!camp.field?campSpeed(S,m.cmd):marchSpeed()*(1+(cmdFx(S,m?.cmd).speed||0));
   const path=findPath(R.terr,{x:hx,y:hy},{x:tx,y:ty});
   if(!path.ok){addLog(S,'lose','⛔ مسیر بازگشت زمینی پیدا نشد؛ لشکر در موقعیت فعلی باقی ماند');return;}
   const d=path.cost/sp;
@@ -323,8 +323,8 @@ function resolveBoss(m){
   sendBack(takeLosses(m.army,losses),m.tx,m.ty,m);}
 function resolveMarch(m){
   const now=Date.now();
-  if(m.deployCamp){const k={id:'c'+now,x:m.tx,y:m.ty,army:m.army,cmd:m.cmd||null,cmdIcon:m.cmd?CMD[m.cmd].icon:'',since:now};
-    S.camps.push(k);addLog(S,'info','⛺ کمپ برپا شد — حالا کمین می‌کند و حمله‌ی سریع‌تر دارد');toast('⛺ کمپ برپا شد');return;}
+  if(m.deployCamp||m.deployField){const field=!!m.deployField,k={id:(field?'f':'c')+now,x:m.tx,y:m.ty,army:m.army,cmd:m.cmd||null,cmdIcon:m.cmd?CMD[m.cmd].icon:'',since:now,field};
+    S.camps.push(k);addLog(S,'info',field?'🚩 لشکر به نقطه‌ی انتخابی رسید و موضع گرفت':'⛺ کمپ برپا شد — حالا کمین می‌کند و حمله‌ی سریع‌تر دارد');toast(field?'🚩 لشکر به مقصد رسید':'⛺ کمپ برپا شد');return;}
   if(m.target==='boss')return resolveBoss(m);
   const tr=getTarget(m.target);
   if(!tr||(tr.kind&&!siteReady(tr,now))){
@@ -392,6 +392,13 @@ function handleRaid(raid){
 // ---------- منوی ۵گانه روی قلعه‌های نقشه (دکمه پنجم: پروفایل) ----------
 window.mapMenu=(id)=>{const t=getTarget(id);if(!t)return;mapMenuTarget=id;const o=origin();mapMenuPath=findPath(R.terr,{x:o.x,y:o.y},{x:t.x,y:t.y});openSheet('mapmenu');};
 let mapMenuTarget=null,mapMenuPath=null;
+let mapCellDraft=null;
+function renderMapCellMenu(){const B=$('sheetBody');if(!mapCellDraft){B.innerHTML='<div class="card">نقطه‌ای انتخاب نشده.</div>';return;}
+ const c=mapCellDraft.cell;B.innerHTML='<div class="card hero"><div class="bhead">📍 <b>خانه‌ی خالی نقشه</b></div><div class="q">مختصات: '+c.col+' ، '+c.row+' • شناسه: #'+c.id+'</div></div>'
+ +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🚩<br>جابجایی به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button></div>'
+ +'<div class="q">مسیر زمینی و امکان استقرار پیش از اعزام بررسی می‌شود.</div>';}
+window.beginCellMove=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='move';selTroops={};detailCamp=null;openSheet('campSetup');};
+window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
@@ -593,7 +600,7 @@ window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await 
   save(S);renderSheet();};
 
 // ================= UI =================
-let msgsTab='inbox',msgsPeer=null,cur='build',atkSort='near',searchQ='',boardTab='power',trainBar='bar-1',trainCls='all',trainQty=100,qTab='daily',selCmd=null,detailCamp=null,spyN=10,campDraft=null,profileTargetTribeId=null,profileTargetId=null;
+let msgsTab='inbox',msgsPeer=null,cur='build',atkSort='near',searchQ='',boardTab='power',trainBar='bar-1',trainCls='all',trainQty=100,qTab='daily',selCmd=null,detailCamp=null,spyN=10,campDraft=null,campDraftMode='camp',profileTargetTribeId=null,profileTargetId=null;
 function costStr(c){return Object.entries(c).map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+' '+fmt(v)).join('  ');}
 function prodStr(t,l){const p=buildingProd(t,l);const e=Object.entries(p);if(!e.length)return'—';
   return e.map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+'+'+fmt(v*20)+'/د').join('  ');}
@@ -643,6 +650,7 @@ function renderSheet(){const els=[$('sheetBody'),$('sheetCard')],st=els.map(e=>e
   els.forEach((e,i)=>{if(e)e.scrollTop=st[i];});}
 function _renderSheet(){const B=$('sheetBody');if(!B||$('sheet').hidden)return;
 if(cur==='mapmenu'){renderMapMenu();return;}
+ if(cur==='mapcell'){renderMapCellMenu();return;}
 if(cur==='profile'){renderProfile();return;}
 if(cur==='help'){B.innerHTML='<div class="card"><b>📖 راهنمای RISE</b><div class="q">در نقشه جهان قلعه‌ها و مکان‌ها را انتخاب کن؛ در نقشه قلعه ساختمان‌ها را مدیریت کن. از منوی سه‌خطی به پروفایل، دستاوردها، رتبه‌بندی، قبیله، پیام‌ها و گزارش‌ها دسترسی داری.</div></div>';return;}
 if(cur==='clan'){renderClan();return;}
@@ -737,9 +745,9 @@ if(cur==='detail'||cur==='campSetup'){
   let h=isSetup?'<button class="btn sm ghost" onclick="openSheet(\'attack\')">→ لغو</button>':'<button class="btn sm ghost" onclick="backToAttack()">→ بازگشت به فهرست</button>';
   if(isSetup){
     const d=Math.hypot(campDraft.x-S.homePos.x,campDraft.y-S.homePos.y);
-    h+='<div class="card hero"><div class="bhead">⛺ <b>برپایی کمپ</b><span class="lvl">'+S.camps.length+'/'+maxCamps(S)+'</span></div>'
-      +'<div class="q">📏 '+Math.round(d)+' • ⏱ '+Math.ceil(d/legSpeed(selCmd))+'ث • ⚡'+energyCost(S,selCmd)+' انرژی</div>'
-      +'<div class="q">لشکر و فرمانده‌ای که انتخاب می‌کنی همان‌جا می‌مانند: لشکرهای دشمن که از کنارشان رد شوند کمین می‌شوند و از کمپ حمله‌ی سریع‌تر و غافلگیرانه داری. در عوض قلعه‌ات بدون آن‌ها می‌ماند!</div></div>';
+    h+='<div class="card hero"><div class="bhead">'+(campDraftMode==='camp'?'⛺ <b>برپایی کمپ</b>':'🚩 <b>جابه‌جایی لشکر</b>')+'<span class="lvl">'+(campDraftMode==='camp'?S.camps.filter(k=>!k.field).length+'/'+maxCamps(S):'استقرار میدانی')+'</span></div>'
+      +'<div class="q">📍 '+Math.round(campDraft.x)+' ، '+Math.round(campDraft.y)+' • فاصله '+Math.round(d)+' • ⏱ '+Math.ceil(d/legSpeed(selCmd))+'ث • ⚡'+energyCost(S,selCmd)+' انرژی</div>'
+      +'<div class="q">'+(campDraftMode==='camp'?'نیروها در این نقطه کمپ می‌سازند و قابلیت کمین و حمله‌ی غافلگیرانه خواهند داشت.':'نیروها تا نقطه‌ی انتخابی حرکت می‌کنند و آنجا موضع می‌گیرند؛ بدون مزایای کمین کمپ.')+'</div></div>';
   }else if(isBoss){
     const w=weaknessAt(S,now);
     h+='<div class="card hero"><div class="bhead">🗿 <b>غول آخر فصل</b><span class="lvl">نامیرا</span></div>'
@@ -782,7 +790,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<input type="number" min="0" max="'+S.troops[tid]+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
       +'<button class="btn sm ghost" onclick="selMax(\''+tid+'\')">MAX</button></div>';}).join('');
     h+='<div class="card"><div id="selTotals"></div>'
-      +(isSetup?'<button class="btn wide" onclick="deployCamp()">⛺ برپایی کمپ</button>':'<button class="btn wide" '+(t.isRealPlayer?'disabled':'')+' onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'نبرد بازیکن‌به‌بازیکن به‌زودی':'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
+      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" '+(t.isRealPlayer?'disabled':'')+' onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'نبرد بازیکن‌به‌بازیکن به‌زودی':'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
   B.innerHTML=h;updateDetailTotals();return;}
 if(cur==='cmd'){
   const c=ensureCmd(S),lv=S.buildings.find(b=>b.type==='keep')?.level||1,busy=busyCmds(S),nextTok=TOKEN_LEVELS.find(L=>!c.granted.includes(L));
@@ -1118,7 +1126,7 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   el.innerHTML=head('⚔'+fmt(r.atk)+' در برابر '+fmt(r.def)+' '+(cnt>cap?'⚠️ بیش از ظرفیت':ok?'✅ شانس پیروزی':'⚠️ کافی نیست'),ok?'var(--green)':'var(--red)')
    +'<div class="q">🎯 ضریب تقابل: شما ×'+r.atkMul.toFixed(2)+' • دشمن ×'+r.defMul.toFixed(2)+' • 📉 تلفات تخمینی: '+Math.round(r.aLoss*100)+'٪ • '+en+'</div>';}
 function openSheet(k){cur=k;if(k==='mapmenu')mapMenuTarget=mapMenuTarget;msgsPeer=msgsPeer;$('sheet').hidden=false;
-  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'⛺ برپایی کمپ',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'قبیله',clanchat:'گفتگوی قبیله',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',help:'📖 راهنمای بازی'}[k]||'';
+  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'قبیله',clanchat:'گفتگوی قبیله',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',help:'📖 راهنمای بازی'}[k]||'';
   renderSheet();}
 function closeDrawer(){const d=$('sideDrawer');if(d)d.hidden=true;}
 function openDrawer(){const d=$('sideDrawer');if(d)d.hidden=false;}
@@ -1150,8 +1158,7 @@ $('btnHome2').onclick=()=>{setViewUI('world');R.setView('world');R.centerOn(S.ho
 $('zin').onclick=()=>R.zoomBy(1.3);
 $('zout').onclick=()=>R.zoomBy(0.77);
 R.onTap=(hit)=>{
-  if(hit.kind==='empty'){const err=campSpotError(S,R.terr,hit.wx,hit.wy);if(err)return toast('⛺ '+err);
-    campDraft={x:hit.wx,y:hit.wy};cancelCamp();selTroops={};openSheet('campSetup');return;}
+  if(hit.kind==='empty'){mapCellDraft={x:hit.wx,y:hit.wy,cell:hit.cell};openSheet('mapcell');return;}
   if(hit.kind==='boss'){openSheet('boss');return;}
   if(hit.kind==='camp'){useCamp(hit.camp.id);return;}
   if(hit.kind==='minimap'){R.centerOn(hit.wx,hit.wy);R.hl=null;return;}
