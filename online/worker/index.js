@@ -730,7 +730,7 @@ export default {
         const worldSlug = url.searchParams.get("world") || "main";
         const sql = neon(env.DATABASE_URL);
         const rows = await sql.query(
-          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,c.name AS clan_name,c.emblem AS clan_emblem,c.color AS clan_color,p.last_active_at,p.state, " +
+          "SELECT p.id::text AS player_id,p.display_name,p.social_clan_id::text AS clan_id,c.name AS clan_name,c.emblem AS clan_emblem,c.color AS clan_color,p.castle_skin_id,p.last_active_at,p.state, " +
           "(p.last_active_at > now()-interval '5 minutes') AS online, " +
           "(row_number() OVER (ORDER BY p.created_at,p.id)-1)::int AS map_slot " +
           "FROM players p JOIN worlds w ON w.id=p.world_id LEFT JOIN social_clans c ON c.id=p.social_clan_id " +
