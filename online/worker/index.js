@@ -661,7 +661,7 @@ export default {
             const sentCountText = Object.values(sent).reduce((a,b)=>a+b,0).toLocaleString('en-US');
             const lostCountText = defenderLossCount.toLocaleString('en-US');
             await telegramApi('sendMessage',env,{chat_id:enemy.telegram_id,
-              text:'⚔️ هشدار حمله به قلعه شما در RISE\\n\\n👤 مهاجم: '+(me.attacker_name||'فرمانروا')+'\\n👥 تعداد مهاجمان: '+sentCountText+'\\n🛡 نتیجه: '+(win?'دفاع شما شکست خورد':'دفاع شما موفق شد')+'\\n☠️ تلفات نیروهای شما: '+lostCountText+'\\n\\nبرای مشاهده گزارش کامل، بازی RISE را از ربات باز کنید.'});
+              text:'⚔️ هشدار حمله به قلعه شما در RISE\n\n👤 مهاجم: '+(me.attacker_name||'فرمانروا')+'\n👥 تعداد مهاجمان: '+sentCountText+'\n🛡 نتیجه: '+(win?'دفاع شما شکست خورد':'دفاع شما موفق شد')+'\n☠️ تلفات نیروهای شما: '+lostCountText+'\n\nبرای مشاهده گزارش کامل، بازی RISE را از ربات باز کنید.'});
           }
         } catch (notifyError) { console.error('pvp_telegram_notification_failed',notifyError?.message||notifyError); }
         return json({ok:true,win,attackerPower:attackPower,defenderPower,attackerLosses,attackerSurvivors,defenderLosses,
