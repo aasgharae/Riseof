@@ -235,10 +235,10 @@ window.launch=async(targetId)=>{
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
   if(allied(S,targetId))return toast('🏳 حمله به هم‌قبیله‌ای ممنوع است');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
-  if(S.marches.length>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
+  if(!tr.isRealPlayer&&S.marches.length>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
   let army={},count=0,cmd=null;
   if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
-  else{cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;
+  else{cmd=tr.isRealPlayer?null:(selCmd&&freeCmds(S).includes(selCmd)?selCmd:null);
     for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
     if(!count)return toast('سربازی انتخاب نشده');
     const cap=armyCap(S,expeditionCap(S),cmd);if(count>cap)return toast('ظرفیت لشکر: '+fmt(cap)+' سرباز');}
