@@ -4,7 +4,7 @@ import {WorldTileLayer} from '../js/worldtiles.js';
 
 test('castle correction preserves legal slots and relocates only invalid slots',()=>{
   const layer=Object.create(WorldTileLayer.prototype);
-  layer.ready=true;layer.worldWidth=100;layer.worldHeight=100;
+  layer.ready=true;layer.maskReady=true;layer.worldWidth=100;layer.worldHeight=100;
   layer.biomeAt=(x,y)=>{
     if(x<2||y<2||x>=98||y>=98||y<20)return 'ocean';
     if(x>42&&x<58&&y>25&&y<75)return 'forest';
@@ -28,7 +28,7 @@ test('castle correction preserves legal slots and relocates only invalid slots',
 
 test('master-map gameplay terrain makes ocean impassable and rivers slow-passable',()=>{
   const layer=Object.create(WorldTileLayer.prototype);
-  layer.ready=true;layer.maskWidth=4;layer.maskHeight=1;
+  layer.ready=true;layer.maskReady=true;layer.maskWidth=4;layer.maskHeight=1;
   layer.biomeMask=new Uint8Array([0,1,4,5]);
   const BIOME={DEEP:0,SEA:1,SAND:2,GRASS:3,FOREST:5,MOUNT:8,SNOW:9};
   const terrain=layer.toGameplayTerrain(BIOME);
