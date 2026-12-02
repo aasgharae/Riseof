@@ -83,7 +83,7 @@ export class Renderer{
     return this.view==='world'?WORLD_TILE_PX:Math.min(2*r.width/21,2*r.height/15)/1.15;}
   setView(v){this.view=v;this.zoom=v==='world'?WORLD_ENTRY_ZOOM:1.15;if(v!=='world'){this.ccx=13;this.ccy=9.8;}
     if(v==='world'&&this.S?.homePos){this.camX=this.S.homePos.x;this.camY=this.S.homePos.y;}}
-  setState(s){this.S=s;}
+  setState(s){this.S=s;this.alignmentReport=null;}
   centerOn(x,y){this.view='world';this.camX=x;this.camY=y;this.vx=0;this.vy=0;this._inertia=false;
     this.hl={x,y,until:performance.now()+4500};}
   zoomBy(f){this.zoom=Math.min(this.maxZoom,Math.max(this.minZoom,this.zoom*f));}
