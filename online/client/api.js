@@ -25,6 +25,7 @@ export function createRiseApi(baseUrl) {
     map:(world="main")=>request("/api/game/map?world="+encodeURIComponent(world)),
     syncLeaderboard:(payload)=>request("/api/game/leaderboard/sync",{method:"POST",body:JSON.stringify({...payload,world:"main"})}),
     pvpAttack:(targetPlayerId,troops)=>request("/api/game/pvp/attack",{method:"POST",body:JSON.stringify({targetPlayerId,troops,requestId:crypto.randomUUID()})}),
+    setCastleSkin:(castleSkinId)=>request("/api/game/profile/castle-skin",{method:"POST",body:JSON.stringify({castleSkinId})}),
     spendGold:(amount,reason,world="main")=>request("/api/game/gold/spend",{method:"POST",body:JSON.stringify({amount,reason,world,requestId:crypto.randomUUID()})}),
     command:(command)=>request("/api/game/command",{method:"POST",body:JSON.stringify({
       ...command,
