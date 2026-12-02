@@ -44,7 +44,7 @@ export class Renderer{
     // Compatibility-only mask: never drawn or used as gameplay terrain.
     // It keeps legacy server map_slot coordinates stable while visuals are procedural.
     this.worldTiles=new WorldTileLayer({url:new URL('../assets/world/rise-world-master.webp',import.meta.url).href,worldWidth:WORLD_W,worldHeight:WORLD_H,columns:6,rows:4});
-    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:'procedural-canvas',resolution:this._res,source:'seeded-terrain',rivers:'smoothed-vector',grid:'1x1-world-cells',legacySlotMask:'compatibility-only'};
+    if(typeof window!=='undefined')window.__RISE_MAP_RENDERER__={backend:'procedural-canvas',resolution:this._res,source:'seeded-terrain',rivers:'disabled',grid:'1x1-world-cells',legacySlotMask:'compatibility-only'};
 
     this._bindInput();
   }
@@ -120,7 +120,9 @@ export class Renderer{
     for(const k of this.S.camps||[]){if(test(k.x,k.y,ppu*1.2))return{kind:'camp',camp:k};}
     for(const st of this.S.sites||[]){if(test(st.x,st.y,ppu*1.2))return{kind:'site',site:st};}
     for(const tr of this.S.tribes){if(test(tr.x,tr.y,ppu*1.5))return{kind:'tribe',tribe:tr};}
-    if(this.campMode){const wx=this.camX+(px2-W/2)/ppu,wy=this.camY+(py2-this.cv.height/2)/ppu;return{kind:'empty',wx:this.camX+(px2-W/2)/ppu,wy:this.camY+(py2-this.cv.height/2)/ppu,cell:worldToCell(wx,wy)};}
+    const wx=this.camX+(px2-W/2)/ppu,wy=this.camY+(py2-this.cv.height/2)/ppu;
+    const cell=worldToCell(wx,wy);
+    if(cell){const point=cellToWorld(cell.col,cell.row);return{kind:'empty',wx:point.x,wy:point.y,cell};}
     return null;}
   _clampCam(){
     const hw=this.cv.width/2/this._ppu()/this.zoom, hh=this.cv.height/2/this._ppu()/this.zoom;
@@ -170,48 +172,9 @@ export class Renderer{
   // ---------- نقاشی زمین: ارتفاع پیوسته → ساحل و رود نرم، سایه‌روشن تپه‌ها ----------
   _bakeTerrain(){
     this._bake=bakeWorldVisual(this.terr,this.ground,WORLD_W,WORLD_H,{resolution:this._res});
-    // Bake the smooth river artwork once at 4x world resolution; avoid redrawing
-    // thousands of vector segments on every mobile animation frame.
-    const ctx=this._bake.getContext('2d');
-    ctx.save();ctx.scale(this._res,this._res);ctx.lineCap='round';ctx.lineJoin='round';
-    for(const river of this.terr.rivers||[]){
-      const pts=river.points;if(!pts||pts.length<3)continue;
-      const trace=()=>{
-        ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
-        for(let i=1;i<pts.length-1;i++){
-          const a=pts[i],b=pts[i+1];
-          ctx.quadraticCurveTo(a.x,a.y,(a.x+b.x)/2,(a.y+b.y)/2);
-        }
-        const last=pts[pts.length-1];ctx.lineTo(last.x,last.y);
-      };
-      const width=river.width||1.5;
-      trace();ctx.strokeStyle='rgba(16,54,76,.72)';ctx.lineWidth=width*2.8+1.4;ctx.stroke();
-      trace();ctx.strokeStyle='rgba(213,198,151,.94)';ctx.lineWidth=width*2.2+0.7;ctx.stroke();
-      trace();ctx.strokeStyle='rgba(90,166,188,.99)';ctx.lineWidth=width*1.7;ctx.stroke();
-      trace();ctx.strokeStyle='rgba(34,111,151,.96)';ctx.lineWidth=width*1.08;ctx.stroke();
-      trace();ctx.strokeStyle='rgba(188,232,228,.35)';ctx.lineWidth=Math.max(0.18,width*0.12);ctx.stroke();
-    }
-    ctx.restore();
+
   }
 
-  _drawRivers(c,scr,ppu){
-    const rivers=this.terr.rivers||[];
-    if(this.zoom<0.42||!rivers.length)return;
-    c.save();c.lineCap='round';
-    const total=Math.min(18,rivers.length*2);
-    for(let n=0;n<total;n++){
-      const river=rivers[n%rivers.length],pts=river.points;
-      if(!pts||pts.length<8)continue;
-      const phase=(this.t*0.16+n*0.173)%1;
-      const i=Math.max(1,Math.min(pts.length-2,Math.floor(phase*(pts.length-2))));
-      const a=pts[i],b=pts[i+1],[x,y]=scr(a.x,a.y),[xx,yy]=scr(b.x,b.y);
-      const dx=xx-x,dy=yy-y,len=Math.hypot(dx,dy)||1;
-      c.strokeStyle='rgba(224,248,244,.42)';c.lineWidth=Math.max(0.7,ppu*0.035);
-      c.beginPath();c.moveTo(x-dy/len*ppu*.22,y+dx/len*ppu*.22);
-      c.lineTo(xx-dy/len*ppu*.22,yy+dx/len*ppu*.22);c.stroke();
-    }
-    c.restore();
-  }
 
   _drawWorldGrid(c,view,scr,ppu,W,H){
     if(this.zoom<0.82)return;
@@ -266,8 +229,6 @@ export class Renderer{
      for(let i=0;i<FACTIONS.length;i++){const a=i*Math.PI*2/FACTIONS.length;
        c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*WORLD_W*ppu,cy+Math.sin(a)*WORLD_W*ppu);c.stroke();}
      c.restore();}
-    // Smooth, anti-aliased vector rivers are drawn over the rasterized terrain.
-    this._drawRivers(c,scr,ppu);
     // مختصات خانه‌ها: هر خانه یک سلول ۱×۱ با شناسهٔ ثابت است.
     this._drawWorldGrid(c,{left:vx0,top:vy0,right:vx1,bottom:vy1},scr,ppu,W,H);
     // درخشش آب
