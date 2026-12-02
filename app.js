@@ -42,8 +42,17 @@ S.profile = S.profile || {};
 S.profile.name = ONLINE.user.name || ONLINE.snapshot.display_name || 'فرمانروا';
 save(S);
 const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
-// The procedural visual layer uses the same seeded terrain as gameplay.
-// No image-derived remapping: legacy castle slots and saved coordinates remain stable.
+// Load the old land mask only to preserve the historical map_slot layout.
+// It is never displayed and never replaces the seeded gameplay terrain.
+let legacyMaskReady=false;
+try{
+  legacyMaskReady=await Promise.race([
+    R.worldTiles.readyPromise,
+    new Promise(resolve=>setTimeout(()=>resolve(false),10000))
+  ]);
+}catch(error){console.warn('Legacy slot mask unavailable; retaining seeded fallback slots.',error);}
+R.worldMapPreview=false;
+
 // ---- جهان: ۶۰۰ قلعه، ۵ قبیله، گنج و غار در مرکز ----
 (function populate(){
   // Rebuild the original seeded slots first, then move only positions that
@@ -52,9 +61,12 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
   const legacyHome=findHome(legacyTerrain);
   const legacySpots=placeCastles(legacyTerrain,CASTLE_COUNT+1000,555)
     .filter(p=>Math.hypot(p.x-legacyHome.x,p.y-legacyHome.y)>11);
-  const home=legacyHome;
-  const spots=legacySpots;
-  window.__RISE_CASTLE_RELOCATION__={moved:0,checked:spots.length+1,unresolved:[],moves:[],preservedLegacySlots:true};
+  const correction=legacyMaskReady&&R.worldTiles?.maskReady
+    ? R.worldTiles.correctPoints([{...legacyHome,id:'__home__'},...legacySpots.map((p,i)=>({...p,id:'slot-'+i}))],{castleSpacing:6,homeSpacing:11,maxRadius:180})
+    : {points:[legacyHome,...legacySpots],moved:0,checked:legacySpots.length+1,moves:[],unresolved:[]};
+  const home=correction.points[0]||legacyHome;
+  const spots=correction.points.slice(1).map(({x,y})=>({x,y}));
+  window.__RISE_CASTLE_RELOCATION__={moved:correction.moved,checked:correction.checked,unresolved:correction.unresolved,moves:correction.moves};
   window.__RISE_PLAYER_SPOTS__=spots;
   if(!S.tribes.length){
     S.homePos=home;
