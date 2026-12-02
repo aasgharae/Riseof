@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/hybrid-world-map
+      - cloudflare-foundation
 
 jobs:
   checks:
