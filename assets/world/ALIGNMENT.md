@@ -1,60 +1,41 @@
-# Hybrid world map — terrain and castle alignment
+# Hybrid world map — live terrain and automatic castle placement
 
 ## Source and coordinate system
 
 - Master art: `assets/world/rise-world-master.webp` (1536×1152).
 - Existing game world: 800×560 units.
-- The source image is aspect-contained in the existing world bounds; it is not stretched.
-- This produces a centered map rectangle of approximately x=26.67..773.33 and y=0..560.
-- Castle, player, troop, and database coordinates are not rewritten by this feature.
+- The source image is aspect-contained in the existing world bounds; it is not stretched or cropped.
+- The same 800×560 raster mask drives both the rendered master map and gameplay terrain.
 
-## Runtime biome extraction
+## Terrain integration
 
-`js/worldtiles.js` builds a lightweight 800×560 classification mask from the master image.
-It separates ocean connected to the outer edge from inland water and classifies
-snow/ice, dry desert, forest, rocky mountain, and grass/plains. The mask is used
-for inspection and alignment auditing only; existing pathfinding and gameplay
-terrain remain unchanged.
+On startup, the client waits for the master image to load and builds a gameplay terrain array from its sampled biome mask:
+- Ocean and inland water become impassable sea.
+- Snow and rocky mountain pixels become mountain terrain.
+- Desert pixels become sand.
+- Forest and green plains become the corresponding forest/grass terrain.
 
-## Deterministic alignment baseline
+If the image cannot load or the mask cannot be read, startup falls back to the original procedural terrain and renderer. No database migration is required.
 
-The current deterministic generator creates 600 NPC castle positions and then
-up to 995 additional reserved positions for real-player map slots after filtering
-out positions too close to the home position. A local reproduction of the
-existing seeded generator, sampled against the uploaded master art using the
-same contain-fit coordinate transform, produced this baseline:
+## Automatic castle relocation
 
-| Group | Positions | Water / outside | On land |
-|---|---:|---:|---:|
-| NPC castles | 600 | 40 | 560 (93.3%) |
-| Reserved online slots | 995 | 59 | 936 (94.1%) |
-| Total | 1,595 | 99 | 1,496 (93.8%) |
+The existing seeded `placeCastles` generator now runs against the master-map gameplay terrain. It only returns legal land positions with its existing six-unit spacing rule. The deterministic list still uses the same seed and slot order.
 
-Biome counts for the 600 NPC castles: 114 dry/desert, 291 forest, 38 mountain,
-7 snow/ice, 110 plains, and 40 water/outside.
+- NPC castles `t0` through `t599` are re-aligned to the matching generated slots whenever an existing local save loads.
+- Online player positions are derived from their existing `map_slot` values against the same corrected deterministic slot list. Their database slot IDs and player progress are not changed.
+- The home position is derived from the same corrected slot list.
+- Every client loads the same source image and uses the same seed, so the same map slot resolves to the same world coordinate for every player.
 
-These are an offline baseline estimate. The browser computes the live authoritative
-classification after the master image loads, using the exact rendered 800×560 mask.
+This means legacy NPC castles and existing online player castles are automatically placed on the master map's legal land slots without a bulk database coordinate update. The `map_slot` identity is preserved.
 
-## Runtime audit and proposals
+## Validation
 
-After the image loads, the renderer exposes the full report as
-`window.__RISE_MAP_ALIGNMENT__`. It contains counts by point type, every water
-or outside point, and a nearest-land proposal for each point where a safe candidate
-was found within 18 world units while respecting 6-unit spacing from other
-valid castles and earlier proposals.
+The renderer exposes `window.__RISE_MAP_ALIGNMENT__` after state is populated. It reports positions by type and any water/outside exceptions. In normal operation, castle placement should yield zero water/outside positions; if the image mask or asset changes, this report exposes the mismatch.
 
-In `?worldmap=preview` mode, affected positions receive a red ring; suggested
-replacement positions receive a green dot and a dashed connector. The HUD shows
-the land/water totals. These are diagnostics and proposals only — they do not
-move castles or write any data.
+## Safety and fallback
 
-## Safety
-
-- Preview is opt-in: `?worldmap=preview`.
-- Without the query parameter, the procedural renderer remains the default.
-- No database migrations, worker changes, player saves, map slots, castle
-  coordinates, or season data are changed.
-- Do not enable this as the default map until the live report and every proposed
-  relocation have been reviewed, and pathfinding/terrain consistency has been
-  validated.
+- The master map is enabled automatically only after the asset and mask load successfully.
+- If loading fails, the procedural map remains active.
+- No player IDs, map_slot values, player resources, armies, buildings, seasons, or database records are modified.
+- Existing NPC progress and stats are retained; only their map coordinates are re-aligned to deterministic slots.
+- Pathfinding and castle placement use the same derived terrain array as the master-map geography.
