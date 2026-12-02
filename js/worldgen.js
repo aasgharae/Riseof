@@ -39,70 +39,44 @@ export function generateWorld(seed=1337){
   const ground=Float32Array.from(elev);
   const rng=makeRng(seed+999);
   const rivers=[];
-  const usedSources=[];
-  const edgeTarget=(sx,sy)=>{
-    const dx=sx-WORLD_W/2,dy=sy-WORLD_H/2,len=Math.hypot(dx,dy)||1;
-    const ux=dx/len,uy=dy/len;
-    let last={x:sx,y:sy};
-    for(let d=2;d<Math.max(WORLD_W,WORLD_H);d+=2){
-      const x=Math.round(sx+ux*d),y=Math.round(sy+uy*d);
-      if(x<1||y<1||x>=WORLD_W-1||y>=WORLD_H-1)break;
-      last={x,y};
-      if(elev[y*WORLD_W+x]<0.32)return last;
+  // Two long, gently diagonal rivers: deliberately avoid branching, loops,
+  // overlapping paths and the old downhill pathfinder's tight spirals.
+  const riverLanes=[0.31,0.69];
+  for(let r=0;r<riverLanes.length;r++){
+    const lane=riverLanes[r];
+    let source=null,bestSource=Infinity;
+    for(let y=24;y<WORLD_H*0.30;y+=2)for(let x=WORLD_W*(lane-0.13);x<WORLD_W*(lane+0.13);x+=2){
+      const ix=Math.floor(x),iy=Math.floor(y),i=iy*WORLD_W+ix;
+      if(t[i]<BIOME.GRASS||elev[i]<0.40)continue;
+      const score=Math.abs(x-WORLD_W*lane)*0.8+y*0.10-elev[i]*28;
+      if(score<bestSource){bestSource=score;source={x:ix+0.5,y:iy+0.5};}
     }
-    // If the radial ray hits a peninsula, find the nearest sea cell around its end.
-    for(let radius=1;radius<90;radius++){
-      for(let a=0;a<Math.PI*2;a+=Math.PI/24){
-        const x=Math.round(last.x+Math.cos(a)*radius),y=Math.round(last.y+Math.sin(a)*radius);
-        if(x>0&&y>0&&x<WORLD_W-1&&y<WORLD_H-1&&elev[y*WORLD_W+x]<0.32)return{x,y};
-      }
+    if(!source)continue;
+    let mouth=null,bestMouth=Infinity;
+    for(let x=8;x<WORLD_W-8;x+=2){
+      const i=(WORLD_H-3)*WORLD_W+x;
+      if(elev[i]>=0.32)continue;
+      const score=Math.abs(x-WORLD_W*(lane+(r===0?0.10:-0.10)));
+      if(score<bestMouth){bestMouth=score;mouth={x:x+0.5,y:WORLD_H-3.5};}
     }
-    return null;
-  };
-  const candidates=[];
-  for(let y=8;y<WORLD_H-8;y+=3)for(let x=8;x<WORLD_W-8;x+=3){
-    const i=y*WORLD_W+x;
-    if(t[i]>=BIOME.HILL&&elev[i]>0.49)candidates.push({x,y,h:elev[i]});
-  }
-  candidates.sort((a,b)=>b.h-a.h);
-  const dirs=[[-1,-1], [0,-1], [1,-1],[-1,0],[1,0],[-1,1],[0,1],[1,1]];
-  for(const src of candidates){
-    if(rivers.length>=14)break;
-    if(usedSources.some(p=>Math.hypot(p.x-src.x,p.y-src.y)<28))continue;
-    const target=edgeTarget(src.x,src.y);
-    if(!target)continue;
-    const path=[{x:src.x+0.5,y:src.y+0.5}],seen=new Set([src.y*WORLD_W+src.x]);
-    let x=src.x,y=src.y,prevX=0,prevY=0,stalls=0;
-    for(let step=0;step<1800;step++){
-      if(Math.hypot(x-target.x,y-target.y)<3)break;
-      let best=null,bestScore=Infinity;
-      for(const [dx,dy] of dirs){
-        const nx=x+dx,ny=y+dy;
-        if(nx<1||ny<1||nx>=WORLD_W-1||ny>=WORLD_H-1)continue;
-        const ni=ny*WORLD_W+nx;
-        if(seen.has(ni))continue;
-        const dh=elev[ni]-elev[y*WORLD_W+x];
-        const dot=(dx*prevX+dy*prevY)/(Math.hypot(dx,dy)*Math.max(1,Math.hypot(prevX,prevY)));
-        const targetDot=((target.x-nx)*((target.x-x)||1)+(target.y-ny)*((target.y-y)||1));
-        const score=elev[ni]*2.6+Math.max(0,dh)*15+Math.max(0,-dh)*0.12
-          -dot*0.12-Math.max(0,targetDot)*0.000002+(hash2(nx+seed,ny-seed)-0.5)*0.018;
-        if(score<bestScore){bestScore=score;best={x:nx,y:ny,dx,dy};}
-      }
-      if(!best)break;
-      const current=elev[y*WORLD_W+x],next=elev[best.y*WORLD_W+best.x];
-      if(next>current+0.065&&stalls>4)break;
-      if(next>=current-0.001)stalls++;else stalls=0;
-      x=best.x;y=best.y;prevX=best.dx;prevY=best.dy;
-      seen.add(y*WORLD_W+x);
-      path.push({x:x+0.5,y:y+0.5});
-      if(elev[y*WORLD_W+x]<0.32)break;
+    if(!mouth)continue;
+    // A cubic Bezier creates one broad, readable diagonal sweep.
+    const dx=mouth.x-source.x,dy=mouth.y-source.y;
+    const bend=(r===0?1:-1)*Math.min(42,Math.abs(dx)*0.18);
+    const p1={x:source.x+dx*0.30+bend,y:source.y+dy*0.34};
+    const p2={x:source.x+dx*0.70-bend,y:source.y+dy*0.72};
+    const points=[];
+    const steps=150;
+    for(let k=0;k<=steps;k++){
+      const q=k/steps,z=1-q;
+      const x=z*z*z*source.x+3*z*z*q*p1.x+3*z*q*q*p2.x+q*q*q*mouth.x;
+      const y=z*z*z*source.y+3*z*z*q*p1.y+3*z*q*q*p2.y+q*q*q*mouth.y;
+      // Small deterministic lateral variation keeps the river organic without loops.
+      const wiggle=Math.sin(q*Math.PI*3+r*1.7)*1.8+Math.sin(q*Math.PI*7+r)*0.65;
+      const nx=-(dy/Math.hypot(dx,dy)),ny=dx/Math.hypot(dx,dy);
+      points.push({x:x+nx*wiggle,y:y+ny*wiggle});
     }
-    if(path.length<24||Math.hypot(path[path.length-1].x-target.x,path[path.length-1].y-target.y)>90)continue;
-    usedSources.push(src);
-    const riverIndex=rivers.length;
-    const baseWidth=1.05+rng()*0.75;
-    const river={id:'river-'+riverIndex,source:{x:path[0].x,y:path[0].y},mouth:{...path[path.length-1]},width:baseWidth,points:path};
-    rivers.push(river);
+    rivers.push({id:'river-'+r,source,mouth,width:1.35+r*0.18,points});
   }
   // Carve smooth variable-width channels from the centreline. The vector river
   // path remains available to the renderer for anti-aliased, rounded banks.
