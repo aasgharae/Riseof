@@ -199,10 +199,39 @@ export class Renderer{
 
   _updateMapAlignment(){
     if(!this.worldTiles?.ready)return null;
-    const points=[...(this.S?.tribes||[]),...(this.S?.homePos?[this.S.homePos]:[]),...(this.otherPlayers||[])];
-    this.alignmentReport=this.worldTiles.analyzePoints(points);
+    const points=[
+      ...(this.S?.tribes||[]).map(p=>({...p,type:'npc',id:p.id,name:p.name})),
+      ...(this.S?.homePos?[{...this.S.homePos,type:'home',id:'__home__',name:'قلعه شما'}]:[]),
+      ...(this.otherPlayers||[]).map(p=>({...p,type:'player',id:p.id,name:p.name}))
+    ];
+    this.alignmentReport=this.worldTiles.analyzePoints(points,{minSpacing:6,maxRelocation:18});
     if(typeof window!=='undefined')window.__RISE_MAP_ALIGNMENT__=this.alignmentReport;
     return this.alignmentReport;
+  }
+  _drawAlignmentAudit(c,scr,ppu,W,H){
+    const report=this.alignmentReport;
+    if(!this.worldMapPreview||!report)return;
+    c.save();
+    for(const item of report.suggestions||[]){
+      const [x,y]=scr(item.from.x,item.from.y);
+      if(x<-30||x>W+30||y<-30||y>H+30)continue;
+      const radius=Math.max(7,Math.min(18,ppu*.65));
+      c.strokeStyle='#ff4057';c.lineWidth=Math.max(2,ppu*.09);
+      c.beginPath();c.arc(x,y,radius,0,Math.PI*2);c.stroke();
+      if(item.suggested){
+        const [tx,ty]=scr(item.suggested.x,item.suggested.y);
+        c.strokeStyle='#76f0a0';c.lineWidth=Math.max(1.5,ppu*.06);
+        c.setLineDash([Math.max(3,ppu*.18),Math.max(3,ppu*.12)]);
+        c.beginPath();c.moveTo(x,y);c.lineTo(tx,ty);c.stroke();c.setLineDash([]);
+        c.fillStyle='#76f0a0';c.beginPath();c.arc(tx,ty,Math.max(4,ppu*.22),0,Math.PI*2);c.fill();
+      }
+    }
+    const label='بررسی زمین: '+report.land+'/'+report.total+' خشکی • '+report.water+' نقطه نیازمند بررسی';
+    c.font='bold 13px Vazirmatn, sans-serif';c.textAlign='right';c.textBaseline='top';
+    const tw=c.measureText(label).width;
+    c.fillStyle='rgba(12,20,28,.84)';c.beginPath();c.roundRect(W- tw-30,12,tw+18,30,8);c.fill();
+    c.fillStyle='#fff';c.fillText(label,W-20,20);
+    c.restore();
   }
 
   drawWorld(c,W,H,ppu){
@@ -396,6 +425,7 @@ export class Renderer{
     if((this.S.incoming||[]).length&&this.S.homePos){
       const[hx,hy]=scr(this.S.homePos.x,this.S.homePos.y),rr=Math.max(34,ppu*2.2)*(1+0.12*Math.sin(this.t*6));
       c.strokeStyle='rgba(255,70,70,.8)';c.lineWidth=4;c.beginPath();c.arc(hx,hy-ppu*0.3,rr,0,7);c.stroke();}
+    this._drawAlignmentAudit(c,scr,ppu,W,H);
     this._vignette(c,W,H);
     c.fillStyle='rgba(255,245,220,.75)';c.font='12px Vazirmatn';c.textAlign='center';
     c.fillText('برای جابه‌جایی بکشید • زوم با دو انگشت یا اسکرول • ضربه روی مینی‌مپ = پرش',W/2,H-14);}
