@@ -197,8 +197,17 @@ export class Renderer{
     this._bake=cv;
   }
 
+  _updateMapAlignment(){
+    if(!this.worldTiles?.ready)return null;
+    const points=[...(this.S?.tribes||[]),...(this.S?.homePos?[this.S.homePos]:[]),...(this.otherPlayers||[])];
+    this.alignmentReport=this.worldTiles.analyzePoints(points);
+    if(typeof window!=='undefined')window.__RISE_MAP_ALIGNMENT__=this.alignmentReport;
+    return this.alignmentReport;
+  }
+
   drawWorld(c,W,H,ppu){
     this._clampCam();
+    if(this.worldTiles?.ready&&!this.alignmentReport)this._updateMapAlignment();
     const vx0=this.camX-W/2/ppu,vy0=this.camY-H/2/ppu,vx1=this.camX+W/2/ppu,vy1=this.camY+H/2/ppu;
     const scr=(wx,wy)=>[(wx-vx0)*ppu,(wy-vy0)*ppu];
     c.fillStyle='#1d4570';c.fillRect(0,0,W,H);
