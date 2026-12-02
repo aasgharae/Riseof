@@ -19,6 +19,7 @@ import{ENERGY,SEASON,CAMP,maxCamps,BOSS_POS}from'./config.js';
 import{Renderer}from'./js/renderer.js';
 import{findPath}from'./js/pathfinding.js';
 import{placeCastles,findHome}from'./js/worldgen.js';
+import{BIOME}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
 import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.js';
 let ONLINE;
@@ -42,6 +43,16 @@ S.profile = S.profile || {};
 S.profile.name = ONLINE.user.name || ONLINE.snapshot.display_name || 'فرمانروا';
 save(S);
 const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
+// Use the master image as both the visible map and the gameplay terrain.
+// If the asset cannot load, retain the original procedural world unchanged.
+const masterMapReady=await R.worldTiles.readyPromise;
+if(masterMapReady){
+  R.terr=R.worldTiles.toGameplayTerrain(BIOME);
+  R.ground=R.terr.ground;
+  R.worldMapPreview=true;
+  R._buildScenery();
+  R._bakeTerrain();
+}
 
 // ---- جهان: ۶۰۰ قلعه، ۵ قبیله، گنج و غار در مرکز ----
 (function populate(){
@@ -62,6 +73,14 @@ const cv=$('cv'),R=new Renderer(cv);R.otherPlayers=[];R.setState(S);
     addLog(S,'info','🌍 جهان جدید ساخته شد: '+S.tribes.length+' قلعه در نقشه');
   }
   if((S.buffVer||0)<2){const k=S.buffed?NPC.buff/1.4:NPC.buff;for(const t of S.tribes){scaleTribe(t,k);t.base=t.power;}S.buffed=true;S.buffVer=2;}
+  // Stable IDs t0..t599 map to stable corrected master-map slots for every account.
+  // This relocates legacy NPC castles on load without touching player progress.
+  const correctedNpcSpots=spots.slice(0,CASTLE_COUNT);
+  for(const t of S.tribes){
+    const match=String(t.id||'').match(/^t(\\d+)$/),idx=match?Number(match[1]):-1;
+    const pos=correctedNpcSpots[idx];
+    if(pos){t.x=pos.x;t.y=pos.y;}
+  }
   for(const t of S.tribes)if(!t.base)t.base=t.power;
   if(!S.sites||!S.sites.length){S.sites=genSites(terr,S.tribes,S.homePos,makeRng(777),30);
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}
