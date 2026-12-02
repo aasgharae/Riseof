@@ -86,7 +86,7 @@ export class WorldTileLayer {
   toGameplayTerrain(BIOME){
     if(!this.ready||!this.biomeMask)throw new Error('World map biome mask is not ready');
     const terrain=new Uint8Array(this.maskWidth*this.maskHeight);
-    const lookup=[BIOME.SEA,BIOME.SEA,BIOME.SNOW,BIOME.SAND,BIOME.FOREST,BIOME.GRASS,BIOME.MOUNT];
+    const lookup=[BIOME.DEEP,BIOME.SEA,BIOME.SNOW,BIOME.SAND,BIOME.FOREST,BIOME.GRASS,BIOME.MOUNT];
     for(let i=0;i<terrain.length;i++)terrain[i]=lookup[this.biomeMask[i]]??BIOME.SEA;
     const ground=new Float32Array(terrain.length),elev=new Float32Array(terrain.length);
     for(let i=0;i<terrain.length;i++){
