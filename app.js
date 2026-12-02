@@ -433,11 +433,11 @@ function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
     +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="openThreadByTribe(\''+t.id+'\')">✉️<br>پیام</button>'
     +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="inviteClan(\''+t.id+'\')">🏳️<br>دعوت به قبیله</button>'
     +'<button class="map-action" onclick="openTargetProfile(\''+t.id+'\')">👤<br>پروفایل</button></div>'
-    +'<div class="q" style="justify-content:center;margin-top:10px">'+(isAlly?'این قلعه هم‌قبیله‌ای توست؛ حمله غیرفعال است':!isPlayer?'اطلاعات این قلعه و فرمانروای NPC را مشاهده کن':'یک عملیات انتخاب کن')+'</div>';}
+    +'<div class="q" style="justify-content:center;margin-top:10px">'+(isAlly?'این قلعه هم‌قبیله‌ای توست؛ حمله غیرفعال است':!isPlayer?'اطلاعات این قبیله و جنگجویانش را مشاهده کن':'یک عملیات انتخاب کن')+'</div>';}
 window.quickSpy=(id)=>{const t=getTarget(id);if(!t)return;spyN=Math.max(spyN,10);doSpy(id);};
 window.openThreadByTribe=(id)=>{const t=getTarget(id);
   if(t&&t.playerId){msgsPeer=t.playerId;msgsTab='thread';markRead(S,t.playerId);openSheet('msgs');}
-  else toast('این قلعه NPC است و پیام ندارد');};
+  else toast('این قبیله NPC است و پیام خصوصی ندارد');};
 window.inviteClan=async(id)=>{const t=getTarget(id);if(!t?.playerId)return toast('قلعه‌های NPC قابل دعوت نیستند — فقط بازیکنان');
   if(ONLINE){try{const d=window.__onlineClanData||await ONLINE.api.clans('main'),c=(d.clans||[]).find(x=>x.id===d.myClanId);if(!c)return toast('اول قبیله بساز یا به یکی بپیوند');if(c.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(c.member_count>=CLAN_MAX_CASTLES)return toast('ظرفیت ۱۵ قلعه پر است');await ONLINE.api.clanAction(c.id,'invite',{playerId:t.playerId});toast('🏳 '+t.name+' به قبیله اضافه شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('دعوت ناموفق بود: '+e.message);}return;}
   const c=myClan(S);if(!c)return toast('اول قبیله بساز یا به یکی بپیوند (منوی 🏳️)');if(c.owner!=='me')return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(castleCount(S,c)>=CLAN_MAX_CASTLES)return toast('ظرفیت ۱۵ قلعه پر است');if(joinClan(S,c.id,t.playerId)){toast('🏳 '+t.name+' به قبیله پیوست');renderSheet();}};
@@ -777,7 +777,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<div class="q">💥 امتیاز شما تا الان: <b>'+fmt(S.boss?.dmg||0)+'</b> در '+(S.boss?.hits||0)+' ضربه • غول تلفات سنگین می‌گیرد 🩹</div></div>';
   }else{
     const def=t.power+(t.wall||0)*15;
-    h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
+    h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+(isPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
       +'<div class="q">'+(site?SITE_KINDS[t.kind].note:(t.factionName||''))+' • ⚔ پاور دفاع: '+(it?fmt(def)+(t.wall?' (🧱 دیوار Lv'+t.wall+')':''):'<b>≈'+fmt(estPower(t))+'</b> (تخمینی)')+'</div>'
       +'<div class="q">📏 فاصله: '+Math.round(dist(t))+(t.isRealPlayer?' • ⚔️ نبرد فوری آزمایشی':' • ⏱ رسیدن: '+formatDuration(eta(t)))+'</div>'
       +'<div class="q">💰 غنیمت: '+(it?costStr(site?t.loot:Object.fromEntries(Object.entries(t.loot||{}).filter(([k])=>k!=='gold'))):'❓ ناشناخته')+'</div>'
