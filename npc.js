@@ -3,10 +3,11 @@ import{genGarrison,armyPower,armyCount,battle,marginFactor,carryLimit}from'./com
 import{npcKillsInit}from'./leaderboard.js';
 import{findPath}from'./js/pathfinding.js';
 export const TRIBE_ARCHETYPES=[
-  {id:0,name:'دزدان دریایی',label:'قبیله دزدان دریایی',icon:'🏴‍☠️',color:'#25272d',flag:'pirate',tent:'#25272d'},
-  {id:1,name:'قبیله خرس',label:'قبیله خرس',icon:'🐻',color:'#39804f',flag:'bear',tent:'#39804f'},
-  {id:2,name:'گرگ‌های آبی',label:'قبیله گرگ',icon:'🐺',color:'#347da8',flag:'wolf',tent:'#347da8'},
-  {id:3,name:'نگهبانان درخت',label:'قبیله درخت',icon:'🌳',color:'#8a603d',flag:'tree',tent:'#8a603d'}
+  {id:0,name:'سیاه‌جامگان',label:'سیاه‌جامگان',icon:'☠️',color:'#25272d',flag:'skull',tent:'#25272d'},
+  {id:1,name:'دیلمیان',label:'دیلمیان',icon:'🦁',color:'#39804f',flag:'lion',tent:'#39804f'},
+  {id:2,name:'اسپهبدان',label:'اسپهبدان',icon:'🦅',color:'#347da8',flag:'eagle',tent:'#347da8'},
+  {id:3,name:'زیاریان',label:'زیاریان',icon:'☾',color:'#d5aa28',flag:'moon',tent:'#d5aa28'},
+  {id:4,name:'باوندیان',label:'باوندیان',icon:'☀',color:'#8a603d',flag:'sun',tent:'#8a603d'}
 ];
 export function tribeTypeForId(id){const m=String(id||'').match(/(\d+)$/);return m?Number(m[1])%TRIBE_ARCHETYPES.length:0;}
 export function tribeNameForId(id){const a=TRIBE_ARCHETYPES[tribeTypeForId(id)];const m=String(id||'').match(/(\d+)$/);return a.label+' '+(m?Number(m[1])+1:1);}
