@@ -626,19 +626,19 @@ export default {
         const defenderAfter = {...defenderBefore};
         for (const [k,n] of Object.entries(defenderLosses)) defenderAfter[k]=Math.max(0,(defenderAfter[k]||0)-n);
         const powerOf = army => Object.entries(army).reduce((sum,[kind,n])=>sum+n*allowedPower[kind],0);
-        const delta = {};
+        const delta = {...(enemy.state?.pvpPendingDelta || {})};
         for (const kind of Object.keys(allowedPower)) {
           const change=(Number(defenderAfter[kind])||0)-(Number(defenderBefore[kind])||0);
-          if(change)delta[kind]=change;
+          const total=(Number(delta[kind])||0)+change;
+          if(total)delta[kind]=total;else delete delta[kind];
         }
         const updated = await sql.query(
           "WITH participants AS MATERIALIZED (SELECT id,state FROM players WHERE id IN ($1::uuid,$2::uuid) AND world_id=$3::uuid FOR UPDATE), " +
           "pair AS MATERIALIZED (SELECT a.state AS astate,d.state AS dstate FROM participants a CROSS JOIN participants d " +
           "WHERE a.id=$1::uuid AND d.id=$2::uuid AND NOT (COALESCE(a.state->'pvpRecentRequests','[]'::jsonb) @> jsonb_build_array($9::text))), " +
           "changed AS (UPDATE players p SET state=CASE WHEN p.id=$1::uuid THEN " +
-          "jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$4::jsonb,true),'{leaderboard,power}',to_jsonb($5::bigint),true),'{pvpRecentRequests}',(COALESCE(p.state->'pvpRecentRequests','[]'::jsonb)||jsonb_build_array($9::text)),true) " +
-          "ELSE jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$6::jsonb,true),'{leaderboard,power}',to_jsonb($7::bigint),true),'{pvpPendingDelta}', " +
-          "(SELECT COALESCE(jsonb_object_agg(k,(COALESCE(NULLIF(p.state->'pvpPendingDelta'->>k,'')::int,0)+v::int)),'{}'::jsonb) FROM jsonb_each_text($8::jsonb) e(k,v)),true) " +
+          "jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$4::jsonb,true),'{leaderboard,power}',to_jsonb($5::bigint),true),'{pvpRecentRequests}',(COALESCE(p.state->'pvpRecentRequests','[]'::jsonb)||jsonb_build_array($9::text)),true),'{pvpPendingDelta}','{}'::jsonb,true) " +
+          "ELSE jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}',COALESCE(p.state->'leaderboard','{}'::jsonb),true),'{leaderboard,troops}',$6::jsonb,true),'{leaderboard,power}',to_jsonb($7::bigint),true),'{pvpPendingDelta}',$8::jsonb,true) " +
           "FROM pair WHERE p.id IN ($1::uuid,$2::uuid) RETURNING p.id::text AS player_id) SELECT player_id FROM changed",
           [me.player_id,targetId,me.world_id,JSON.stringify(attackerAfter),powerOf(attackerAfter),JSON.stringify(defenderAfter),powerOf(defenderAfter),JSON.stringify(delta),requestId]
         );
