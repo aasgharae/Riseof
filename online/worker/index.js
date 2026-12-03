@@ -161,7 +161,7 @@ function cleanCommanderState(input,keepLevel,fallback={}) {
   const trustedGranted=[...new Set((Array.isArray(fallback?.granted)?fallback.granted:[]).map(Number).filter(level=>[10,20,30].includes(level)))];
   const unlocked=[...new Set([...trustedUnlocked,...(Array.isArray(raw.unlocked)?raw.unlocked:[]).filter(id=>typeof id==="string"&&CMD[id])])].slice(0,4);
   const granted=[10,20,30].filter(level=>keepLevel>=level||trustedGranted.includes(level));
-  const earned=Math.max(1+granted.length,trustedUnlocked.length);
+  const earned=Math.max(1+granted.length,trustedUnlocked.length,unlocked.length);
   if(unlocked.length>earned)throw new Error("commander_token_limit");
   const levels={};
   for(const id of unlocked) {
