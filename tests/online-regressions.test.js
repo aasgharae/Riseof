@@ -339,3 +339,13 @@ test('hospital wounds and active treatment queues synchronize without losing ser
   assert.match(app,/hospital:\{wounded:S\.wounded\|\|\{\},healing:S\.healing\|\|\[\]\}/);
   assert.match(app,/syncHospitalOnline\(\)/);
 });
+
+
+test('NPC raid settlement updates the NPC garrison only after the player and march are atomically committed',()=>{
+  const start=worker.indexOf('async function settleDueNpcRaids');
+  const end=worker.indexOf('async function launchNpcRaids',start);
+  const raid=worker.slice(start,end);
+  assert.match(raid,/march_done AS \(UPDATE npc_player_marches[\s\S]*?RETURNING npc_player_marches\.id\)/);
+  assert.match(raid,/npc_done AS \(UPDATE npc_settlements[\s\S]*?FROM march_done[\s\S]*?RETURNING npc_settlements\.id\)/);
+  assert.match(raid,/report AS \(INSERT INTO game_battle_reports[\s\S]*?FROM march_done,npc_done/);
+});
