@@ -194,12 +194,17 @@ async function settleDueMarches(env) {
         const old=owners[0].state||{},army=effectiveArmy(old);
         for(const [kind,count] of Object.entries(march.army||{})) army[kind]=(Number(army[kind])||0)+(Number(count)||0);
         const next=writeArmyState({...old,pvpPendingDelta:{}},army,true);
-        await sql.query(
+        const returned=await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
           "done AS (UPDATE marches SET status='resolved',resolved_at=now(),updated_at=now() FROM changed "+
           "WHERE marches.id=$4::uuid AND marches.status='returning' RETURNING marches.id) SELECT id FROM done",
           [march.attacker_player_id,JSON.stringify(next),JSON.stringify(old),march.id]
         );
+        if(!returned.length) {
+          // Another request changed the player's state while the march was settling.
+          // Keep the march recoverable and retry after the next scheduled pass.
+          await sql.query("UPDATE marches SET arrives_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND status='returning'",[march.id]);
+        }
         continue;
       }
       if(!march.target_player_id) continue; // NPC marches are settled by the NPC world engine.
@@ -253,7 +258,12 @@ async function settleDueMarches(env) {
          JSON.stringify(march.army||{}),JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),
          JSON.stringify(attNext),JSON.stringify(attState)]
       );
-      if(!settled.length)continue;
+      if(!settled.length) {
+        // Optimistic state comparison lost a race; do not leave an expired march
+        // permanently stuck in `traveling`. Re-evaluate it on the next cron pass.
+        await sql.query("UPDATE marches SET arrives_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]);
+        continue;
+      }
       if(env.BOT_TOKEN) {
         const owner=await sql.query("SELECT u.telegram_id FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid",[defender.id]);
         if(owner[0]?.telegram_id) await telegramApi("sendMessage",env,{chat_id:owner[0].telegram_id,
@@ -328,7 +338,12 @@ async function settleDueNpcMarches(env) {
          march.world_id,march.target_npc_id,JSON.stringify(sent),JSON.stringify(result.attackerLosses),
          JSON.stringify(result.defenderLosses),JSON.stringify(loot)]
       );
-      if(!changed.length) continue;
+      if(!changed.length) {
+        // A concurrent player update invalidated the state snapshot. Retry the
+        // battle from fresh state on the next scheduled pass instead of stranding it.
+        await sql.query("UPDATE marches SET arrives_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]);
+        continue;
+      }
       if(result.win) {
         const territoryChanges=await sql.query(
           "WITH majority AS (SELECT n.faction_id,n.owner_player_id FROM npc_settlements n "+
