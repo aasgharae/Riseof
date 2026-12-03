@@ -23,7 +23,7 @@ export function ensureCmd(S){S.cmd=S.cmd||{tokens:1,unlocked:[],levels:{},emblem
 export function grantTokens(S){const c=ensureCmd(S),lv=S.buildings.find(b=>b.type==='keep')?.level||1,got=[];for(const L of TOKEN_LEVELS)if(lv>=L&&!c.granted.includes(L)){c.granted.push(L);c.tokens++;got.push(L);}return got;}
 export function unlockCmd(S,id){const c=ensureCmd(S);if(!CMD[id]||c.unlocked.includes(id)||c.tokens<1||c.unlocked.length>=MAX_UNLOCK)return false;c.tokens--;c.unlocked.push(id);c.levels[id]=1;return true;}
 export function upgradeCmd(S,id){const c=ensureCmd(S),l=c.levels[id]||0;if(!c.unlocked.includes(id)||l>=MAX_CMD_LEVEL||c.emblems<upgradeCost(l))return false;c.emblems-=upgradeCost(l);c.levels[id]=l+1;return true;}
-export function busyCmds(S){const b=new Set();for(const m of S.marches||[])if(m.cmd)b.add(m.cmd);for(const k of S.camps||[])if(k.cmd)b.add(k.cmd);return b;}
+export function busyCmds(S){const b=new Set();for(const m of S.marches||[])if(m.cmd&&!m.incoming)b.add(m.cmd);for(const k of S.camps||[])if(k.cmd)b.add(k.cmd);return b;}
 export const freeCmds=S=>{const b=busyCmds(S);return ensureCmd(S).unlocked.filter(id=>!b.has(id));};
 export function cmdFx(S,id){if(!id)return{};const c=ensureCmd(S);if(!c.unlocked.includes(id))return{};const k=scaleOf(c.levels[id]),f=CMD[id].fx,o={};for(const key in f){if(key==='cls'){o.cls={};for(const cl in f.cls)o.cls[cl]=f.cls[cl]*k;}else if(key==='energy')o.energy=c.levels[id]>=6?2:1;else if(typeof f[key]==='number')o[key]=f[key]*k;else o[key]=f[key];}return o;}
 export function homeFx(S,key){let v=0;const free=new Set(freeCmds(S));for(const id of ensureCmd(S).unlocked){if(key==='spy'||free.has(id)){const f=cmdFx(S,id);if(typeof f[key]==='number'&&f[key])v=Math.max(v,f[key]);}}return v;}
