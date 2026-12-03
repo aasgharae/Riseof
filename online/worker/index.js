@@ -179,10 +179,15 @@ function validWorldPosition(value) {
   return {x,y};
 }
 
-function cleanLegacyPlayerState(input,current={}) {
+function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("invalid_player_state");
   const buildingTypes=new Set(["keep","farm","lumber","quarry","ironmine","barracks","muster","wall","hospital","hideout"]);
-  const rawBuildings=Array.isArray(input.buildings)?input.buildings:current.buildings;
+  let rawBuildings=Array.isArray(input.buildings)?input.buildings:current.buildings;
+  if(mergeExisting&&Array.isArray(rawBuildings)&&Array.isArray(current.buildings)){
+    const byId=new Map(current.buildings.map(b=>[String(b.id),b]));
+    for(const b of rawBuildings){const old=byId.get(String(b?.id));if(old)byId.set(String(b.id),{...old,...b,level:Math.max(Number(old.level)||1,Number(b.level)||1)});else byId.set(String(b?.id),b);}
+    rawBuildings=[...byId.values()];
+  }
   if(!Array.isArray(rawBuildings)||rawBuildings.length<1||rawBuildings.length>50) throw new Error("invalid_buildings");
   const seen=new Set();
   const buildings=rawBuildings.map(b=>{
@@ -202,9 +207,13 @@ function cleanLegacyPlayerState(input,current={}) {
   for(const key of ["food","wood","stone","iron"]){
     const n=Number(rawResources[key]??0);
     if(!Number.isFinite(n)||n<0||n>1e12) throw new Error("invalid_resource_amount");
-    resources[key]=Math.floor(n);
+    const old=Number(current.resources?.[key])||0;
+    resources[key]=Math.floor(mergeExisting?Math.max(n,old):n);
   }
-  const troops=cleanArmy(input.troops&&typeof input.troops==="object"?input.troops:(current.troops||{}),{maxPerType:10000000,maxTotal:10000000});
+  const rawTroops=input.troops&&typeof input.troops==="object"?input.troops:(current.troops||{});
+  const mergedTroops={...rawTroops};
+  if(mergeExisting)for(const [kind,count] of Object.entries(current.troops||{}))mergedTroops[kind]=Math.max(Number(mergedTroops[kind])||0,Number(count)||0);
+  const troops=cleanArmy(mergedTroops,{maxPerType:10000000,maxTotal:10000000});
   const barracks=new Set(buildings.filter(b=>b.type==="barracks").map(b=>b.id));
   const rawUpgrades=Array.isArray(input.upgrades)?input.upgrades:(Array.isArray(current.upgrades)?current.upgrades:[]);
   if(rawUpgrades.length>50) throw new Error("invalid_upgrade_queue");
@@ -251,7 +260,8 @@ function cleanLegacyPlayerState(input,current={}) {
     unlockedHeroSkins:Array.isArray(profileRaw.unlockedHeroSkins)?profileRaw.unlockedHeroSkins.filter(x=>typeof x==="string").slice(0,100):[],
     unlockedCastleSkins:Array.isArray(profileRaw.unlockedCastleSkins)?profileRaw.unlockedCastleSkins.filter(x=>typeof x==="string").slice(0,100):[]
   };
-  const kills=Number(input.kills??current.kills??current.leaderboard?.kills??0);
+  const incomingKills=Number(input.kills??current.kills??current.leaderboard?.kills??0);
+  const kills=mergeExisting?Math.max(incomingKills,Number(current.kills)||Number(current.leaderboard?.kills)||0):incomingKills;
   if(!Number.isSafeInteger(kills)||kills<0||kills>1000000000) throw new Error("invalid_kills");
   const oldLast=Number(input.lastTickAt??current.lastTickAt);
   const lastTickAt=Number.isFinite(oldLast)&&oldLast>0?new Date(oldLast).toISOString():nowIso;
@@ -1173,6 +1183,46 @@ export default {
           [user.id]
         );
         return json({ user, players }, 200, cors);
+      }
+      if (url.pathname === "/api/game/state/sync" && request.method === "POST") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const body=await request.json().catch(()=>({}));
+        const world=typeof body.world==="string"&&/^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main";
+        const expected=Number(body.expectedStateVersion);
+        if(!Number.isSafeInteger(expected)||expected<1)return json({error:"invalid_state_version"},400,cors);
+        const sql=neon(env.DATABASE_URL);
+        const rows=await sql.query(
+          "SELECT p.id::text AS player_id,p.state FROM players p JOIN worlds w ON w.id=p.world_id "+
+          "WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
+          [user.id,world]
+        );
+        if(!rows.length)return json({error:"player_not_found_in_world"},404,cors);
+        const current=rows[0].state||{};
+        if(Number(current.stateVersion)!==expected)return json({error:"state_version_conflict",stateVersion:Number(current.stateVersion)||0},409,cors);
+        let next;
+        try{
+          next=cleanLegacyPlayerState(body.state||{},{
+            ...current,
+            troops:current.troops||current.leaderboard?.troops||{},
+            cmd:current.cmd||{},
+            wounded:current.wounded||{},
+            healing:current.healing||[]
+          },false);
+        }catch(error){return json({error:error.message||"invalid_player_state"},400,cors);}
+        next.troops=current.troops||current.leaderboard?.troops||{};
+        next.cmd=current.cmd||next.cmd;
+        next.wounded=current.wounded||{};
+        next.healing=current.healing||[];
+        next.leaderboard=current.leaderboard||next.leaderboard;
+        next.pvpPendingDelta=current.pvpPendingDelta||{};
+        next.stateVersion=expected+1;
+        const saved=await sql.query(
+          "UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING state->>'stateVersion' AS state_version",
+          [rows[0].player_id,JSON.stringify(next),JSON.stringify(current)]
+        );
+        if(!saved.length)return json({error:"state_version_conflict",stateVersion:expected},409,cors);
+        return json({ok:true,stateVersion:Number(saved[0].state_version)||expected+1},200,cors);
       }
       if (url.pathname === "/api/game/state/import" && request.method === "POST") {
         const user=await requireUser(request,env);
