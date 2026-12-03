@@ -217,7 +217,20 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   if(mergeExisting)for(const [kind,count] of Object.entries(existingTroops))mergedTroops[kind]=Math.max(Number(mergedTroops[kind])||0,Number(count)||0);
   const troops=cleanArmy(mergedTroops,{maxPerType:10000000,maxTotal:10000000});
   const barracks=new Set(buildings.filter(b=>b.type==="barracks").map(b=>b.id));
-  const rawUpgrades=Array.isArray(input.upgrades)?input.upgrades:(Array.isArray(current.upgrades)?current.upgrades:[]);
+  let rawUpgrades=Array.isArray(input.upgrades)?input.upgrades:(Array.isArray(current.upgrades)?current.upgrades:[]);
+  if(mergeExisting&&Array.isArray(current.upgrades)){
+    const byId=new Map(current.upgrades.map(u=>[String(u.id),u]));
+    for(const u of rawUpgrades){
+      const id=String(u?.id||""),old=byId.get(id);
+      if(!old)byId.set(id,u);
+      else{
+        const oldLeft=Number(old.left??Math.max(0,(Date.parse(old.finishAt)-now)/1000));
+        const newLeft=Number(u.left??Math.max(0,(Date.parse(u.finishAt)-now)/1000));
+        byId.set(id,newLeft<=oldLeft?u:old);
+      }
+    }
+    rawUpgrades=[...byId.values()];
+  }
   if(rawUpgrades.length>50) throw new Error("invalid_upgrade_queue");
   const upgrades=rawUpgrades.map(u=>{
     const id=String(u?.id||""),building=buildings.find(b=>b.id===id);
@@ -229,14 +242,25 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
     return {id,type:building.type,left:Math.ceil(left),total:Math.ceil(total),
       startedAt:new Date(now-(total-left)*1000).toISOString(),finishAt};
   });
-  const rawTraining=input.training&&typeof input.training==="object"?input.training:(current.training||{});
+  const incomingTraining=input.training&&typeof input.training==="object"?input.training:{};
+  const existingTraining=current.training&&typeof current.training==="object"?current.training:{};
+  const rawTraining={};
+  for(const bar of new Set([...Object.keys(existingTraining),...Object.keys(incomingTraining)])){
+    const incoming=Array.isArray(incomingTraining[bar])?incomingTraining[bar]:null;
+    const existing=Array.isArray(existingTraining[bar])?existingTraining[bar]:null;
+    rawTraining[bar]=mergeExisting&&existing&&(!incoming||!incoming.length||existing.length>incoming.length)
+      ?existing:(incoming||existing||[]);
+  }
   const training={};
   for(const [bar,queueRaw] of Object.entries(rawTraining)){
     if(!barracks.has(bar)||!Array.isArray(queueRaw)||queueRaw.length>20) throw new Error("invalid_training_queue");
     let cursor=now;
     training[bar]=queueRaw.map((item,index)=>{
-      const tid=String(item?.tid||""),count=Number(item?.count),total=Number(item?.total??item?.left),left=Number(item?.left??total);
-      if(!(tid in TROOPS)||!Number.isSafeInteger(count)||count<1||count>500000||
+      const tid=String(item?.tid||""),count=Number(item?.count);
+      const finish=Date.parse(item?.finishAt),start=Date.parse(item?.startedAt);
+      const total=Number(item?.total??((finish-start)/1000));
+      const left=Number(item?.left??(index===0?(finish-now)/1000:total));
+      if(!Object.prototype.hasOwnProperty.call(TROOPS,tid)||!Number.isSafeInteger(count)||count<1||count>500000||
          !Number.isFinite(total)||total<1||!Number.isFinite(left)||left<0||left>total)
         throw new Error("invalid_training_item");
       const duration=index===0?left:total;
