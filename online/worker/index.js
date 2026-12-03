@@ -1712,7 +1712,7 @@ export default {
         let commanders,hospital=null;
         const serverKeep=Number((pendingRows[0]?.state?.buildings||[]).find(b=>b.type==="keep")?.level)||1;
         try{
-          commanders=cleanCommanderState(body.commanders,serverKeep,pendingRows[0]?.cmd||{});
+          commanders=cleanCommanderState(body.commanders,serverKeep,pendingRows[0]?.cmd||{},false);
           if(body.hospital&&typeof body.hospital==="object")hospital=cleanHospitalState(body.hospital,pendingRows[0]?.state||{});
         }catch(error){return json({error:error.message},400,cors);}
         for (const [kind,deltaRaw] of Object.entries(pending)) if (kind in allowedPower) troops[kind]=Math.max(0,(troops[kind]||0)+Number(deltaRaw||0));
