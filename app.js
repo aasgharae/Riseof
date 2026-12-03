@@ -230,7 +230,7 @@ window.upg=(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
   const c=upgradeCost(b.type,b.level);if(!canPay(c))return toast('منابع کافی نیست');
   if(S.upgrades.find(u=>u.id===id))return toast('این ساختمان در حال ارتقاست');
   pay(c);S.upgrades.push({id,type:b.type,left:upgradeTime(b.type,b.level),total:upgradeTime(b.type,b.level)});
-  save(S);renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
+  save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
 window.speedUp=async(id)=>{const u=S.upgrades.find(x=>x.id===id);if(!u)return;
   const cost=speedCost(u.left);const balance=await spendOnlineGold(cost,'speed_up');if(balance===null)return;S.resources.gold=balance;
   S.upgrades=S.upgrades.filter(x=>x.id!==id);const b=S.buildings.find(x=>x.id===id);if(b)b.level++;bump(S,'upgraded');
@@ -243,7 +243,7 @@ window.speedUp=async(id)=>{const u=S.upgrades.find(x=>x.id===id);if(!u)return;
   if(!canPay(cost))return toast('منابع کافی نیست');
   pay(cost);const lvl=(S.buildings.find(b=>b.id===barId)?.level||1);
   const total=T.time*Math.pow(count,0.7)/(1+lvl*0.22)*10;
-  S.training[barId].push({tid,count,left:total,total});save(S);renderSheet();
+  S.training[barId].push({tid,count,left:total,total});save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();
   toast('⚔ '+count+'× '+T.name+' به صف رفت');};
 window.instantTrain=async(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
   const cost={};for(const k in T.cost)cost[k]=T.cost[k]*count;if(!canPay(cost))return toast('منابع کافی نیست');
@@ -803,8 +803,8 @@ function troopCard(tid,lvl){
    +'<button class="btn sm ghost" '+(mx<1?'disabled':'')+' onclick="trainMax(\''+trainBar+'\',\''+tid+'\')">MAX ('+fmt(mx)+')</button>'
    +'<button class="btn sm gold" '+(ok?'':'disabled')+' onclick="instantTrain(\''+trainBar+'\',\''+tid+'\','+qty+')">⚡ '+speedCost(T.time*Math.pow(qty,0.7)/(1+lvl*0.22)*10)+'🪙</button></div>')+'</div>';}
 window.pickCmd=id=>{const c=CMD[id];if(!confirm('«'+c.name+'» را با ۱ توکن باز کنی؟ بازگشت ندارد.'))return;
-  if(unlockCmd(S,id)){addLog(S,'info','🎖 فرمانده '+c.name+' باز شد');save(S);updTop();renderSheet();toast('🎖 '+c.icon+' '+c.name+' به لشکرت پیوست');}else toast('توکن یا جای خالی نداری');};
-window.upCmd=id=>{if(upgradeCmd(S,id)){save(S);updTop();renderSheet();toast('⬆ '+CMD[id].name+' به Lv'+S.cmd.levels[id]+' رسید');}else toast('نشان ارتقا کافی نیست');};
+  if(unlockCmd(S,id)){addLog(S,'info','🎖 فرمانده '+c.name+' باز شد');save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🎖 '+c.icon+' '+c.name+' به لشکرت پیوست');}else toast('توکن یا جای خالی نداری');};
+window.upCmd=id=>{if(upgradeCmd(S,id)){save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('⬆ '+CMD[id].name+' به Lv'+S.cmd.levels[id]+' رسید');}else toast('نشان ارتقا کافی نیست');};
 window.setTrainBar=id=>{trainBar=id;renderSheet();};
 window.setTrainCls=k=>{trainCls=k;renderSheet();};
 window.setTrainQty=n=>{trainQty=Math.max(1,Math.min(100000,parseInt(n)||1));renderSheet();};
@@ -1527,7 +1527,7 @@ setInterval(()=>{
     if(e.type==='spawn'){addLog(S,'win','🗿 غول آخر فصل در مرکز نقشه ظاهر شد! ۴۸ ساعت فرصت داری');toast('🗿 <b>غول آخر فصل ظاهر شد!</b>');}
     if(e.type==='end'){const r=e.res;addLog(S,'win','🏁 فصل '+r.season+' تمام شد — رتبه '+(r.rank||'—')+' از '+r.total+' • '+r.label+' • 🪙'+r.gold+(r.emblems?' • 🎖×'+r.emblems:''));toast('🏁 فصل تمام شد: '+r.label+(r.rank?' (#'+r.rank+')':'')+(r.cosmetics?' • اسکین شخصیت و قلعه ویژه دریافت شد!':''));}}
   R.bossOn=bossPhase(S,now)==='active';
-  const tk=grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');}
+  const tk=grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');if(ONLINE?.api)syncOnlineProgress();}
   if(!ONLINE?.api){
     if(tickN%5===0)npcTick(S,Math.random,25);
     if(tickN%10===0)npcGrow(S,Math.random,40);
