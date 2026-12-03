@@ -215,13 +215,15 @@ async function settleDueNpcMarches(env) {
       const result=resolvePlayerBattle(sent,cleanArmy(target.garrison||{},{allowSpy:false}),{wallLevel:Number(target.wall)||0,attackerMods});
       const loot={};
       if(result.win) for(const key of ["food","wood","stone","iron"]) loot[key]=Math.floor((Number(target.loot?.[key])||0)*0.35);
-      const resources={...(attackerState.resources||{})};
+      const attackerWounds=addBattleWounds(attackerState,result.attackerLosses,cmdFx(attackerState,march.command_id).heal||0);
+      const resources={...(attackerWounds.state.resources||{})};
       for(const [key,value] of Object.entries(loot)) resources[key]=(Number(resources[key])||0)+value;
-      const nextState={...attackerState,resources};
+      const nextState={...attackerWounds.state,resources};
       const returnSeconds=marchDurationSeconds({x:Number(target.x),y:Number(target.y)},
         {x:Number(march.origin_x),y:Number(march.origin_y)},{speed:.12,minSeconds:45});
       const details={attackerPower:result.attackerPower,defenderPower:result.defenderPower,
         attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
+        attackerWounded:attackerWounds.wounded,attackerDead:attackerWounds.dead,
         attackerName:march.display_name||"فرمانروا",defenderName:target.name,targetName:target.name};
       const changed=await sql.query(
         "WITH npc_lock AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$12::uuid AND id=$13 AND owner_player_id IS NULL FOR UPDATE), "+
