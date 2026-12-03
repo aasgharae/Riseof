@@ -325,7 +325,7 @@ window.launch=async(targetId)=>{
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
-      if(cmd)await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
+      if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ حمله فعلاً متوقف شد.');
       const result=await ONLINE.api.attackNpc(tr.id,army,cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی به قبیله ثبت نشد');
       for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
