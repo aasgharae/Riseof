@@ -243,7 +243,6 @@ async function settleDueNpcMarches(env) {
       const npcDef=cleanArmy(target.garrison||{},{allowSpy:false});
       const result=resolvePlayerBattle(sent,npcDef,{wallLevel:Number(target.wall)||0,attackerMods,
         attackerCounter:counterMult(sent,npcDef),defenderCounter:counterMult(npcDef,sent)});
-      const attackerFx=cmdFx(attackerState,march.command_id);
       const loot={};
       if(result.win) for(const key of ["food","wood","stone","iron"]) loot[key]=Math.floor((Number(target.loot?.[key])||0)*0.35*(1+(Number(attackerFx.loot)||0)));
       const attackerWounds=addBattleWounds(attackerState,result.attackerLosses,attackerFx.heal||0);
