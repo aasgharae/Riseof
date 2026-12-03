@@ -180,7 +180,7 @@ test('online battle reports are visible in the in-game reports tab',()=>{
 test('server marches reconcile pending battle deltas before dispatch and settlement',()=>{
   assert.match(worker,/function effectiveArmy\(state\)/);
   assert.match(worker,/const available=effectiveArmy\(ownState\)/);
-  assert.match(worker,/const defState=defender\.state\|\|\{},defArmy=effectiveArmy\(defState\)/);
+  assert.match(worker,/const defState=defender\.state\|\|\{\},attState=attacker\.state\|\|\{\},defArmy=effectiveArmy\(defState\)/);
   assert.match(worker,/writeArmyState\(\{\.\.\.ownState,pvpPendingDelta:\{\}\},after\)/);
   assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army\)/);
 });
