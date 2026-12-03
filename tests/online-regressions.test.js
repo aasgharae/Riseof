@@ -298,3 +298,21 @@ test('one commander cannot be assigned to two active marches concurrently',()=>{
   const commanders=fs.readFileSync(new URL('../commanders.js',import.meta.url),'utf8');
   assert.match(commanders,/m\.cmd&&!m\.incoming/);
 });
+
+
+test('server battles split casualties into hospital wounds and permanent deaths',()=>{
+  assert.match(worker,/function addBattleWounds/);
+  assert.match(worker,/hospitalCap\(level\)/);
+  assert.match(worker,/WOUNDED_RATIO/);
+  assert.match(worker,/attackerWounded/);
+  assert.match(worker,/defenderWounded/);
+  assert.match(worker,/locked_players AS MATERIALIZED/);
+  assert.match(app,/freshState=await ONLINE\.api\.snapshot\('main'\)/);
+});
+
+test('NPC faction marches cannot target a settlement already under attack',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/013_npc_ai_raids.sql',import.meta.url),'utf8');
+  assert.match(migration,/idx_npc_marches_one_active_target/);
+  assert.match(migration,/idx_npc_marches_one_active_source/);
+  assert.match(worker,/m\.to_npc_id=npc_settlements\.id AND m\.status='traveling'/);
+});
