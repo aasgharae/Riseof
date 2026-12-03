@@ -152,7 +152,7 @@ function effectiveArmy(state) {
   }
   return cleanArmy(army);
 }
-function cleanCommanderState(input,keepLevel,fallback={}) {
+function cleanCommanderState(input,keepLevel,fallback={},mergeExisting=true) {
   const raw=input&&typeof input==="object"?input:(fallback&&typeof fallback==="object"?fallback:{});
   // Preserve unlocks and milestone grants already recorded by the server.
   // Older online player snapshots may have a stale keep level even though
@@ -165,11 +165,13 @@ function cleanCommanderState(input,keepLevel,fallback={}) {
   if(unlocked.length>earned)throw new Error("commander_token_limit");
   const levels={};
   for(const id of unlocked) {
-    const value=Number(raw.levels?.[id]??fallback?.levels?.[id]??1);
+    const incoming=Number(raw.levels?.[id]??fallback?.levels?.[id]??1),prior=Number(fallback?.levels?.[id]??1);
+    const value=mergeExisting?Math.max(incoming,prior):incoming;
     if(!Number.isSafeInteger(value)||value<1||value>10)throw new Error("invalid_commander_level");
     levels[id]=value;
   }
-  const emblems=Number(raw.emblems??fallback?.emblems??0);
+  const incomingEmblems=Number(raw.emblems??fallback?.emblems??0),priorEmblems=Number(fallback?.emblems)||0;
+  const emblems=mergeExisting?Math.max(incomingEmblems,priorEmblems):incomingEmblems;
   if(!Number.isSafeInteger(emblems)||emblems<0||emblems>1000000)throw new Error("invalid_commander_emblems");
   return {tokens:Math.max(0,earned-unlocked.length),unlocked,levels,emblems,granted};
 }
@@ -295,21 +297,23 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
         startedAt:new Date(startedAt).toISOString(),finishAt:new Date(cursor).toISOString()};
     });
   }
-  const cmd=cleanCommanderState(input.cmd,Number(keep.level)||1,current.cmd||{});
+  const cmd=cleanCommanderState(input.cmd,Number(keep.level)||1,current.cmd||{},mergeExisting);
   const hospital=cleanHospitalState({
     wounded:input.wounded&&typeof input.wounded==="object"?input.wounded:(current.wounded||{}),
     healing:Array.isArray(input.healing)?input.healing:(current.healing||[])
   },{buildings});
   const homePos=validWorldPosition(input.homePos)||validWorldPosition(current.homePos);
-  const profileRaw=input.profile&&typeof input.profile==="object"?input.profile:(current.profile||{});
+  const profileRaw=input.profile&&typeof input.profile==="object"?input.profile:(current.profile||{}),priorProfile=current.profile||{};
+  const incomingAvatar=String(profileRaw.avatarId||"base-warrior-f");
+  const uniqueStrings=(...lists)=>[...new Set(lists.flat().filter(x=>typeof x==="string"))].slice(0,100);
   const profile={
-    name:String(profileRaw.name||"فرمانروا").slice(0,48),
-    avatarId:String(profileRaw.avatarId||"base-warrior-f").slice(0,80),
-    flag:String(profileRaw.flag||"🏰").slice(0,12),
-    title:String(profileRaw.title||"فرمانروای قلمرو").slice(0,80),
-    bio:String(profileRaw.bio||"").slice(0,240),
-    unlockedHeroSkins:Array.isArray(profileRaw.unlockedHeroSkins)?profileRaw.unlockedHeroSkins.filter(x=>typeof x==="string").slice(0,100):[],
-    unlockedCastleSkins:Array.isArray(profileRaw.unlockedCastleSkins)?profileRaw.unlockedCastleSkins.filter(x=>typeof x==="string").slice(0,100):[]
+    name:String(mergeExisting&&(!profileRaw.name||profileRaw.name==="فرمانروا")?(priorProfile.name||profileRaw.name||"فرمانروا"):(profileRaw.name||"فرمانروا")).slice(0,48),
+    avatarId:String(mergeExisting&&incomingAvatar==="base-warrior-f"?(priorProfile.avatarId||incomingAvatar):incomingAvatar).slice(0,80),
+    flag:String(mergeExisting&&(!profileRaw.flag||profileRaw.flag==="🏰")?(priorProfile.flag||profileRaw.flag||"🏰"):(profileRaw.flag||"🏰")).slice(0,12),
+    title:String(mergeExisting&&(!profileRaw.title||profileRaw.title==="فرمانروای قلمرو")?(priorProfile.title||profileRaw.title||"فرمانروای قلمرو"):(profileRaw.title||"فرمانروای قلمرو")).slice(0,80),
+    bio:String(profileRaw.bio||priorProfile.bio||"").slice(0,240),
+    unlockedHeroSkins:uniqueStrings(mergeExisting?priorProfile.unlockedHeroSkins||[]:[],profileRaw.unlockedHeroSkins||[]),
+    unlockedCastleSkins:uniqueStrings(mergeExisting?priorProfile.unlockedCastleSkins||[]:[],profileRaw.unlockedCastleSkins||[])
   };
   const incomingKills=Number(input.kills??current.kills??current.leaderboard?.kills??0);
   const kills=mergeExisting?Math.max(incomingKills,Number(current.kills)||Number(current.leaderboard?.kills)||0):incomingKills;
