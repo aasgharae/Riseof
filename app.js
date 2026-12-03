@@ -617,9 +617,13 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
     h+=serverWarReports.length?serverWarReports.map(r=>{
       const won=r.outcome==='attacker_win',mine=r.attacker_player_id===ONLINE.player?.id;
       const title=mine?'حمله‌ی شما به '+(r.defender_name||r.target_npc_id||'هدف'):'دفاع در برابر '+(r.attacker_name||'مهاجم');
-      const sent=troopList(r.attacker_sent),lossA=troopList(r.attacker_losses),lossD=troopList(r.defender_losses);
+      const sent=troopList(r.attacker_sent),lossA=troopList(r.attacker_losses),lossD=troopList(r.defender_losses),d=r.details||{};
       return '<div class="msg sys"><b>'+escSocial(title)+'</b><br><span class="chip">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span>'
         +'<div class="q">🚩 اعزام: '+sent+'<br>🩸 تلفات مهاجم: '+lossA+'<br>🛡 تلفات مدافع: '+lossD
+        +(d.attackerWounded&&Object.keys(d.attackerWounded).length?'<br>🩹 مجروح مهاجم: '+troopList(d.attackerWounded):'')
+        +(d.defenderWounded&&Object.keys(d.defenderWounded).length?'<br>🩹 مجروح مدافع: '+troopList(d.defenderWounded):'')
+        +(d.attackerDead&&Object.keys(d.attackerDead).length?'<br>☠️ کشته مهاجم: '+troopList(d.attackerDead):'')
+        +(d.defenderDead&&Object.keys(d.defenderDead).length?'<br>☠️ کشته مدافع: '+troopList(d.defenderDead):'')
         +(r.loot&&Object.keys(r.loot).length?'<br>🎁 غنیمت: '+lootList(r.loot):'')+'</div>'
         +'<span style="font-size:10.5px;color:var(--dim)">'+fmtT(r.created_at)+'</span></div>';
     }).join(''):'<div class="q">'+(serverWarReportsLoaded?'هنوز نبرد آنلاین ثبت نشده.':'در حال دریافت گزارش‌ها…')+'</div>';
