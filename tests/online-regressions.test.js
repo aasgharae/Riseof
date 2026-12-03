@@ -161,7 +161,8 @@ test('march settlement keeps troop deltas for offline defenders and returning at
   assert.match(worker,/game_battle_reports/);
 });
 
-\ntest('battle reports are private to the authenticated player and exposed through the client adapter',()=>{
+
+test('battle reports are private to the authenticated player and exposed through the client adapter',()=>{
   assert.match(worker,/api\\/game\\/battle-reports/);
   assert.match(worker,/FROM game_battle_reports r/);
   assert.match(worker,/r\\.attacker_player_id=.*r\\.defender_player_id/s);
@@ -170,7 +171,8 @@ test('march settlement keeps troop deltas for offline defenders and returning at
   assert.match(api,/battleReports:\(limit=20\)=>request\("\/api\/game\/battle-reports\?limit="/);
 });
 
-\ntest('online battle reports are visible in the in-game reports tab',()=>{
+
+test('online battle reports are visible in the in-game reports tab',()=>{
   assert.match(app,/serverWarReportsLoaded/);
   assert.match(app,/ONLINE\\?\\.api\\?\\.battleReports/);
   assert.match(app,/refreshServerWarReports/);
