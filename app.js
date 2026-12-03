@@ -102,7 +102,7 @@ R.worldMapPreview=false;
   R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
+    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{},saved=st.homePos,actual=saved&&Number.isFinite(Number(saved.x))&&Number.isFinite(Number(saved.y))?{x:Number(saved.x),y:Number(saved.y)}:pos;return actual?{id:p.player_id,name:p.display_name||'فرمانروا',x:actual.x,y:actual.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
   }).filter(Boolean);
   const realBoardPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const st=p.state&&typeof p.state==='object'?p.state:{};
@@ -418,7 +418,7 @@ let mapCellDraft=null;
 function renderMapCellMenu(){const B=$('sheetBody');if(!mapCellDraft){B.innerHTML='<div class="card">نقطه‌ای انتخاب نشده.</div>';return;}
  const c=mapCellDraft.cell;B.innerHTML='<div class="card hero"><div class="bhead">📍 <b>خانه‌ی خالی نقشه</b></div><div class="q">مختصات: '+c.col+' ، '+c.row+' • شناسه: #'+c.id+'</div></div>'
  +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🏰<br>انتقال قلعه به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button></div>'
- +'<div class="q">مسیر زمینی و امکان استقرار پیش از اعزام بررسی می‌شود.</div>';}
+ +'<div class="q">انتقال قلعه، فوری و مستقل از اعزام لشکر است؛ کمپ‌کردن همچنان یک عملیات جداگانه است.</div>'; }
 function castleSpotError(x,y){
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<3||y<3||x>WORLD_W-3||y>WORLD_H-3)return'این نقطه خارج از محدوده امن نقشه است';
   const tile=R.terr?.[Math.floor(y)*WORLD_W+Math.floor(x)];if(tile==null||tile<BIOME.SAND)return'قلعه را نمی‌توان روی آب یا زمین غیرقابل‌استقرار منتقل کرد';
@@ -791,7 +791,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<div class="q">💥 امتیاز شما تا الان: <b>'+fmt(S.boss?.dmg||0)+'</b> در '+(S.boss?.hits||0)+' ضربه • غول تلفات سنگین می‌گیرد 🩹</div></div>';
   }else{
     const def=t.power+(t.wall||0)*15;
-    h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+(isPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
+    h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+(t.isRealPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
       +'<div class="q">'+(site?SITE_KINDS[t.kind].note:(t.factionName||''))+' • ⚔ پاور دفاع: '+(it?fmt(def)+(t.wall?' (🧱 دیوار Lv'+t.wall+')':''):'<b>≈'+fmt(estPower(t))+'</b> (تخمینی)')+'</div>'
       +'<div class="q">📏 فاصله: '+Math.round(dist(t))+(t.isRealPlayer?' • ⚔️ نبرد فوری آزمایشی':' • ⏱ رسیدن: '+formatDuration(eta(t)))+'</div>'
       +'<div class="q">💰 غنیمت: '+(it?costStr(site?t.loot:Object.fromEntries(Object.entries(t.loot||{}).filter(([k])=>k!=='gold'))):'❓ ناشناخته')+'</div>'
