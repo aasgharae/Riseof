@@ -139,7 +139,7 @@ test('castle relocation is persisted by the online API and worker with bounds an
   assert.match(worker,/invalid_castle_position/);
   assert.match(worker,/castle_location_occupied/);
   assert.match(worker,/jsonb_build_object\('x',\$2::double precision,'y',\$3::double precision\)/);
-  assert.match(app,/const savedHome=ownOnline\?\.state\?\.homePos/);
+  assert.match(app,/const savedHome=S\.homePos\|\|ownOnline\?\.state\?\.homePos/);
   assert.match(app,/const saved=st\.homePos/);
 });
 
@@ -367,4 +367,22 @@ test('client claims server loot once and only counts own marches against the que
   assert.match(app,/S\.claimedReports/);
   assert.match(app,/const ownMarchCount=\(\)=>\(S\.marches\|\|\[\]\)\.filter\(m=>!m\.incoming\)\.length/);
   assert.doesNotMatch(app,/S\.marches\.length>=maxMarches\(S\)/);
+});
+
+test('player progress is imported once, restored from server snapshots, and synced with optimistic version checks',()=>{
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(worker,/api\/game\/state\/import/);
+  assert.match(worker,/api\/game\/state\/sync/);
+  assert.match(worker,/function cleanLegacyPlayerState/);
+  assert.match(worker,/stateVersion/);
+  assert.match(worker,/state_version_conflict/);
+  assert.match(app,/importLegacyState\(S\)/);
+  assert.match(app,/hydrateOnlinePlayerState\(S,serverState\)/);
+  assert.match(app,/syncOnlineProgress/);
+  assert.match(api,/syncPlayerState/);
+});
+test('march settlement retries expired marches after concurrent player-state updates',()=>{
+  assert.match(worker,/march settlement from fresh state on the next scheduled pass/);
+  assert.match(worker,/arrives_at=now\(\)\+interval '30 seconds'/);
+  assert.match(worker,/const returned=await sql\.query/);
 });
