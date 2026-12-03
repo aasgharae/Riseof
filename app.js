@@ -815,8 +815,8 @@ window.setTrainCls=k=>{trainCls=k;renderSheet();};
 window.setTrainQty=n=>{trainQty=Math.max(1,Math.min(100000,parseInt(n)||1));renderSheet();};
 window.trainMax=(barId,tid)=>{const n=maxAfford(tid);if(n<1)return toast('منابع کافی نیست');train(barId,tid,n);};
 window.setQTab=k=>{qTab=k;renderSheet();};
-window.claimQ=(list,i)=>{const rw=claimQuest(S,list,i);if(!rw)return;save(S);updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');};
-window.claimA=id=>{const rw=claimAch(S,id);if(!rw)return;save(S);updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');};
+window.claimQ=(list,i)=>{const rw=claimQuest(S,list,i);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');};
+window.claimA=id=>{const rw=claimAch(S,id);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');};
 window.openSheet=k=>openSheet(k);
 window.upgradeHospitalFromHere=()=>{const b=S.buildings.find(x=>x.type==='hospital');if(!b)return toast('ساختمان بیمارستان پیدا نشد');upg(b.id);};
 
