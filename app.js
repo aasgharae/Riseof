@@ -41,13 +41,14 @@ function onlineLegacyStatePayload(state){
   return{
     resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,
     troops:state.troops,cmd:state.cmd,wounded:state.wounded,healing:state.healing,
-    homePos:state.homePos,profile:state.profile,kills:state.kills,lastTickAt:state.lastTickAt
+    homePos:state.homePos,profile:state.profile,kills:state.kills,stats:state.stats,quests:state.quests,
+    conquered:state.conquered,factionKills:state.factionKills,lastTickAt:state.lastTickAt
   };
 }
 function hydrateOnlinePlayerState(local,remote){
   if(!remote||Number(remote.stateVersion)<1)return local;
   const preserve={tribes:local.tribes,sites:local.sites,respawns:local.respawns,npcMarches:local.npcMarches,
-    players:local.players,log:local.log,factionKills:local.factionKills,quests:local.quests,camps:local.camps,
+    players:local.players,log:local.log,camps:local.camps,
     clans:local.clans,chats:local.chats,unread:local.unread,sysMsgs:local.sysMsgs,pastSeasons:local.pastSeasons,
     seasonsList:local.seasonsList,mySeason:local.mySeason,seasonHallOfFame:local.seasonHallOfFame};
   const now=Date.now(),upgrades=(remote.upgrades||[]).map(u=>{
@@ -79,6 +80,9 @@ function hasPlayerProgress(state,server=false){
     Number(state.kills||state.leaderboard?.kills||0)>0||
     (profile.avatarId&&profile.avatarId!==DEFAULT_AVATAR_ID)||
     (profile.unlockedHeroSkins||[]).length>0||(profile.unlockedCastleSkins||[]).length>0||
+    Object.values(state.stats||{}).some(n=>Number(n)>0)||
+    Object.values(state.quests?.ach||{}).some(n=>Number(n)>0)||
+    [...(state.quests?.daily||[]),...(state.quests?.weekly||[])].some(q=>q?.claimed)||
     Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0;
 }
 let serverState=ONLINE.snapshot.state||null;
@@ -1368,7 +1372,8 @@ async function syncOnlineProgress(){
     }
     const state={
       buildings:S.buildings,upgrades:S.upgrades,training:S.training,
-      homePos:S.homePos,profile:S.profile,lastTickAt:S.lastTickAt
+      homePos:S.homePos,profile:S.profile,stats:S.stats,quests:S.quests,
+      conquered:S.conquered,factionKills:S.factionKills,lastTickAt:S.lastTickAt
     };
     const resourceDelta={};
     for(const key of ['food','wood','stone','iron']){
