@@ -1324,8 +1324,10 @@ async function refreshOnlineMap(){
       const freshState=await ONLINE.api.snapshot('main');
       const remoteState=freshState?.snapshot?.state;
       if(remoteState){
-        S.wounded=remoteState.wounded||{};
-        S.healing=Array.isArray(remoteState.healing)?remoteState.healing:[];
+        const mergedWounds={...(S.wounded||{})};
+        for(const [kind,count] of Object.entries(remoteState.wounded||{}))
+          mergedWounds[kind]=Math.max(Number(mergedWounds[kind])||0,Number(count)||0);
+        S.wounded=mergedWounds;
         if(remoteState.cmd)S.cmd=remoteState.cmd;
       }
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
