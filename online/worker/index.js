@@ -1105,6 +1105,30 @@ export default {
         );
         return json({reports:rows,serverTime:new Date().toISOString()},200,cors);
       }
+      if (url.pathname === "/api/game/battle-reports/claim" && request.method === "POST") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const sql=neon(env.DATABASE_URL);
+        // Backfilled claims protect reports that existed before this endpoint was deployed.
+        // INSERT ... ON CONFLICT makes simultaneous requests and multiple devices safe.
+        const claimed=await sql.query(
+          "INSERT INTO game_battle_report_claims(report_id,player_id) "+
+          "SELECT r.id,p.id FROM game_battle_reports r "+
+          "JOIN players p ON p.id=r.attacker_player_id AND p.world_id=r.world_id "+
+          "JOIN worlds w ON w.id=p.world_id "+
+          "WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' "+
+          "AND r.created_at>=now()-interval '3 days' "+
+          "AND r.loot IS NOT NULL AND r.loot<>'{}'::jsonb "+
+          "ON CONFLICT(report_id) DO NOTHING "+
+          "RETURNING report_id::text,loot",
+          [user.id]
+        );
+        const loot={food:0,wood:0,stone:0,iron:0};
+        for(const row of claimed){
+          for(const key of Object.keys(loot))loot[key]+=Math.max(0,Math.floor(Number(row.loot?.[key])||0));
+        }
+        return json({loot,claimedReportIds:claimed.map(row=>row.report_id),claimedCount:claimed.length,serverTime:new Date().toISOString()},200,cors);
+      }
       if (url.pathname === "/api/game/marches" && request.method === "GET") {
         const user=await requireUser(request,env);
         if(!user)return json({error:"unauthorized"},401,cors);
