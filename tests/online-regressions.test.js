@@ -156,8 +156,8 @@ test('player attacks create persistent server marches instead of resolving insta
 });
 test('march settlement keeps troop deltas for offline defenders and returning attackers',()=>{
   assert.match(worker,/pvpPendingDelta/);
-  assert.match(worker,/writeArmyState\(\{\.\.\.defenderWounds\.state,pvpPendingDelta:\{\}\},result\.defenderSurvivors\)/);
-  assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.defenderWounds\.state,pvpPendingDelta:\{\}\},result\.defenderSurvivors,true\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army,true\)/);
   assert.match(worker,/game_battle_reports/);
 });
 
@@ -181,8 +181,8 @@ test('server marches reconcile pending battle deltas before dispatch and settlem
   assert.match(worker,/function effectiveArmy\(state\)/);
   assert.match(worker,/const available=effectiveArmy\(ownState\)/);
   assert.match(worker,/const defState=defender\.state\|\|\{\},attState=attacker\.state\|\|\{\},defArmy=effectiveArmy\(defState\)/);
-  assert.match(worker,/writeArmyState\(\{\.\.\.ownState,pvpPendingDelta:\{\}\},after\)/);
-  assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army\)/);
+  assert.match(worker,/const next=dispatchArmyState\(ownState,sent\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army,true\)/);
 });
 
 test('health endpoint checks the full persistent march schema before reporting ready',()=>{
@@ -348,4 +348,21 @@ test('NPC raid settlement updates the NPC garrison only after the player and mar
   assert.match(raid,/march_done AS \(UPDATE npc_player_marches[\s\S]*?RETURNING npc_player_marches\.id\)/);
   assert.match(raid,/npc_done AS \(UPDATE npc_settlements[\s\S]*?FROM march_done[\s\S]*?RETURNING npc_settlements\.id\)/);
   assert.match(raid,/report AS \(INSERT INTO game_battle_reports[\s\S]*?FROM march_done,npc_done/);
+});
+
+test('war fixes: dispatch keeps pending delta, NPC attacks share the PvP limits, loot uses margin and carry',()=>{
+  assert.match(worker,/function dispatchArmyState\(state,sent\)/);
+  assert.match(worker,/const next=dispatchArmyState\(me\.state\|\|\{\},sent\)/);
+  assert.doesNotMatch(worker,/>=8\)return json\(\{error:"march_limit_reached"\}/);
+  assert.match(worker,/playerMarchLimit\(me\.state\)\)return json\(\{error:"march_limit_reached"\}/);
+  assert.match(worker,/marginFactor\(result\.attackerPower\/Math\.max\(1,result\.defenderPower\)\)/);
+  assert.match(worker,/carryLimit\(want,armyCount\(result\.attackerSurvivors\)/);
+  assert.match(worker,/AND NOT \(m\.status='traveling' AND m\.target_npc_id IS NOT NULL\)/);
+  assert.match(worker,/endpoint_retired_use_marches/);
+});
+test('client claims server loot once and only counts own marches against the queue limit',()=>{
+  assert.match(app,/async function claimServerLoot\(\)/);
+  assert.match(app,/S\.claimedReports/);
+  assert.match(app,/const ownMarchCount=\(\)=>\(S\.marches\|\|\[\]\)\.filter\(m=>!m\.incoming\)\.length/);
+  assert.doesNotMatch(app,/S\.marches\.length>=maxMarches\(S\)/);
 });
