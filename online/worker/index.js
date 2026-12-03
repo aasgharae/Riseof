@@ -194,7 +194,8 @@ function hasPersistentPlayerProgress(state,server=false) {
     Number(state.kills||state.leaderboard?.kills||0)>0||
     (profile.avatarId&&profile.avatarId!=="base-warrior-f")||
     (profile.unlockedHeroSkins||[]).length>0||(profile.unlockedCastleSkins||[]).length>0||
-    Object.values(state.stats||{}).some(n=>Number(n)>0)||
+    Object.values(state.stats||{}).some(n=>Number(n)>0)||Number(state.conquered||0)>0||
+    Object.values(state.factionKills||{}).some(n=>Number(n)>0)||
     Object.values(state.quests?.ach||{}).some(n=>Number(n)>0)||
     [...(state.quests?.daily||[]),...(state.quests?.weekly||[])].some(q=>q?.claimed)||
     Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0||(state.camps||[]).length>0;
