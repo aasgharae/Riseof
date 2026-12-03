@@ -73,6 +73,11 @@ function writeArmyState(state, army, trackDelta=false) {
   }
   return next;
 }
+async function homeBattleFx(sql,playerId,state,key) {
+  const busy=await sql.query("SELECT command_id FROM marches WHERE attacker_player_id=$1::uuid AND command_id IS NOT NULL AND status IN ('traveling','returning')",[playerId]);
+  const view={...(state||{}),marches:busy.map(row=>({cmd:row.command_id}))};
+  return homeFx(view,key);
+}
 function addBattleWounds(state,losses,ratioBonus=0) {
   const next={...(state||{}),wounded:{...((state||{}).wounded||{})}};
   const level=Number((next.buildings||[]).find(b=>b.type==="hospital")?.level)||0;
@@ -152,10 +157,11 @@ async function settleDueMarches(env) {
       const defState=defender.state||{},attState=attacker.state||{},defArmy=effectiveArmy(defState);
       const wall=(Array.isArray(defState.buildings)?defState.buildings:[]).find(b=>b.type==="wall");
       const attackerFx=cmdFx(attState,march.command_id),attackerMods=battleMods(attackerFx);
-      const defenderMods={home:homeFx(defState,"home"),lossMul:Math.max(.1,1-homeFx(defState,"loss"))};
+      const defenderHome=await homeBattleFx(sql,defender.id,defState,"home"),defenderLossBonus=await homeBattleFx(sql,defender.id,defState,"loss");
+      const defenderMods={home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)};
       const result=resolvePlayerBattle(march.army||{},defArmy,{wallLevel:Number(wall?.level)||0,attackerMods,defenderMods});
       const attackerWounds=addBattleWounds(attState,result.attackerLosses,attackerFx.heal||0);
-      const defenderWounds=addBattleWounds(defState,result.defenderLosses,homeFx(defState,"heal"));
+      const defenderWounds=addBattleWounds(defState,result.defenderLosses,await homeBattleFx(sql,defender.id,defState,"heal"));
       const defNext=writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors);
       const attNext=attackerWounds.state;
       const returnSeconds=marchDurationSeconds(
@@ -289,9 +295,10 @@ async function settleDueNpcRaids(env) {
     try {
       const defenderState=march.state||{},defArmy=effectiveArmy(defenderState);
       const wall=(Array.isArray(defenderState.buildings)?defenderState.buildings:[]).find(b=>b.type==="wall");
-      const defenderMods={home:homeFx(defenderState,"home"),lossMul:Math.max(.1,1-homeFx(defenderState,"loss"))};
+      const defenderHome=await homeBattleFx(sql,march.target_player_id,defenderState,"home"),defenderLossBonus=await homeBattleFx(sql,march.target_player_id,defenderState,"loss");
+      const defenderMods={home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)};
       const result=resolvePlayerBattle(cleanArmy(march.army||{},{allowSpy:false}),defArmy,{wallLevel:Number(wall?.level)||0,defenderMods});
-      const defenderWounds=addBattleWounds(defenderState,result.defenderLosses,homeFx(defenderState,"heal"));
+      const defenderWounds=addBattleWounds(defenderState,result.defenderLosses,await homeBattleFx(sql,march.target_player_id,defenderState,"heal"));
       const nextState=writeArmyState(defenderWounds.state,result.defenderSurvivors,true);
       const returned={...(march.garrison||{})};
       for(const [kind,count] of Object.entries(result.attackerSurvivors))returned[kind]=(Number(returned[kind])||0)+count;
