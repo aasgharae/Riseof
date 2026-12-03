@@ -40,19 +40,46 @@ export function subtractArmy(army,losses) {
   }
   return out;
 }
-export function resolvePlayerBattle(attacking,defending,{wallLevel=0,seed=1}={}) {
+const TROOP_CLASS = Object.freeze({
+  swordsman:"inf",axeman:"inf",guard:"inf",spearman:"spear",archer:"archer",
+  cavalry:"cav",camel:"cav",knight:"cav",royal:"cav",ram:"siege",ballista:"siege",catapult:"siege"
+});
+function classPower(army={}) {
+  const out={inf:0,spear:0,archer:0,cav:0,siege:0};
+  for(const [kind,count] of Object.entries(army)) {
+    const cls=TROOP_CLASS[kind];
+    if(cls)out[cls]+=(TROOP_POWER[kind]||0)*Math.max(0,Number(count)||0);
+  }
+  return out;
+}
+function modifiedArmyPower(army,mods={}) {
+  const shares=classPower(army);
+  let total=0;
+  for(const [cls,power] of Object.entries(shares))total+=power*(Number(mods.cls?.[cls])||1);
+  const weak=mods.weakTo;
+  if(weak&&shares[weak]>0)total*=1-Math.max(0,Math.min(.8,Number(mods.weakPenalty)||0));
+  return total*Math.max(.25,Number(mods.atk)||1);
+}
+export function resolvePlayerBattle(attacking,defending,{wallLevel=0,attackerMods={},defenderMods={}}={}) {
   const atkArmy=cleanArmy(attacking,{allowSpy:false}),defArmy=cleanArmy(defending,{allowSpy:false});
-  const atk=armyPower(atkArmy),def=armyPower(defArmy)+Math.max(0,wallLevel)*15;
+  const atk=modifiedArmyPower(atkArmy,attackerMods);
+  const defTroops=modifiedArmyPower(defArmy,defenderMods);
+  const wallBase=Math.max(0,Number(wallLevel)||0)*15;
+  const wall=wallBase*(1-Math.max(0,Math.min(.9,Number(attackerMods.wallIgnore)||0)));
+  const def=(defTroops+wall)*(1+Math.max(0,Number(defenderMods.home)||0));
   const ratio=atk/Math.max(1,def),win=atk>def*1.02;
-  const aRate=win?Math.min(.6,.03+.5*Math.pow(Math.min(1,def/Math.max(1,atk)),1.5))
+  const aBase=win?Math.min(.6,.03+.5*Math.pow(Math.min(1,def/Math.max(1,atk)),1.5))
     :Math.min(.9,.45+.5*(1-Math.min(1,ratio)));
-  const dRate=win?1:Math.min(.6,.6*ratio);
+  const dBase=win?1:Math.min(.6,.6*ratio);
+  const aRate=Math.max(0,Math.min(.9,aBase*Math.max(.1,Number(attackerMods.lossMul)||1)));
+  const dRate=Math.max(0,Math.min(.9,dBase*Math.max(.1,Number(defenderMods.lossMul)||1)));
   const attackerLosses=lossesFor(atkArmy,aRate),defenderLosses=lossesFor(defArmy,dRate);
   const survivors=subtractArmy(atkArmy,attackerLosses);
   return {win,attackerPower:atk,defenderPower:def,attackerLosses,defenderLosses,
     attackerSurvivors:survivors,defenderSurvivors:subtractArmy(defArmy,defenderLosses),
-    attackerCount:armyCount(atkArmy),defenderCount:armyCount(defArmy),seed};
+    attackerCount:armyCount(atkArmy),defenderCount:armyCount(defArmy)};
 }
+
 export function marchDurationSeconds(from,to,{speed=.1,minSeconds=30,maxSeconds=86400}={}) {
   const distance=Math.hypot(Number(to.x)-Number(from.x),Number(to.y)-Number(from.y));
   if(!Number.isFinite(distance)||distance<=0) throw new Error("invalid_march_route");
