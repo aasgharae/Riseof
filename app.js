@@ -39,7 +39,7 @@ setPlayerStorageId(ONLINE.player.id);
 let S=load();const $=id=>document.getElementById(id);
 function onlineLegacyStatePayload(state){
   return{
-    resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,
+    resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,camps:state.camps,
     troops:state.troops,cmd:state.cmd,wounded:state.wounded,healing:state.healing,
     homePos:state.homePos,profile:state.profile,kills:state.kills,stats:state.stats,quests:state.quests,
     conquered:state.conquered,factionKills:state.factionKills,lastTickAt:state.lastTickAt
@@ -48,7 +48,7 @@ function onlineLegacyStatePayload(state){
 function hydrateOnlinePlayerState(local,remote){
   if(!remote||Number(remote.stateVersion)<1)return local;
   const preserve={tribes:local.tribes,sites:local.sites,respawns:local.respawns,npcMarches:local.npcMarches,
-    players:local.players,log:local.log,camps:local.camps,
+    players:local.players,log:local.log,
     clans:local.clans,chats:local.chats,unread:local.unread,sysMsgs:local.sysMsgs,pastSeasons:local.pastSeasons,
     seasonsList:local.seasonsList,mySeason:local.mySeason,seasonHallOfFame:local.seasonHallOfFame};
   const now=Date.now(),upgrades=(remote.upgrades||[]).map(u=>{
@@ -75,7 +75,7 @@ function hasPlayerProgress(state,server=false){
   return keep>1||troops>0||(server&&!!state.lastTickAt)||
     (server?['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)!==100000):
       ['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)<100000))||
-    (state.upgrades||[]).length>0||training||
+    (state.upgrades||[]).length>0||training||(state.camps||[]).length>0||
     (cmd.unlocked||[]).length>0||Number(cmd.tokens||0)>1||Number(cmd.emblems||0)>0||
     Number(state.kills||state.leaderboard?.kills||0)>0||
     (profile.avatarId&&profile.avatarId!==DEFAULT_AVATAR_ID)||
@@ -1371,7 +1371,7 @@ async function syncOnlineProgress(){
       S=hydrateOnlinePlayerState(S,serverState);window.__S=S;R.setState(S);save(S);
     }
     const state={
-      buildings:S.buildings,upgrades:S.upgrades,training:S.training,
+      buildings:S.buildings,upgrades:S.upgrades,training:S.training,camps:S.camps,
       homePos:S.homePos,profile:S.profile,stats:S.stats,quests:S.quests,
       conquered:S.conquered,factionKills:S.factionKills,lastTickAt:S.lastTickAt
     };
