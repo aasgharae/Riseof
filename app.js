@@ -230,14 +230,23 @@ window.backToAttack=()=>{detailId=null;openSheet('attack');};
 const BOSS_T={id:'boss',name:'غول آخر فصل',x:BOSS_POS.x,y:BOSS_POS.y};
 window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
 // اعزام: حمله عادی، حمله به غول، یا حمله‌ی غافلگیرانه از کمپ
+const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming).length;
+const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_limit_reached:'همه صف‌های لشکر پر است',not_enough_troops:'نیروی کافی در قلعه نداری',
+  commander_busy:'این فرمانده همین حالا در مأموریت است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
+  already_owned:'این قبیله همین حالا در اختیار توست',cannot_attack_ally:'حمله به هم‌قبیله‌ای ممنوع است',cannot_attack_self:'نمی‌توانی به خودت حمله کنی',
+  march_conflict_retry:'همزمان تغییری ثبت شد؛ دوباره امتحان کن',castle_position_unavailable:'موقعیت قلعه ثبت نشده؛ یک‌بار قلعه را روی نقشه تنظیم کن',
+  target_not_found:'هدف پیدا نشد',npc_not_found:'قبیله پیدا نشد',march_not_recallable:'این لشکر دیگر قابل فراخوانی نیست',empty_attack:'سربازی انتخاب نشده',
+  unauthorized:'نشست تو منقضی شده؛ بازی را دوباره باز کن',pvp_sync_conflict:'همگام‌سازی همزمان شد؛ چند ثانیه بعد دوباره امتحان کن'};
+const errFa=e=>ERR_FA[e?.message]||e?.message||'خطای سرور';
 window.launch=async(targetId)=>{
   const isBoss=targetId==='boss',tr=isBoss?BOSS_T:getTarget(targetId);if(!tr)return;
   if(tr.isRealPlayer&&detailCamp)return toast('در نسخه آزمایشی، حمله به بازیکن فقط از قلعه اصلی انجام می‌شود.');
   if(isBoss&&bossPhase(S)!=='active')return toast('غول هنوز ظاهر نشده');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
   if(allied(S,targetId))return toast('🏳 حمله به هم‌قبیله‌ای ممنوع است');
+  if(tr.serverManaged&&tr.ownerPlayerId)return toast(tr.ownerPlayerId===ONLINE?.player?.id?'این قبیله همین حالا در اختیار توست':'این قبیله قبلاً توسط یک بازیکن تصرف شده');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
-  if(!tr.isRealPlayer&&S.marches.length>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
+  if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
   let army={},count=0,cmd=null;
   if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
@@ -269,7 +278,7 @@ window.launch=async(targetId)=>{
       save(S);updTop();selTroops={};detailCamp=null;openSheet('attack');
       toast('🚩 لشکرکشی ثبت شد؛ نبرد پس از رسیدن در سرور حل می‌شود');
       await refreshOnlineMap();
-    }catch(error){toast('لشکرکشی ناموفق بود: '+(error?.message||'خطای سرور'));}
+    }catch(error){toast('لشکرکشی ناموفق بود: '+errFa(error));}
     return;
   }
   if(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&ONLINE?.api?.attackNpc){
@@ -291,7 +300,7 @@ window.launch=async(targetId)=>{
       save(S);updTop();selTroops={};detailCamp=null;openSheet('attack');
       toast('🚩 لشکرکشی به قبیله ثبت شد؛ نبرد در سرور حل می‌شود');
       await refreshOnlineMap();
-    }catch(error){toast('حمله به قبیله ناموفق بود: '+(error?.message||'خطای سرور'));}
+    }catch(error){toast('حمله به قبیله ناموفق بود: '+errFa(error));}
     return;
   }
   if(shieldActive(S)&&!confirm('🛡 جادوی محافظت فعال است. اگر حمله کنی شیلدت از بین می‌رود. ادامه می‌دهی؟'))return;
@@ -311,7 +320,7 @@ window.cancelCamp=()=>{R.campMode=false;$('modeBar').hidden=true;};
 window.deployCamp=()=>{
   if(!campDraft)return;const err=campSpotError(S,R.terr,campDraft.x,campDraft.y);if(err)return toast(err);
   if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر کمپ پر است');
-  if(S.marches.length>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
+  if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
   const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(campDraftMode==='camp'&&!cmd)return toast('برای برپایی کمپ باید یک فرمانده ارشد انتخاب کنی');
   const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
   if(!count)return toast('سربازی انتخاب نشده');if(count>armyCap(S,expeditionCap(S),cmd))return toast('بیش از ظرفیت لشکر');
@@ -342,7 +351,7 @@ window.speedMarch=async(idx)=>{const m=S.marches[idx];if(!m)return;
   m.travelLeft=0;save(S);updTop();toast('⚡ لشکر فوری رسید (-'+gc+'🪙)');};window.cancelMarch=(idx)=>{const m=S.marches[idx];if(!m)return;
   for(const tid in m.army)S.troops[tid]=(S.troops[tid]||0)+m.army[tid];
   S.marches.splice(idx,1);save(S);renderSheet();toast('لشکر فراخوانده شد');};
-window.recallServerMarch=async(id)=>{try{await ONLINE.api.recallMarch(id);toast('↩ فرمان بازگشت لشکر ثبت شد');await refreshOnlineMap();renderSheet();}catch(e){toast('فراخوان ناموفق بود: '+(e?.message||'خطای سرور'));}};
+window.recallServerMarch=async(id)=>{try{await ONLINE.api.recallMarch(id);toast('↩ فرمان بازگشت لشکر ثبت شد');await refreshOnlineMap();renderSheet();}catch(e){toast('فراخوان ناموفق بود: '+errFa(e));}};
 
 const ICO={food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'};
 const mulNote=(m)=>m>=1.15?' • 🎯 تقابل به نفع تو ×'+m.toFixed(2):m<=0.88?' • ⚠ تقابل بر ضد تو ×'+m.toFixed(2):'';
@@ -1300,6 +1309,25 @@ function reconcileOnlineArmy(serverTroops){
   }
   save(S);
 }
+async function claimServerLoot(){
+  // Loot is credited server-side to a copy of the state the client never reads, so the client claims it from the report once.
+  try{
+    const res=await ONLINE.api.battleReports(30),reports=Array.isArray(res.reports)?res.reports:[];
+    serverWarReports=reports;serverWarReportsLoaded=true;
+    S.claimedReports=Array.isArray(S.claimedReports)?S.claimedReports:[];
+    const claimed=new Set(S.claimedReports),total={};let got=0;
+    for(const r of reports){
+      if(r.attacker_player_id!==ONLINE.player.id||claimed.has(r.id))continue;
+      claimed.add(r.id);
+      if(Date.now()-new Date(r.created_at).getTime()>3*86400000)continue;
+      for(const k of['food','wood','stone','iron']){const n=Math.max(0,Math.floor(Number(r.loot?.[k])||0));if(n){S.resources[k]=(Number(S.resources[k])||0)+n;total[k]=(total[k]||0)+n;got+=n;}}
+    }
+    S.claimedReports=[...claimed].slice(-300);
+    if(got){const txt=Object.entries(total).map(([k,n])=>fmt(n)+ICO[k]).join(' ');addLog(S,'win','🎁 غنیمت نبرد آنلاین به انبار رسید: '+txt);toast('🎁 غنیمت دریافت شد: '+txt);}
+    save(S);updTop();
+    if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();
+  }catch(e){console.warn('online_loot_claim_failed',e?.message||e);}
+}
 async function refreshOnlineMap(){
   try{
     try{
@@ -1320,6 +1348,7 @@ async function refreshOnlineMap(){
       if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
+    await claimServerLoot();
     const map=await ONLINE.api.map('main');
     if(Date.now()-serverNpcSyncAt>=60000)try{
       let npcData=await ONLINE.api.npcSettlements();
