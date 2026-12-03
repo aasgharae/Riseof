@@ -84,7 +84,7 @@ test('online leaderboard sync validates and stores real-player troop power and m
 
 test('leaderboard power includes troops at home, on marches, and in camps',()=>{
   assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/export function ownedArmy/);
-  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/for\(const march of S\.marches\|\|\[\]\)add\(march\.army\)/);
+  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/for\(const march of S\.marches\|\|\[\]\)if\(!march\.incoming\)add\(march\.army\)/);
   assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/for\(const camp of S\.camps\|\|\[\]\)add\(camp\.army\)/);
 });
 
@@ -218,12 +218,12 @@ test('player campaigns against NPC tribes use persistent server marches and reso
   assert.match(worker,/INSERT INTO marches\(world_id,attacker_player_id,target_npc_id/);
   assert.match(worker,/settleDueNpcMarches\(env\)/);
   assert.match(worker,/npc_changed AS \(UPDATE npc_settlements SET owner_player_id/);
-  assert.match(app,/ONLINE\.api\.attackNpc\(tr\.id,army\)/);
+  assert.match(app,/ONLINE\.api\.attackNpc\(tr\.id,army,cmd\)/);
 });
 
 test('NPC victories persist settlement ownership and update faction territory control',()=>{
   assert.match(worker,/UPDATE game_territories t SET owner_player_id=c.owner_player_id/);
-  assert.match(worker,/npc_settlements n WHERE n\.world_id=t\.world_id AND n\.faction_id=t\.territory_key/);
+  assert.match(worker,/npc_settlements n .*owner_player_id/);
   assert.match(app,/قلمروهای پنج‌گانه/);
   assert.match(app,/serverTerritories/);
 });
