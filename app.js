@@ -1322,6 +1322,28 @@ function onlineLeaderboardPayload(){
   const keep=S.buildings.find(b=>b.type==='keep')?.level||1;
   return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep,commanders:S.cmd||{}};
 }
+let onlineStateVersion=Number(serverState?.stateVersion)||1;
+let onlineStateSyncBusy=false,onlineStateSyncBlocked=false;
+async function syncOnlineProgress(){
+  if(!ONLINE?.api||onlineStateSyncBusy||onlineStateSyncBlocked)return;
+  onlineStateSyncBusy=true;
+  try{
+    const state={
+      resources:{food:S.resources.food,wood:S.resources.wood,stone:S.resources.stone,iron:S.resources.iron},
+      buildings:S.buildings,upgrades:S.upgrades,training:S.training,
+      homePos:S.homePos,profile:S.profile,lastTickAt:S.lastTickAt
+    };
+    const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion);
+    onlineStateVersion=Number(saved.stateVersion)||onlineStateVersion+1;
+    await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
+  }catch(error){
+    if(error?.payload?.error==='state_version_conflict'){
+      onlineStateSyncBlocked=true;
+      console.warn('online_state_sync_conflict: refresh the game to load the newest server state');
+      toast('⚠️ اطلاعات بازی هم‌زمان در سرور تغییر کرده؛ برای جلوگیری از بازنویسی، بازی را یک‌بار ببند و دوباره باز کن.');
+    }else console.warn('online_state_sync_failed',error?.message||error);
+  }finally{onlineStateSyncBusy=false;}
+}
 async function syncHospitalOnline(){
   if(!ONLINE?.api)return;
   try{
@@ -1448,6 +1470,7 @@ async function refreshOnlineMap(){
 }
 refreshOnlineMap();
 setInterval(refreshOnlineMap,15000);
+setInterval(syncOnlineProgress,15000);
 setInterval(pollOnlineSocialChats,7000);
 
 // ================= tick =================
