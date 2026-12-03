@@ -1,4 +1,4 @@
-import { createRiseApi } from "./api.js";
+import { createRiseApi } from "./api.js?v=castle-relocation-20261203a";
 
 const API_BASE = "https://rise-online-api.aasgharae.workers.dev";
 
