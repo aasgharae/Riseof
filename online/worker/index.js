@@ -332,12 +332,23 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   const conquered=Math.max(0,Math.min(1000000000,Math.floor(Number(input.conquered??current.conquered)||0)));
   const factionRaw=input.factionKills&&typeof input.factionKills==="object"?input.factionKills:(current.factionKills||{}),factionKills={};
   for(const [key,value] of Object.entries(factionRaw).slice(0,32)){const n=Number(value);if(Number.isSafeInteger(n)&&n>=0&&n<=1e9)factionKills[String(key).slice(0,64)]=n;}
+  const rawCamps=Array.isArray(input.camps)?input.camps:(Array.isArray(current.camps)?current.camps:[]);
+  if(rawCamps.length>20)throw new Error("invalid_camps");
+  const campIds=new Set(),camps=rawCamps.map(camp=>{
+    const id=String(camp?.id||""),x=Number(camp?.x),y=Number(camp?.y),since=Number(camp?.since)||now;
+    if(!id||id.length>80||campIds.has(id)||!Number.isFinite(x)||!Number.isFinite(y)||x<3||x>797||y<3||y>557)
+      throw new Error("invalid_camp");
+    campIds.add(id);
+    const cmd=camp.cmd&&Object.prototype.hasOwnProperty.call(CMD,String(camp.cmd))?String(camp.cmd):null;
+    const army=cleanArmy(camp.army||{},{maxPerType:500000,maxTotal:500000});
+    return {id,x,y,army,cmd,cmdIcon:String(camp.cmdIcon||"").slice(0,12),since,field:!!camp.field};
+  });
   const oldLast=Number(input.lastTickAt??current.lastTickAt);
   const lastTickAt=Number.isFinite(oldLast)&&oldLast>0?new Date(oldLast).toISOString():nowIso;
   return {
     ...current,resources,buildings,upgrades,training,troops,cmd,
     wounded:hospital.wounded,healing:hospital.healing,
-    ...(homePos?{homePos}:{}),profile,kills,stats,quests,conquered,factionKills,lastTickAt,
+    ...(homePos?{homePos}:{}),profile,kills,stats,quests,conquered,factionKills,camps,lastTickAt,
     leaderboard:{...(current.leaderboard||{}),troops,power:armyPower(troops),kills,level:keep.level},
     stateVersion:1
   };
