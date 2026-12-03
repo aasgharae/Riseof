@@ -18,7 +18,7 @@ const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42'
 
 const WORLD_TILE_PX=30; // پیکسل کنواس برای هر تایل در زوم ۱
 
-function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0){
+function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=false){
   const s=Math.max(15,size),r=s*.5;
   const flags=[
     {cloth:'#25272d',ink:'#f2ead7',mark:'☠'},
@@ -48,6 +48,11 @@ function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0){
   c.textAlign='center';c.textBaseline='middle';c.fillStyle=flag.ink;
   c.font=`bold ${Math.max(9,r*.34)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
   c.fillText(flag.mark,fx,fy);
+  if(owned){
+    c.beginPath();c.arc(-r*.67,-r*.55,Math.max(3,r*.22),0,Math.PI*2);
+    c.fillStyle='#e6c46a';c.fill();c.strokeStyle='#352715';c.lineWidth=Math.max(1,s*.045);c.stroke();
+    c.fillStyle='#2d2114';c.font='bold '+Math.max(7,r*.24)+'px sans-serif';c.fillText('♛',-r*.67,-r*.55);
+  }
   c.restore();
 }
 // مختصات رویداد pointer برحسب CSS pixel هستند، اما Canvas با DPR=2 رسم می‌شود.
@@ -347,8 +352,8 @@ export class Renderer{
       const[px,py]=scr(tr.x,tr.y);
       if(px<-120||px>W+120||py<-120||py>H+120)continue;
       if(near){
-        drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t);
-        if(this.zoom>=0.45)this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0),px,py+ppu*1.35*0.72,'#ffd166',ppu);
+        drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,Boolean(tr.ownerPlayerId));
+        if(this.zoom>=0.45)this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0)+(tr.ownerPlayerId?' • 👑 تصرف‌شده':''),px,py+ppu*1.35*0.72,'#ffd166',ppu);
       }else{
         c.fillStyle=tr.color||'#a03a3a';c.strokeStyle='rgba(0,0,0,.65)';c.lineWidth=1.5;
         c.beginPath();c.arc(px,py,Math.max(4,ppu*0.85),0,7);c.fill();c.stroke();
