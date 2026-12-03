@@ -223,12 +223,12 @@ function cleanLegacyPlayerState(input,current={}) {
   for(const [bar,queueRaw] of Object.entries(rawTraining)){
     if(!barracks.has(bar)||!Array.isArray(queueRaw)||queueRaw.length>20) throw new Error("invalid_training_queue");
     let cursor=now;
-    training[bar]=queueRaw.map(item=>{
+    training[bar]=queueRaw.map((item,index)=>{
       const tid=String(item?.tid||""),count=Number(item?.count),total=Number(item?.total??item?.left),left=Number(item?.left??total);
       if(!(tid in TROOPS)||!Number.isSafeInteger(count)||count<1||count>500000||
          !Number.isFinite(total)||total<1||!Number.isFinite(left)||left<0||left>total)
         throw new Error("invalid_training_item");
-      const duration=training[bar].length===0?left:total;
+      const duration=index===0?left:total;
       const startedAt=cursor;
       cursor+=duration*1000;
       return {tid,count,left:Math.ceil(duration),total:Math.ceil(total),
