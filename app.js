@@ -271,6 +271,27 @@ window.launch=async(targetId)=>{
     }catch(error){toast('لشکرکشی ناموفق بود: '+(error?.message||'خطای سرور'));}
     return;
   }
+  if(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&ONLINE?.api?.attackNpc){
+    if(detailCamp)return toast('برای لشکرکشی آنلاین به قبایل، فعلاً باید از قلعه اصلی اعزام کنی.');
+    if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
+    if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
+    try{
+      const result=await ONLINE.api.attackNpc(tr.id,army);
+      if(!result?.ok||!result.march?.id)return toast('لشکرکشی به قبیله ثبت نشد');
+      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
+      spendEnergy(S,cost);
+      if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
+      const m=result.march,seconds=Number(m.seconds_left)||60;
+      S.marches.push({id:m.id,serverManaged:true,army:{...army},sentArmy:{...army},target:tr.id,targetName:tr.name,
+        tx:tr.x,ty:tr.y,hx:o.x,hy:o.y,route:[{x:o.x,y:o.y},{x:tr.x,y:tr.y}],
+        travelLeft:seconds,travelTotal:seconds,status:'traveling'});
+      addLog(S,'info','🚩 لشکر به سوی '+tr.name+' حرکت کرد — '+formatDuration(seconds));
+      save(S);updTop();selTroops={};detailCamp=null;openSheet('attack');
+      toast('🚩 لشکرکشی به قبیله ثبت شد؛ نبرد در سرور حل می‌شود');
+      await refreshOnlineMap();
+    }catch(error){toast('حمله به قبیله ناموفق بود: '+(error?.message||'خطای سرور'));}
+    return;
+  }
   if(shieldActive(S)&&!confirm('🛡 جادوی محافظت فعال است. اگر حمله کنی شیلدت از بین می‌رود. ادامه می‌دهی؟'))return;
   if(!spendEnergy(S,cost))return toast('⚡ انرژی امروز کافی نیست ('+cost+' لازم، '+S.energy.v+' مانده)');
   if(camp)camp.army={};else for(const tid in army)S.troops[tid]-=army[tid];
@@ -1264,7 +1285,7 @@ async function refreshOnlineMap(){
       const serverRows=(live.marches||[]).map(m=>{
         const left=Math.max(0,Number(m.seconds_left)||0),total=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
         const returning=m.status==='returning';
-        return{id:m.id,serverManaged:true,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'قلعه بازیکن'):(m.attacker_name||'مهاجم')),
+        return{id:m.id,serverManaged:true,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id||m.target_npc_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'هدف'):(m.attacker_name||'مهاجم')),
           tx:Number(returning?m.origin_x:m.target_x),ty:Number(returning?m.origin_y:m.target_y),
           hx:Number(m.origin_x),hy:Number(m.origin_y),route:Array.isArray(m.route)?m.route:[],
           travelLeft:left,travelTotal:total,returning,status:m.status,incoming:m.attacker_player_id!==ONLINE.player.id};
@@ -1278,6 +1299,23 @@ async function refreshOnlineMap(){
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     const map=await ONLINE.api.map('main');
+    try{
+      let npcData=await ONLINE.api.npcSettlements();
+      if(npcData.bootstrapRequired&&Array.isArray(S.tribes)&&S.tribes.length===CASTLE_COUNT){
+        npcData=await ONLINE.api.bootstrapNpcSettlements(S.tribes.map(t=>({id:t.id,x:t.x,y:t.y,level:t.level})));
+      }
+      if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
+        const byId=new Map(npcData.settlements.map(t=>[t.id,t]));
+        for(const tribe of S.tribes||[]){
+          const saved=byId.get(String(tribe.id));if(!saved)continue;
+          tribe.x=Number(saved.x);tribe.y=Number(saved.y);tribe.level=Number(saved.level)||tribe.level;
+          tribe.wall=Number(saved.wall)||0;tribe.garrison=saved.garrison||tribe.garrison;
+          tribe.power=armyPower(tribe.garrison);tribe.loot=saved.loot||{};
+          tribe.ownerPlayerId=saved.owner_player_id||null;tribe.serverManaged=true;
+        }
+        save(S);
+      }
+    }catch(npcError){console.warn('online_npc_refresh_failed',npcError?.message||npcError);}
     const spots=window.__RISE_PLAYER_SPOTS__||[];
     R.otherPlayers=(map.players||[])
       .filter(p=>p.player_id!==ONLINE.player.id)
