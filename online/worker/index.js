@@ -137,13 +137,18 @@ function effectiveArmy(state) {
 }
 function cleanCommanderState(input,keepLevel,fallback={}) {
   const raw=input&&typeof input==="object"?input:(fallback&&typeof fallback==="object"?fallback:{});
-  const unlocked=[...new Set((Array.isArray(raw.unlocked)?raw.unlocked:[]).filter(id=>typeof id==="string"&&CMD[id]))].slice(0,4);
-  const granted=[10,20,30].filter(level=>keepLevel>=level);
-  const earned=1+granted.length;
+  // Preserve unlocks and milestone grants already recorded by the server.
+  // Older online player snapshots may have a stale keep level even though
+  // commander unlocks were previously validated and persisted.
+  const trustedUnlocked=[...new Set((Array.isArray(fallback?.unlocked)?fallback.unlocked:[]).filter(id=>typeof id==="string"&&CMD[id]))];
+  const trustedGranted=[...new Set((Array.isArray(fallback?.granted)?fallback.granted:[]).map(Number).filter(level=>[10,20,30].includes(level)))];
+  const unlocked=[...new Set([...trustedUnlocked,...(Array.isArray(raw.unlocked)?raw.unlocked:[]).filter(id=>typeof id==="string"&&CMD[id])])].slice(0,4);
+  const granted=[10,20,30].filter(level=>keepLevel>=level||trustedGranted.includes(level));
+  const earned=Math.max(1+granted.length,trustedUnlocked.length);
   if(unlocked.length>earned)throw new Error("commander_token_limit");
   const levels={};
   for(const id of unlocked) {
-    const value=Number(raw.levels?.[id]??1);
+    const value=Number(raw.levels?.[id]??fallback?.levels?.[id]??1);
     if(!Number.isSafeInteger(value)||value<1||value>10)throw new Error("invalid_commander_level");
     levels[id]=value;
   }
