@@ -570,15 +570,38 @@ const lootList=l=>{const e=Object.entries(l||{}).filter(([k,v])=>v>0&&ICO[k]);re
 window.setRepFilter=k=>{repFilter=k;repId=null;msgsTab='reports';renderSheet();};
 window.openReport=id=>{repId=id;msgsTab='report';renderSheet();};
 window.closeReport=()=>{repId=null;msgsTab='reports';renderSheet();};
+let serverWarReports=[],serverWarReportsLoaded=false,serverWarReportsLoading=false;
 function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
   if(msgsTab==='report'){const e=(S.log||[]).find(x=>repKey(x)===repId);
     if(!e){msgsTab='reports';}
     else{B.innerHTML=h+renderReportDetail(e);return;}}
-  const fl='<div class="seg">'+[['battle','⚔ نبردها'],['all','📋 همه رویدادها']].map(([k,l])=>'<button class="'+(repFilter===k?'on':'')+'" onclick="setRepFilter(\''+k+'\')">'+l+'</button>').join('')+'</div>';
+  const fl='<div class="seg">'+[['battle','⚔ نبردها'],['all','📋 همه رویدادها']].map(([k,l])=>'<button class="'+(repFilter===k?'on':'')+'" onclick="setRepFilter(\\''+k+'\\')">'+l+'</button>').join('')+'</div>';
   const L=(S.log||[]).filter(e=>repFilter==='all'||e.d);
-  h+=fl+(L.length?L.map(e=>'<div class="msg sys rep-'+e.kind+'"'+(e.d?' style="cursor:pointer" onclick="openReport(\''+repKey(e)+'\')"':'')+'>'+e.text+(e.d?' <span class="chip">جزئیات ›</span>':'')
-    +'<br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(e.t)+'</span></div>').join(''):'<div class="card">هنوز گزارشی نیست.</div>');
-  B.innerHTML=h;}
+  h+=fl+(L.length?L.map(e=>'<div class="msg sys rep-'+e.kind+'"'+(e.d?' style="cursor:pointer" onclick="openReport(\\''+repKey(e)+'\\')"':'')+'>'+e.text+(e.d?' <span class="chip">جزئیات ›</span>':'')
+    +'<br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(e.t)+'</span></div>').join(''):'<div class="card">هنوز گزارش محلی ثبت نشده.</div>');
+  if(ONLINE?.api?.battleReports){
+    h+='<div class="card hero"><div class="bhead"><b>🌐 گزارش‌های نبرد آنلاین</b><button class="btn sm ghost" onclick="refreshServerWarReports()">↻ تازه‌سازی</button></div>';
+    h+=serverWarReports.length?serverWarReports.map(r=>{
+      const won=r.outcome==='attacker_win',mine=r.attacker_player_id===ONLINE.player?.id;
+      const title=mine?'حمله‌ی شما به '+(r.defender_name||r.target_npc_id||'هدف'):'دفاع در برابر '+(r.attacker_name||'مهاجم');
+      const sent=troopList(r.attacker_sent),lossA=troopList(r.attacker_losses),lossD=troopList(r.defender_losses);
+      return '<div class="msg sys"><b>'+escSocial(title)+'</b><br><span class="chip">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span>'
+        +'<div class="q">🚩 اعزام: '+sent+'<br>🩸 تلفات مهاجم: '+lossA+'<br>🛡 تلفات مدافع: '+lossD
+        +(r.loot&&Object.keys(r.loot).length?'<br>🎁 غنیمت: '+lootList(r.loot):'')+'</div>'
+        +'<span style="font-size:10.5px;color:var(--dim)">'+fmtT(r.created_at)+'</span></div>';
+    }).join(''):'<div class="q">'+(serverWarReportsLoaded?'هنوز نبرد آنلاین ثبت نشده.':'در حال دریافت گزارش‌ها…')+'</div>';
+    h+='</div>';
+  }
+  B.innerHTML=h;
+  if(ONLINE?.api?.battleReports&&!serverWarReportsLoaded&&!serverWarReportsLoading)refreshServerWarReports();
+}
+window.refreshServerWarReports=async function(){
+  if(!ONLINE?.api?.battleReports||serverWarReportsLoading)return;
+  serverWarReportsLoading=true;
+  try{const result=await ONLINE.api.battleReports(30);serverWarReports=Array.isArray(result.reports)?result.reports:[];serverWarReportsLoaded=true;}
+  catch(error){toast('گزارش‌های آنلاین دریافت نشد: '+(error?.message||'خطای سرور'));}
+  finally{serverWarReportsLoading=false;if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();}
+};
 function renderReportDetail(e){const d=e.d||{};
   const title={attack:'🏰 حمله به قلعه',site:'💎 غارت گنج/غار',raid:'🔥 حمله دشمن به قلعه‌ی تو',boss:'🗿 ضربه به غول آخر فصل',ambush:'⛺ کمین کمپ'}[d.type]||'⚔ نبرد';
   const res=d.type==='boss'?'<span style="color:var(--gold)">💥 '+fmt(d.damage)+' امتیاز</span>':d.win?'<span style="color:var(--green)">✅ پیروزی</span>':'<span style="color:var(--red)">❌ شکست</span>';
