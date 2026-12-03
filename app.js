@@ -59,8 +59,9 @@ function hydrateOnlinePlayerState(local,remote){
     const finish=Date.parse(q.finishAt),start=Date.parse(q.startedAt),total=Number(q.total)||Math.max(1,(finish-start)/1000);
     return {...q,total,left:Number.isFinite(finish)?(i===0?Math.max(0,(finish-now)/1000):total):Math.max(0,Number(q.left)||0)};
   });
-  const state={...local,...remote,...preserve,upgrades,training,
-    marches:(local.marches||[]).filter(m=>!m.serverManaged),
+  const state={...local,...remote,...preserve,
+    resources:{...(local.resources||{}),...(remote.resources||{}),gold:Number(local.resources?.gold)||0},
+    upgrades,training,marches:(local.marches||[]).filter(m=>!m.serverManaged),
     lastTickAt:Date.parse(remote.lastTickAt)||now};
   return state;
 }
