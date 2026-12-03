@@ -704,10 +704,10 @@ async function settleDueNpcTribeWars(env) {
       for(const [kind,count] of Object.entries(result.attackerSurvivors))from[kind]=(Number(from[kind])||0)+count;
       const respawn=armyCount(result.defenderSurvivors)===0;
       await sql.query(
-        "WITH done AS (UPDATE npc_marches SET status='resolved',result=$2::jsonb WHERE id=$1::uuid AND status='traveling' RETURNING id,world_id,from_npc_id,to_npc_id), "+
-        "src AS (UPDATE npc_settlements n SET garrison=$3::jsonb,respawn_at=CASE WHEN $6::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id), "+
+        "WITH done AS (UPDATE npc_marches SET status='resolved',result=$2::jsonb WHERE npc_marches.id=$1::uuid AND npc_marches.status='traveling' RETURNING npc_marches.id AS march_id,npc_marches.world_id,npc_marches.from_npc_id,npc_marches.to_npc_id), "+
+        "src AS (UPDATE npc_settlements n SET garrison=$3::jsonb,respawn_at=CASE WHEN $6::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id AS source_id), "+
         "dst AS (UPDATE npc_settlements n SET garrison=$4::jsonb,respawn_at=CASE WHEN $5::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() "+
-        "FROM done d WHERE n.world_id=d.world_id AND n.id=d.to_npc_id RETURNING n.id) SELECT id FROM done",
+        "FROM done d WHERE n.world_id=d.world_id AND n.id=d.to_npc_id RETURNING n.id AS target_id) SELECT done.march_id FROM done",
         [march.id,JSON.stringify({win:result.win,attackerLosses:result.attackerLosses,defenderLosses:result.defenderLosses}),
          JSON.stringify(from),JSON.stringify(result.defenderSurvivors),respawn,armyCount(from)===0]
       );
