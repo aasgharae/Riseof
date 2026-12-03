@@ -204,11 +204,12 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   const now=Date.now(),nowIso=new Date(now).toISOString();
   const rawResources=input.resources&&typeof input.resources==="object"?input.resources:(current.resources||{});
   const resources={};
+  const serverResourcesEstablished=!!current.lastTickAt||["food","wood","stone","iron"].some(key=>Number(current.resources?.[key]??100000)!==100000);
   for(const key of ["food","wood","stone","iron"]){
     const n=Number(rawResources[key]??0);
     if(!Number.isFinite(n)||n<0||n>1e12) throw new Error("invalid_resource_amount");
     const old=Number(current.resources?.[key])||0;
-    resources[key]=Math.floor(mergeExisting?Math.max(n,old):n);
+    resources[key]=Math.floor(mergeExisting&&serverResourcesEstablished?Math.max(n,old):n);
   }
   const rawTroops=input.troops&&typeof input.troops==="object"?input.troops:(current.troops||{});
   const mergedTroops={...rawTroops};
