@@ -251,7 +251,9 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   if(rawUpgrades.length>50) throw new Error("invalid_upgrade_queue");
   const upgrades=rawUpgrades.map(u=>{
     const id=String(u?.id||""),building=buildings.find(b=>b.id===id);
-    const left=Number(u?.left??Math.max(0,(Date.parse(u?.finishAt)-now)/1000));
+    const finish=Date.parse(u?.finishAt);
+    const storedLeft=Number(u?.left??Math.max(0,(finish-now)/1000));
+    const left=Number.isFinite(finish)?Math.min(storedLeft,Math.max(0,(finish-now)/1000)):storedLeft;
     const total=Number(u?.total??Math.max(1,left));
     if(!building||!Number.isFinite(left)||left<0||!Number.isFinite(total)||total<1||left>total)
       throw new Error("invalid_upgrade_item");
@@ -277,7 +279,8 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
       const tid=String(item?.tid||""),count=Number(item?.count);
       const finish=Date.parse(item?.finishAt),start=Date.parse(item?.startedAt);
       const total=Number(item?.total??((finish-start)/1000));
-      const left=Number(item?.left??(index===0?(finish-now)/1000:total));
+      const storedLeft=Number(item?.left??(index===0?Math.max(0,(finish-now)/1000):total));
+      const left=Number.isFinite(finish)?Math.min(storedLeft,index===0?Math.max(0,(finish-now)/1000):total):storedLeft;
       if(!Object.prototype.hasOwnProperty.call(TROOPS,tid)||!Number.isSafeInteger(count)||count<1||count>500000||
          !Number.isFinite(total)||total<1||!Number.isFinite(left)||left<0||left>total)
         throw new Error("invalid_training_item");
