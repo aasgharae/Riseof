@@ -1317,6 +1317,13 @@ async function refreshOnlineMap(){
         npcData=await ONLINE.api.bootstrapNpcSettlements(S.tribes.map(t=>({id:t.id,x:t.x,y:t.y,level:t.level})));
       }
       serverTerritories=Array.isArray(npcData.territories)?npcData.territories:[];
+      const freshState=await ONLINE.api.snapshot('main');
+      const remoteState=freshState?.snapshot?.state;
+      if(remoteState){
+        S.wounded=remoteState.wounded||{};
+        S.healing=Array.isArray(remoteState.healing)?remoteState.healing:[];
+        if(remoteState.cmd)S.cmd=remoteState.cmd;
+      }
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
         const byId=new Map(npcData.settlements.map(t=>[t.id,t]));
         for(const tribe of S.tribes||[]){
