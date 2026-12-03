@@ -1310,20 +1310,25 @@ function reconcileOnlineArmy(serverTroops){
   save(S);
 }
 async function claimServerLoot(){
-  // Loot is credited server-side to a copy of the state the client never reads, so the client claims it from the report once.
   try{
-    const res=await ONLINE.api.battleReports(30),reports=Array.isArray(res.reports)?res.reports:[];
-    serverWarReports=reports;serverWarReportsLoaded=true;
-    S.claimedReports=Array.isArray(S.claimedReports)?S.claimedReports:[];
-    const claimed=new Set(S.claimedReports),total={};let got=0;
-    for(const r of reports){
-      if(r.attacker_player_id!==ONLINE.player.id||claimed.has(r.id))continue;
-      claimed.add(r.id);
-      if(Date.now()-new Date(r.created_at).getTime()>3*86400000)continue;
-      for(const k of['food','wood','stone','iron']){const n=Math.max(0,Math.floor(Number(r.loot?.[k])||0));if(n){S.resources[k]=(Number(S.resources[k])||0)+n;total[k]=(total[k]||0)+n;got+=n;}}
+    // The server atomically marks every eligible report as claimed; local storage is display-only.
+    const result=await ONLINE.api.claimBattleLoot();
+    const loot=result.loot&&typeof result.loot==='object'?result.loot:{};
+    const total={};let got=0;
+    for(const k of ['food','wood','stone','iron']){
+      const n=Math.max(0,Math.floor(Number(loot[k])||0));
+      if(n){S.resources[k]=(Number(S.resources[k])||0)+n;total[k]=n;got+=n;}
     }
-    S.claimedReports=[...claimed].slice(-300);
-    if(got){const txt=Object.entries(total).map(([k,n])=>fmt(n)+ICO[k]).join(' ');addLog(S,'win','🎁 غنیمت نبرد آنلاین به انبار رسید: '+txt);toast('🎁 غنیمت دریافت شد: '+txt);}
+    const ids=Array.isArray(result.claimedReportIds)?result.claimedReportIds:[];
+    if(ids.length){
+      S.claimedReports=Array.isArray(S.claimedReports)?S.claimedReports:[];
+      S.claimedReports=[...new Set([...S.claimedReports,...ids])].slice(-500);
+    }
+    if(got){
+      const txt=Object.entries(total).map(([k,n])=>fmt(n)+ICO[k]).join(' ');
+      addLog(S,'win','🎁 غنیمت نبرد آنلاین به انبار رسید: '+txt);
+      toast('🎁 غنیمت دریافت شد: '+txt);
+    }
     save(S);updTop();
     if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();
   }catch(e){console.warn('online_loot_claim_failed',e?.message||e);}
