@@ -327,3 +327,15 @@ test('online war endpoints enforce server army capacity and apply class counters
   assert.match(engine,/attackerCounter=1,defenderCounter=1/);
   assert.match(engine,/modifiedArmyPower\(atkArmy,attackerMods,defArmy\)\*Math\.max/);
 });
+
+
+test('hospital wounds and active treatment queues synchronize without losing server battle casualties',()=>{
+  assert.match(worker,/function cleanHospitalState/);
+  assert.match(worker,/hospital_capacity_exceeded/);
+  assert.match(worker,/body\.hospital&&typeof body\.hospital==="object"/);
+  assert.match(worker,/\'{wounded}\'/);
+  assert.match(worker,/\'{healing}\'/);
+  assert.match(app,/async function syncHospitalOnline/);
+  assert.match(app,/hospital:\{wounded:S\.wounded\|\|\{\},healing:S\.healing\|\|\[\]\}/);
+  assert.match(app,/syncHospitalOnline\(\)/);
+});
