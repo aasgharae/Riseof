@@ -668,6 +668,31 @@ export default {
         return json({ok:true,win,attackerPower:attackPower,defenderPower,attackerLosses,attackerSurvivors,defenderLosses,
           defenderName:enemy.display_name||"فرمانروا",defenderRemaining:Object.values(defenderAfter).reduce((a,b)=>a+b,0),kills:win?defenderLossCount:0},200,cors);
       }
+      if (url.pathname === "/api/game/profile/castle-position" && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const body = await request.json().catch(()=>({}));
+        const x = Number(body.x), y = Number(body.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y) || x < 3 || y < 3 || x > 797 || y > 557 ||
+            Math.abs((x % 1) - 0.5) > 0.001 || Math.abs((y % 1) - 0.5) > 0.001) {
+          return json({error:"invalid_castle_position"},400,cors);
+        }
+        const sql = neon(env.DATABASE_URL);
+        const rows = await sql.query(
+          "WITH me AS MATERIALIZED (SELECT p.id,p.world_id FROM players p JOIN worlds w ON w.id=p.world_id " +
+          "WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' FOR UPDATE), " +
+          "changed AS (UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{homePos}'," +
+          "jsonb_build_object('x',$2::double precision,'y',$3::double precision),true),last_active_at=now() " +
+          "FROM me WHERE p.id=me.id AND NOT EXISTS (SELECT 1 FROM players other JOIN me m ON other.world_id=m.world_id " +
+          "WHERE other.id<>m.id AND other.state ? 'homePos' " +
+          "AND sqrt(power(((other.state->'homePos'->>'x')::double precision)-$2::double precision,2)+" +
+          "power(((other.state->'homePos'->>'y')::double precision)-$3::double precision,2))<8) " +
+          "RETURNING p.state->'homePos' AS position) SELECT position FROM changed",
+          [user.id,x,y]
+        );
+        if (!rows.length) return json({error:"castle_location_occupied"},409,cors);
+        return json({ok:true,position:rows[0].position},200,cors);
+      }
       if (url.pathname === "/api/game/profile/castle-skin" && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({error:"unauthorized"},401,cors);
