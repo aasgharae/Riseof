@@ -258,3 +258,21 @@ test('online clients do not run the legacy local NPC war engine',()=>{
   assert.match(app,/if\(!ONLINE\?\.api\)\{\s*if\(tickN%5===0\)npcTick/s);
   assert.match(app,/if\(!ONLINE\?\.api\)\{\s*for\(const m of\[\.\.\.S\.npcMarches\]\)/s);
 });
+
+
+test('NPC factions wage persistent server wars and defeated settlements respawn stronger',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/013_npc_ai_raids.sql',import.meta.url),'utf8');
+  assert.match(migration,/next_tribe_war_at/);
+  assert.match(worker,/async function launchNpcTribeWars/);
+  assert.match(worker,/async function settleDueNpcTribeWars/);
+  assert.match(worker,/INSERT INTO npc_marches\(world_id,from_npc_id,to_npc_id,army/);
+  assert.match(worker,/async function respawnDueNpcSettlements/);
+  assert.match(worker,/runNpcWarEngine\(env\)/);
+});
+
+test('territory ownership is computed from the actual majority and rewards are server-side',()=>{
+  assert.match(worker,/WITH majority AS \(SELECT n\.faction_id,n\.owner_player_id/);
+  assert.match(worker,/t\.owner_player_id IS DISTINCT FROM c\.owner_player_id/);
+  assert.match(worker,/resources,food/);
+  assert.match(worker,/resources,iron/);
+});
