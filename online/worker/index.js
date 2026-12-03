@@ -1266,12 +1266,13 @@ export default {
         if (!Number.isSafeInteger(level) || level < 1 || level > 30) return json({error:"invalid_keep_level"},400,cors);
         const sql = neon(env.DATABASE_URL);
         const pendingRows = await sql.query(
-          "SELECT p.state->'pvpPendingDelta' AS delta,p.state->'cmd' AS cmd FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
+          "SELECT p.state->'pvpPendingDelta' AS delta,p.state->'cmd' AS cmd,p.state AS state FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
           [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main"]
         );
         const pending = pendingRows[0]?.delta || {};
         let commanders;
-        try{commanders=cleanCommanderState(body.commanders,level,pendingRows[0]?.cmd||{});}
+        const serverKeep=Number((pendingRows[0]?.state?.buildings||[]).find(b=>b.type==="keep")?.level)||1;
+        try{commanders=cleanCommanderState(body.commanders,serverKeep,pendingRows[0]?.cmd||{});}
         catch(error){return json({error:error.message},400,cors);}
         for (const [kind,deltaRaw] of Object.entries(pending)) if (kind in allowedPower) troops[kind]=Math.max(0,(troops[kind]||0)+Number(deltaRaw||0));
         power = Object.entries(troops).reduce((sum,[kind,count])=>sum+count*allowedPower[kind],0);
