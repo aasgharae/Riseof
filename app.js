@@ -248,9 +248,28 @@ window.launch=async(targetId)=>{
   if(!path.ok)return toast('⛔ مسیر زمینی قابل عبور تا این قلعه پیدا نشد');
   const cost=energyCost(S,cmd);
   if(tr.isRealPlayer){
-    if(!ONLINE?.api?.pvpAttack)return toast('اتصال نبرد آنلاین در دسترس نیست');
+    if(!ONLINE?.api?.createMarch)return toast('سامانه لشکرکشی آنلاین در دسترس نیست');
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
+    try{
+      const result=await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
+      if(!result?.ok||!result.march?.id)return toast('لشکرکشی ثبت نشد');
+      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
+      spendEnergy(S,cost);
+      if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
+      const m=result.march;
+      S.marches.push({id:m.id,serverManaged:true,army:{...army},target:tr.id,targetName:tr.name,
+        tx:tr.x,ty:tr.y,hx:o.x,hy:o.y,route:[{x:o.x,y:o.y},{x:tr.x,y:tr.y}],
+        travelLeft:Number(m.seconds_left)||Number(result.seconds)||60,
+        travelTotal:Number(m.seconds_left)||Number(result.seconds)||60,status:'traveling'});
+      addLog(S,'info','🚩 لشکر به سوی قلعه '+tr.name+' حرکت کرد — '+formatDuration(m.seconds_left||result.seconds||60));
+      save(S);updTop();selTroops={};detailCamp=null;openSheet('attack');
+      toast('🚩 لشکرکشی ثبت شد؛ نیروها پس از رسیدن در سرور می‌جنگند');
+      await refreshOnlineMap();
+    }catch(error){toast('لشکرکشی ناموفق بود: '+(error?.message||'خطای سرور'));}
+    return;
+  }
+  if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
       const result=await ONLINE.api.pvpAttack(tr.playerId||tr.id,army);
       if(!result?.ok)return toast('نبرد ثبت نشد');
@@ -318,6 +337,7 @@ window.speedMarch=async(idx)=>{const m=S.marches[idx];if(!m)return;
   m.travelLeft=0;save(S);updTop();toast('⚡ لشکر فوری رسید (-'+gc+'🪙)');};window.cancelMarch=(idx)=>{const m=S.marches[idx];if(!m)return;
   for(const tid in m.army)S.troops[tid]=(S.troops[tid]||0)+m.army[tid];
   S.marches.splice(idx,1);save(S);renderSheet();toast('لشکر فراخوانده شد');};
+window.recallServerMarch=async(id)=>{try{await ONLINE.api.recallMarch(id);toast('↩ فرمان بازگشت لشکر ثبت شد');await refreshOnlineMap();renderSheet();}catch(e){toast('فراخوان ناموفق بود: '+(e?.message||'خطای سرور'));}};
 
 const ICO={food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'};
 const mulNote=(m)=>m>=1.15?' • 🎯 تقابل به نفع تو ×'+m.toFixed(2):m<=0.88?' • ⚠ تقابل بر ضد تو ×'+m.toFixed(2):'';
@@ -754,9 +774,10 @@ if(cur==='attack'){
     +(S.camps.length?S.camps.map(k=>'<div class="q">'+(k.field?'🚩 موضع':'⛺ کمپ')+' '+(k.cmdIcon||'')+' '+(k.cmd?CMD[k.cmd].name:'')+' • 👥'+fmt(armyCount(k.army))+' <button class="btn sm" onclick="useCamp(\''+k.id+'\')">⚔ حمله از موضع</button> <button class="btn sm ghost" onclick="recallCamp(\''+k.id+'\')">↩ فراخوان</button></div>').join('')
       :'<div class="q">با لشکر و فرمانده در یک نقطه‌ی خالی کمپ بزن: لشکرهای دشمن که از کنارش رد شوند کمین می‌شوند و حمله از کمپ سریع‌تر و غافلگیرانه است.</div>')+'</div>';
   for(const r of S.incoming)h+='<div class="card danger"><b>⚠️ حمله دشمن: '+r.name+'</b><div class="q">⏱ '+formatDuration(r.left)+' تا رسیدن • 👥'+fmt(armyCount(r.army))+' ⚔'+fmt(r.power)+' — دفاع شما ⚔'+fmt(armyPower(S.troops))+'</div></div>';
-  h+=S.marches.map((m,i)=>{const tr=getTarget(m.target);
+  h+=S.marches.map((m,i)=>{const tr=getTarget(m.target),name=m.targetName||tr?.name||'هدف';
+    if(m.serverManaged)return '<div class="card"><b>'+(m.returning?'🏳️ بازگشت':'🚩 لشکرکشی')+' — '+name+'</b> — '+formatDuration(m.travelLeft)+' • 👥'+fmt(armyCount(m.army))+' ⚔'+fmt(armyPower(m.army))+' <span class="q">ثبت‌شده در سرور</span> '+(!m.returning&&!m.incoming?'<button class="btn sm ghost" onclick="recallServerMarch(\''+m.id+'\')">↩ فراخوان</button>':'')+'</div>';
     if(m.returning)return '<div class="card"><b>🏳️ بازگشت به خانه</b> — 👥'+fmt(armyCount(m.army))+' • '+formatDuration(m.travelLeft)+' <button class="btn sm" onclick="speedMarch('+i+')">⚡ '+speedCost(m.travelLeft)+'🪙</button></div>';
-    return '<div class="card"><b>🎯 '+(tr?.name||'هدف')+'</b> — '+formatDuration(m.travelLeft)+' • 👥'+fmt(armyCount(m.army))+' ⚔'+fmt(armyPower(m.army))+' <button class="btn sm" onclick="speedMarch('+i+')">⚡ '+speedCost(m.travelLeft)+'🪙</button> <button class="btn sm ghost" onclick="cancelMarch('+i+')">فراخوان</button></div>';}).join('');
+    return '<div class="card"><b>🎯 '+name+'</b> — '+formatDuration(m.travelLeft)+' • 👥'+fmt(armyCount(m.army))+' ⚔'+fmt(armyPower(m.army))+' <button class="btn sm" onclick="speedMarch('+i+')">⚡ '+speedCost(m.travelLeft)+'🪙</button> <button class="btn sm ghost" onclick="cancelMarch('+i+')">فراخوان</button></div>';}).join('');
   h+='<div class="seg">'
     +'<button class="'+(atkSort==='near'?'on':'')+'" onclick="setAtkSort(\'near\')">📏 نزدیک</button>'
     +'<button class="'+(atkSort==='weak'?'on':'')+'" onclick="setAtkSort(\'weak\')">🐣 ضعیف</button>'
@@ -1209,22 +1230,24 @@ R.onTap=(hit)=>{
 $('btnView').onclick=()=>window.toggleView();
 
 // فهرست قلعه‌های بازیکنان واقعی هر ۱۵ ثانیه از سرور تازه می‌شود.
+function onlineOwnedArmy(){
+  const total=ownedArmy(S);
+  for(const m of S.marches||[])if(m.serverManaged)for(const [tid,n] of Object.entries(m.army||{}))total[tid]=Math.max(0,(total[tid]||0)-n);
+  return total;
+}
 function onlineLeaderboardPayload(){
   const keep=S.buildings.find(b=>b.type==='keep')?.level||1;
-  return{troops:ownedArmy(S),kills:Number(S.kills)||0,level:keep};
+  return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep};
 }
 function reconcileOnlineArmy(serverTroops){
   if(!serverTroops||typeof serverTroops!=='object')return;
-  const local=ownedArmy(S),ids=new Set([...Object.keys(local),...Object.keys(serverTroops)]);
+  const local=onlineOwnedArmy(),ids=new Set([...Object.keys(local),...Object.keys(serverTroops)]);
   for(const tid of ids){
     const delta=(Number(serverTroops[tid])||0)-(Number(local[tid])||0);
     if(delta>0)S.troops[tid]=(S.troops[tid]||0)+delta;
     else if(delta<0){
-      let remove=-delta,take=Math.min(remove,S.troops[tid]||0);S.troops[tid]=(S.troops[tid]||0)-take;remove-=take;
-      for(const group of [...(S.marches||[]),...(S.camps||[])]){
-        if(!remove)break;
-        const n=Math.min(remove,group.army?.[tid]||0);if(n){group.army[tid]-=n;remove-=n;}
-      }
+      const take=Math.min(-delta,S.troops[tid]||0);
+      S.troops[tid]=(S.troops[tid]||0)-take;
     }
   }
   save(S);
@@ -1237,6 +1260,19 @@ async function refreshOnlineMap(){
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     const map=await ONLINE.api.map('main');
+    try{
+      const live=await ONLINE.api.marches();
+      const serverRows=(live.marches||[]).map(m=>{
+        const left=Math.max(0,Number(m.seconds_left)||0),total=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
+        const returning=m.status==='returning';
+        return{id:m.id,serverManaged:true,army:m.army||{},target:m.target_player_id,targetName:returning?'بازگشت به قلعه':(m.defender_name||'قلعه بازیکن'),
+          tx:Number(returning?m.origin_x:m.target_x),ty:Number(returning?m.origin_y:m.target_y),
+          hx:Number(m.origin_x),hy:Number(m.origin_y),route:Array.isArray(m.route)?m.route:[],
+          travelLeft:left,travelTotal:total,returning,status:m.status,incoming:m.attacker_player_id!==ONLINE.player.id};
+      });
+      S.marches=[...(S.marches||[]).filter(m=>!m.serverManaged),...serverRows];
+      save(S);
+    }catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
     const spots=window.__RISE_PLAYER_SPOTS__||[];
     R.otherPlayers=(map.players||[])
       .filter(p=>p.player_id!==ONLINE.player.id)
@@ -1298,7 +1334,7 @@ setInterval(()=>{
   const hj=S.healing[0];
   if(hj){hj.left-=dt;if(hj.left<=0){S.troops[hj.tid]=(S.troops[hj.tid]||0)+hj.count;bump(S,'healed',hj.count);S.healing.shift();
     addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');}}
-  for(const m of[...S.marches]){m.travelLeft-=dt;
+  for(const m of[...S.marches]){if(m.serverManaged)continue;m.travelLeft-=dt;
     if(m.travelLeft<=0){S.marches=S.marches.filter(x=>x!==m);
       if(m.returning){const kc=m.toCamp&&S.camps.find(k=>k.id===m.toCamp),dst=kc?kc.army:S.troops;for(const tid in m.army)dst[tid]=(dst[tid]||0)+m.army[tid];
         addLog(S,'info',kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');toast(kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');}
