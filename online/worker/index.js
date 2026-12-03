@@ -314,25 +314,45 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   const kills=mergeExisting?Math.max(incomingKills,Number(current.kills)||Number(current.leaderboard?.kills)||0):incomingKills;
   if(!Number.isSafeInteger(kills)||kills<0||kills>1000000000) throw new Error("invalid_kills");
   const statsRaw=input.stats&&typeof input.stats==="object"?input.stats:(current.stats||{}),stats={};
-  for(const [key,value] of Object.entries(statsRaw).slice(0,100)){
-    const n=Number(value);if(typeof key==="string"&&key.length<=64&&Number.isSafeInteger(n)&&n>=0&&n<=1000000000)stats[key]=n;
+  const statsKeys=new Set([...Object.keys(current.stats||{}),...Object.keys(statsRaw)]);
+  for(const key of [...statsKeys].slice(0,100)){
+    const incoming=Number(statsRaw[key]??0),old=Number(current.stats?.[key]??0),n=mergeExisting?Math.max(incoming,old):incoming;
+    if(typeof key==="string"&&key.length<=64&&Number.isSafeInteger(n)&&n>=0&&n<=1000000000)stats[key]=n;
   }
-  const questsRaw=input.quests&&typeof input.quests==="object"?input.quests:(current.quests||{});
-  const cleanQuestList=list=>(Array.isArray(list)?list.slice(0,12):[]).map(q=>{
+  const questsInput=input.quests&&typeof input.quests==="object"?input.quests:(current.quests||{});
+  const questsOld=current.quests&&typeof current.quests==="object"?current.quests:{};
+  const questsRaw=mergeExisting?{
+    day:questsInput.day||questsOld.day,week:questsInput.week||questsOld.week,
+    daily:(Array.isArray(questsInput.daily)&&questsInput.daily.length?questsInput.daily:questsOld.daily)||[],
+    weekly:(Array.isArray(questsInput.weekly)&&questsInput.weekly.length?questsInput.weekly:questsOld.weekly)||[],
+    ach:{...(questsOld.ach||{}),...(questsInput.ach||{})}
+  }:questsInput;
+  if(mergeExisting)for(const key of Object.keys(questsOld.ach||{}))questsRaw.ach[key]=Math.max(Number(questsRaw.ach[key])||0,Number(questsOld.ach[key])||0);
+  const cleanQuestList=list=>(Array.isArray(list)?list.slice(0,12):[]).map((q,index)=>{
     const reward={};for(const key of ["gold","food","wood","stone","iron"]){const n=Number(q?.reward?.[key]||0);if(!Number.isFinite(n)||n<0||n>1e9)throw new Error("invalid_quest_reward");if(n)reward[key]=Math.floor(n);}
     const goal=Number(q?.goal),base=Number(q?.base);
     if(!Number.isFinite(goal)||goal<1||goal>1e9||!Number.isFinite(base)||base<0||base>1e9)throw new Error("invalid_quest_state");
-    return {key:String(q?.key||"").slice(0,64),goal:Math.floor(goal),ic:String(q?.ic||"").slice(0,16),
-      label:String(q?.label||"").slice(0,160),base:Math.floor(base),claimed:!!q?.claimed,reward};
+    const previous=mergeExisting?(questsOld.daily||[])[index]|| (questsOld.weekly||[])[index]:null;
+    return {key:String(q?.key||previous?.key||"").slice(0,64),goal:Math.floor(goal),ic:String(q?.ic||"").slice(0,16),
+      label:String(q?.label||"").slice(0,160),base:Math.floor(base),claimed:!!q?.claimed||!!previous?.claimed,reward};
   });
   const achRaw=questsRaw.ach&&typeof questsRaw.ach==="object"?questsRaw.ach:{},ach={};
   for(const [key,value] of Object.entries(achRaw).slice(0,100)){const n=Number(value);if(Number.isSafeInteger(n)&&n>=0&&n<=20)ach[String(key).slice(0,64)]=n;}
   const quests={day:String(questsRaw.day||"").slice(0,24),week:String(questsRaw.week||"").slice(0,24),
     daily:cleanQuestList(questsRaw.daily),weekly:cleanQuestList(questsRaw.weekly),ach};
-  const conquered=Math.max(0,Math.min(1000000000,Math.floor(Number(input.conquered??current.conquered)||0)));
+  const incomingConquered=Math.max(0,Math.min(1000000000,Math.floor(Number(input.conquered??current.conquered)||0)));
+  const conquered=mergeExisting?Math.max(incomingConquered,Number(current.conquered)||0):incomingConquered;
   const factionRaw=input.factionKills&&typeof input.factionKills==="object"?input.factionKills:(current.factionKills||{}),factionKills={};
-  for(const [key,value] of Object.entries(factionRaw).slice(0,32)){const n=Number(value);if(Number.isSafeInteger(n)&&n>=0&&n<=1e9)factionKills[String(key).slice(0,64)]=n;}
-  const rawCamps=Array.isArray(input.camps)?input.camps:(Array.isArray(current.camps)?current.camps:[]);
+  for(const key of [...new Set([...Object.keys(current.factionKills||{}),...Object.keys(factionRaw)])].slice(0,32)){
+    const incoming=Number(factionRaw[key]??0),old=Number(current.factionKills?.[key]??0),n=mergeExisting?Math.max(incoming,old):incoming;
+    if(Number.isSafeInteger(n)&&n>=0&&n<=1e9)factionKills[String(key).slice(0,64)]=n;
+  }
+  let rawCamps=Array.isArray(input.camps)?input.camps:(Array.isArray(current.camps)?current.camps:[]);
+  if(mergeExisting&&Array.isArray(current.camps)){
+    const byId=new Map(current.camps.map(c=>[String(c.id),c]));
+    for(const camp of rawCamps)byId.set(String(camp?.id),camp);
+    rawCamps=[...byId.values()];
+  }
   if(rawCamps.length>20)throw new Error("invalid_camps");
   const campIds=new Set(),camps=rawCamps.map(camp=>{
     const id=String(camp?.id||""),x=Number(camp?.x),y=Number(camp?.y),since=Number(camp?.since)||now;
