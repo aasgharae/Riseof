@@ -1351,6 +1351,7 @@ function onlineLeaderboardPayload(){
   return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep,commanders:S.cmd||{}};
 }
 let onlineStateVersion=Number(serverState?.stateVersion)||0;
+let onlineSyncedResources=onlineStateVersion>0?{...(serverState.resources||{})}:null;
 let onlineStateSyncBlocked=false,onlineStateSyncPromise=null;
 async function syncOnlineProgress(){
   if(!ONLINE?.api||onlineStateSyncBlocked)return null;
@@ -1361,15 +1362,24 @@ async function syncOnlineProgress(){
       const imported=await ONLINE.api.importLegacyState(onlineLegacyStatePayload(S));
       if(!imported?.state||Number(imported.state.stateVersion)<1)throw new Error('initial_state_import_failed');
       serverState=imported.state;onlineStateVersion=Number(imported.stateVersion)||Number(imported.state.stateVersion)||1;
+      onlineSyncedResources={...(serverState.resources||{})};
       S=hydrateOnlinePlayerState(S,serverState);window.__S=S;R.setState(S);save(S);
     }
     const state={
-      resources:{food:S.resources.food,wood:S.resources.wood,stone:S.resources.stone,iron:S.resources.iron},
       buildings:S.buildings,upgrades:S.upgrades,training:S.training,
       homePos:S.homePos,profile:S.profile,lastTickAt:S.lastTickAt
     };
-    const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion);
+    const resourceDelta={};
+    for(const key of ['food','wood','stone','iron']){
+      const baseline=Number(onlineSyncedResources?.[key]??S.resources[key]??0);
+      resourceDelta[key]=(Number(S.resources[key])||0)-baseline;
+    }
+    const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion,resourceDelta);
     onlineStateVersion=Number(saved.stateVersion)||onlineStateVersion+1;
+    if(saved.resources&&typeof saved.resources==='object'){
+      for(const key of ['food','wood','stone','iron'])S.resources[key]=Number(saved.resources[key])||0;
+      onlineSyncedResources={...saved.resources};save(S);updTop();
+    }
     return await ONLINE.api.syncLeaderboard({...onlineLeaderboardPayload(),hospital:{wounded:S.wounded||{},healing:S.healing||[]}});
   })().catch(error=>{
     if(error?.payload?.error==='state_version_conflict'){
