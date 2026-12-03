@@ -386,3 +386,13 @@ test('march settlement retries expired marches after concurrent player-state upd
   assert.match(worker,/arrives_at=now\(\)\+interval '30 seconds'/);
   assert.match(worker,/const returned=await sql\.query/);
 });
+
+test('legacy save migration does not let an empty client overwrite an existing local save and resource sync applies deltas',()=>{
+  assert.match(app,/hasPlayerProgress\(S\)/);
+  assert.match(app,/window\.__RISE_PENDING_SAVE_WARNING__/);
+  assert.match(app,/onlineSyncedResources/);
+  assert.match(worker,/const resourceDelta=body\.resourceDelta/);
+  assert.match(worker,/mergedResources\[key\]=Math\.max\(0,Math\.floor\(balance\+delta\)\)/);
+  assert.match(worker,/resources:next\.resources/);
+  assert.match(api,/resourceDelta/);
+});
