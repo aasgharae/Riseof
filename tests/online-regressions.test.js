@@ -175,3 +175,28 @@ test('online battle reports are visible in the in-game reports tab',()=>{
   assert.ok(app.includes('refreshServerWarReports'));
   assert.ok(app.includes('گزارش‌های نبرد آنلاین'));
 });
+
+
+test('server marches reconcile pending battle deltas before dispatch and settlement',()=>{
+  assert.match(worker,/function effectiveArmy\(state\)/);
+  assert.match(worker,/const available=effectiveArmy\(ownState\)/);
+  assert.match(worker,/const defState=defender\.state\|\|\{},defArmy=effectiveArmy\(defState\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.ownState,pvpPendingDelta:\{\}\},after\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army\)/);
+});
+
+test('health endpoint checks the full persistent march schema before reporting ready',()=>{
+  assert.match(worker,/AS npc_marches/);
+  assert.match(worker,/AS marches_request_id/);
+  assert.match(worker,/AS marches_route_columns/);
+  assert.match(worker,/AS marches_sent_army/);
+  assert.match(worker,/"npc_marches","game_territories","marches_request_id","marches_route_columns","marches_sent_army"/);
+});
+
+test('war migration prevents duplicate reports per march and indexes due marches',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/012_war_integrity.sql',import.meta.url),'utf8');
+  assert.match(migration,/UNIQUE INDEX IF NOT EXISTS idx_game_battle_reports_march_once/);
+  assert.match(migration,/ON game_battle_reports\(march_id\)/);
+  assert.match(migration,/idx_marches_due_status/);
+  assert.match(migration,/idx_npc_marches_world_due/);
+});
