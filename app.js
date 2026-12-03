@@ -71,7 +71,6 @@ function hasPlayerProgress(state,server=false){
   const resources=state.resources||{};
   const cmd=state.cmd||{},profile=state.profile||{};
   const training=Object.values(state.training||{}).some(q=>Array.isArray(q)&&q.length);
-  const profile=state.profile||{};
   return keep>1||troops>0||(server&&!!state.lastTickAt)||
     (server?['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)!==100000):
       ['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)<100000))||
