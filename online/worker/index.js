@@ -149,12 +149,15 @@ async function settleDueMarches(env) {
       );
       const attacker=sides.find(p=>p.id===march.attacker_player_id),defender=sides.find(p=>p.id===march.target_player_id);
       if(!attacker||!defender) { await sql.query("UPDATE marches SET status='cancelled',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]); continue; }
-      const defState=defender.state||{},defArmy=effectiveArmy(defState);
+      const defState=defender.state||{},attState=attacker.state||{},defArmy=effectiveArmy(defState);
       const wall=(Array.isArray(defState.buildings)?defState.buildings:[]).find(b=>b.type==="wall");
-      const attackerMods=battleMods(cmdFx(attacker.state||{},march.command_id));
+      const attackerFx=cmdFx(attState,march.command_id),attackerMods=battleMods(attackerFx);
       const defenderMods={home:homeFx(defState,"home"),lossMul:Math.max(.1,1-homeFx(defState,"loss"))};
       const result=resolvePlayerBattle(march.army||{},defArmy,{wallLevel:Number(wall?.level)||0,attackerMods,defenderMods});
-      const defNext=writeArmyState({...defState,pvpPendingDelta:{}},result.defenderSurvivors)
+      const attackerWounds=addBattleWounds(attState,result.attackerLosses,attackerFx.heal||0);
+      const defenderWounds=addBattleWounds(defState,result.defenderLosses,homeFx(defState,"heal"));
+      const defNext=writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors);
+      const attNext=attackerWounds.state;
       const returnSeconds=marchDurationSeconds(
         {x:Number(march.target_x)||0,y:Number(march.target_y)||0},
         {x:Number(march.return_to_x??march.origin_x)||0,y:Number(march.return_to_y??march.origin_y)||0},
@@ -162,18 +165,26 @@ async function settleDueMarches(env) {
       );
       const details={attackerPower:result.attackerPower,defenderPower:result.defenderPower,
         attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
+        attackerWounded:attackerWounds.wounded,attackerDead:attackerWounds.dead,
+        defenderWounded:defenderWounds.wounded,defenderDead:defenderWounds.dead,
         attackerName:attacker.display_name||"فرمانروا",defenderName:defender.display_name||"فرمانروا"};
-      await sql.query(
-        "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
+      const settled=await sql.query(
+        "WITH locked_players AS MATERIALIZED (SELECT id FROM players WHERE "+
+        "(id=$1::uuid AND state=$3::jsonb) OR (id=$9::uuid AND state=$15::jsonb) FOR UPDATE), "+
+        "changed_players AS (UPDATE players p SET state=CASE WHEN p.id=$9::uuid THEN $14::jsonb ELSE $2::jsonb END,last_active_at=now() "+
+        "FROM locked_players l WHERE p.id=l.id AND (SELECT count(*) FROM locked_players)=2 RETURNING p.id), "+
         "returning AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),"+
-        "result=$6::jsonb,updated_at=now() FROM changed WHERE marches.id=$7::uuid AND marches.status='traveling' RETURNING marches.id), "+
+        "result=$6::jsonb,updated_at=now() FROM changed_players WHERE marches.id=$7::uuid AND marches.status='traveling' "+
+        "AND (SELECT count(*) FROM changed_players)=2 RETURNING marches.id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,defender_player_id,outcome,attacker_sent,attacker_losses,defender_losses,details) "+
         "SELECT $8::uuid,$7::uuid,$9::uuid,$1::uuid,$10,$11::jsonb,$12::jsonb,$13::jsonb,$6::jsonb FROM returning RETURNING id) "+
         "SELECT id FROM returning",
         [defender.id,JSON.stringify(defNext),JSON.stringify(defState),JSON.stringify(result.attackerSurvivors),returnSeconds,
          JSON.stringify(details),march.id,march.world_id,march.attacker_player_id,result.win?"attacker_win":"defender_win",
-         JSON.stringify(march.army||{}),JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses)]
+         JSON.stringify(march.army||{}),JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),
+         JSON.stringify(attNext),JSON.stringify(attState)]
       );
+      if(!settled.length)continue;
       if(env.BOT_TOKEN) {
         const owner=await sql.query("SELECT u.telegram_id FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid",[defender.id]);
         if(owner[0]?.telegram_id) await telegramApi("sendMessage",env,{chat_id:owner[0].telegram_id,
