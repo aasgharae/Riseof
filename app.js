@@ -591,14 +591,24 @@ const lootList=l=>{const e=Object.entries(l||{}).filter(([k,v])=>v>0&&ICO[k]);re
 window.setRepFilter=k=>{repFilter=k;repId=null;msgsTab='reports';renderSheet();};
 window.openReport=id=>{repId=id;msgsTab='report';renderSheet();};
 window.closeReport=()=>{repId=null;msgsTab='reports';renderSheet();};
-let serverWarReports=[],serverWarReportsLoaded=false,serverWarReportsLoading=false;
+let serverWarReports=[],serverWarReportsLoaded=false,serverWarReportsLoading=false,serverTerritories=[];
 function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
   if(msgsTab==='report'){const e=(S.log||[]).find(x=>repKey(x)===repId);
     if(!e){msgsTab='reports';}
     else{B.innerHTML=h+renderReportDetail(e);return;}}
   const fl='<div class="seg">'+[['battle','⚔ نبردها'],['all','📋 همه رویدادها']].map(([k,l])=>'<button class="'+(repFilter===k?'on':'')+'" onclick="setRepFilter(\''+k+'\')">'+l+'</button>').join('')+'</div>';
   const L=(S.log||[]).filter(e=>repFilter==='all'||e.d);
-  h+=fl+(L.length?L.map(e=>'<div class="msg sys rep-'+e.kind+'"'+(e.d?' style="cursor:pointer" onclick="openReport(\''+repKey(e)+'\')"':'')+'>'+e.text+(e.d?' <span class="chip">جزئیات ›</span>':'')
+  h+=fl;
+  if(serverTerritories.length){
+    h+='<div class="card"><b>🗺 قلمروهای پنج‌گانه</b>';
+    h+=serverTerritories.map(t=>{
+      const mine=t.owner_player_id===ONLINE?.player?.id;
+      const owner=t.owner_player_id?(mine?'در اختیار شما':'تصرف‌شده'):'آزاد';
+      return '<div class="q"><span>'+escSocial(t.title)+'</span><b>'+(mine?'👑 ':t.owner_player_id?'⚑ ':'◌ ')+owner+'</b></div>';
+    }).join('');
+    h+='</div>';
+  }
+  h+=(L.length?L.map(e=>'<div class="msg sys rep-'+e.kind+'"'+(e.d?' style="cursor:pointer" onclick="openReport(\''+repKey(e)+'\')"':'')+'>'+e.text+(e.d?' <span class="chip">جزئیات ›</span>':'')
     +'<br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(e.t)+'</span></div>').join(''):'<div class="card">هنوز گزارش محلی ثبت نشده.</div>');
   if(ONLINE?.api?.battleReports){
     h+='<div class="card hero"><div class="bhead"><b>🌐 گزارش‌های نبرد آنلاین</b><button class="btn sm ghost" onclick="refreshServerWarReports()">↻ تازه‌سازی</button></div>';
@@ -1304,6 +1314,7 @@ async function refreshOnlineMap(){
       if(npcData.bootstrapRequired&&Array.isArray(S.tribes)&&S.tribes.length===CASTLE_COUNT){
         npcData=await ONLINE.api.bootstrapNpcSettlements(S.tribes.map(t=>({id:t.id,x:t.x,y:t.y,level:t.level})));
       }
+      serverTerritories=Array.isArray(npcData.territories)?npcData.territories:[];
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
         const byId=new Map(npcData.settlements.map(t=>[t.id,t]));
         for(const tribe of S.tribes||[]){
@@ -1315,6 +1326,7 @@ async function refreshOnlineMap(){
         }
         save(S);
       }
+      if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();
     }catch(npcError){console.warn('online_npc_refresh_failed',npcError?.message||npcError);}
     const spots=window.__RISE_PLAYER_SPOTS__||[];
     R.otherPlayers=(map.players||[])
