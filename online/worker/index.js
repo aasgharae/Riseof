@@ -5,7 +5,7 @@ import { cleanArmy, armyPower, armyCount, resolvePlayerBattle, marchDurationSeco
 import { genGarrison } from "../../combat.js";
 import { makeRng } from "../../js/noise.js";
 import { CMD, cmdFx, battleMods, homeFx, armyCap } from "../../commanders.js";
-import { WOUNDED_RATIO, hospitalCap, expeditionCap } from "../../config.js";
+import { WOUNDED_RATIO, hospitalCap, expeditionCap, maxMarches } from "../../config.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const START_STATE = {
@@ -77,6 +77,16 @@ async function homeBattleFx(sql,playerId,state,key) {
   const busy=await sql.query("SELECT command_id FROM marches WHERE attacker_player_id=$1::uuid AND command_id IS NOT NULL AND status IN ('traveling','returning')",[playerId]);
   const view={...(state||{}),marches:busy.map(row=>({cmd:row.command_id}))};
   return homeFx(view,key);
+}
+function safePlayerBuildings(state) {
+  return {...(state||{}),buildings:Array.isArray(state?.buildings)?state.buildings:[]};
+}
+function playerMarchLimit(state) {
+  return maxMarches(safePlayerBuildings(state));
+}
+function playerArmyLimit(state,commandId) {
+  const safe=safePlayerBuildings(state);
+  return armyCap(safe,expeditionCap(safe),commandId||null);
 }
 function addBattleWounds(state,losses,ratioBonus=0) {
   const next={...(state||{}),wounded:{...((state||{}).wounded||{})}};
@@ -1083,7 +1093,7 @@ export default {
         const me=meRows[0];
         const oldMarch=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
         if(oldMarch.length)return json({ok:true,march:oldMarch[0],duplicate:true},200,cors);
-        const maxArmy=armyCap(me.state||{},expeditionCap(me.state||{}),commandId||null);
+        const maxArmy=playerArmyLimit(me.state,commandId);
         if(armyCount(sent)>maxArmy)return json({error:"army_capacity_exceeded",capacity:maxArmy},409,cors);
         if(commandId) {
           if(!(me.state?.cmd?.unlocked||[]).includes(commandId))return json({error:"commander_not_unlocked"},403,cors);
@@ -1104,7 +1114,7 @@ export default {
         const origin=validWorldPosition(ownState.homePos||body.origin),destination=validWorldPosition(targetState.homePos||body.destination);
         if(!origin||!destination)return json({error:"castle_position_unavailable"},409,cors);
         const active=await sql.query("SELECT count(*)::int AS n FROM marches WHERE attacker_player_id=$1::uuid AND status IN ('traveling','returning')",[me.player_id]);
-        if(Number(active[0]?.n||0)>=8)return json({error:"march_limit_reached"},409,cors);
+        if(Number(active[0]?.n||0)>=playerMarchLimit(me.state))return json({error:"march_limit_reached"},409,cors);
         const after={...available};for(const [kind,count] of Object.entries(sent))after[kind]=Math.max(0,(after[kind]||0)-count);
         const next=writeArmyState({...ownState,pvpPendingDelta:{}},after);
         const commanderSpeed=commandId?(cmdFx(me.state,commandId).speed||0):0;
