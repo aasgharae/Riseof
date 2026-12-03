@@ -4,8 +4,8 @@ import { createSession, verifySession } from "./lib/session.js";
 import { cleanArmy, armyPower, armyCount, resolvePlayerBattle, marchDurationSeconds } from "./lib/war-engine.js";
 import { genGarrison } from "../../combat.js";
 import { makeRng } from "../../js/noise.js";
-import { CMD, cmdFx, battleMods, homeFx } from "../../commanders.js";
-import { WOUNDED_RATIO, hospitalCap } from "../../config.js";
+import { CMD, cmdFx, battleMods, homeFx, armyCap } from "../../commanders.js";
+import { WOUNDED_RATIO, hospitalCap, expeditionCap } from "../../config.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const START_STATE = {
@@ -228,11 +228,12 @@ async function settleDueNpcMarches(env) {
       }
       const target=targets[0],attackerState=march.state||{};
       const sent=cleanArmy(march.army||{},{allowSpy:false});
-      const attackerMods=battleMods(cmdFx(attackerState,march.command_id));
+      const attackerFx=cmdFx(attackerState,march.command_id),attackerMods=battleMods(attackerFx);
       const result=resolvePlayerBattle(sent,cleanArmy(target.garrison||{},{allowSpy:false}),{wallLevel:Number(target.wall)||0,attackerMods});
+      const attackerFx=cmdFx(attackerState,march.command_id);
       const loot={};
-      if(result.win) for(const key of ["food","wood","stone","iron"]) loot[key]=Math.floor((Number(target.loot?.[key])||0)*0.35);
-      const attackerWounds=addBattleWounds(attackerState,result.attackerLosses,cmdFx(attackerState,march.command_id).heal||0);
+      if(result.win) for(const key of ["food","wood","stone","iron"]) loot[key]=Math.floor((Number(target.loot?.[key])||0)*0.35*(1+(Number(attackerFx.loot)||0)));
+      const attackerWounds=addBattleWounds(attackerState,result.attackerLosses,attackerFx.heal||0);
       const resources={...(attackerWounds.state.resources||{})};
       for(const [key,value] of Object.entries(loot)) resources[key]=(Number(resources[key])||0)+value;
       const nextState={...attackerWounds.state,resources};
@@ -1082,6 +1083,8 @@ export default {
         const me=meRows[0];
         const oldMarch=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
         if(oldMarch.length)return json({ok:true,march:oldMarch[0],duplicate:true},200,cors);
+        const maxArmy=armyCap(me.state||{},expeditionCap(me.state||{}),commandId||null);
+        if(armyCount(sent)>maxArmy)return json({error:"army_capacity_exceeded",capacity:maxArmy},409,cors);
         if(commandId) {
           if(!(me.state?.cmd?.unlocked||[]).includes(commandId))return json({error:"commander_not_unlocked"},403,cors);
           const busy=await sql.query("SELECT 1 FROM marches WHERE attacker_player_id=$1::uuid AND command_id=$2 AND status IN ('traveling','returning') LIMIT 1",[me.player_id,commandId]);
@@ -1104,7 +1107,8 @@ export default {
         if(Number(active[0]?.n||0)>=8)return json({error:"march_limit_reached"},409,cors);
         const after={...available};for(const [kind,count] of Object.entries(sent))after[kind]=Math.max(0,(after[kind]||0)-count);
         const next=writeArmyState({...ownState,pvpPendingDelta:{}},after);
-        const seconds=marchDurationSeconds(origin,destination,{speed:.12,minSeconds:45});
+        const commanderSpeed=commandId?(cmdFx(me.state,commandId).speed||0):0;
+        const seconds=marchDurationSeconds(origin,destination,{speed:.12*(1+commanderSpeed),minSeconds:45});
         const rows=await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING world_id), "+
           "created AS (INSERT INTO marches(world_id,attacker_player_id,target_player_id,army,status,launched_at,arrives_at,"+
@@ -1405,6 +1409,9 @@ export default {
         const me=meRows[0];
         const old=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
         if(old.length)return json({ok:true,march:old[0],duplicate:true},200,cors);
+        const maxArmy=armyCap(me.state||{},expeditionCap(me.state||{}),commandId||null);
+        if(armyCount(sent)>maxArmy)return json({error:"army_capacity_exceeded",capacity:maxArmy},409,cors);
+        if(old.length)return json({ok:true,march:old[0],duplicate:true},200,cors);
         if(commandId) {
           if(!(me.state?.cmd?.unlocked||[]).includes(commandId))return json({error:"commander_not_unlocked"},403,cors);
           const busy=await sql.query("SELECT 1 FROM marches WHERE attacker_player_id=$1::uuid AND command_id=$2 AND status IN ('traveling','returning') LIMIT 1",[me.player_id,commandId]);
@@ -1424,7 +1431,8 @@ export default {
         if(Number(active[0]?.n||0)>=8)return json({error:"march_limit_reached"},409,cors);
         const after={...available};for(const [kind,count] of Object.entries(sent))after[kind]=Math.max(0,(after[kind]||0)-count);
         const next=writeArmyState({...me.state,pvpPendingDelta:{}},after);
-        const seconds=marchDurationSeconds(origin,destination,{speed:.12,minSeconds:45});
+        const commanderSpeed=commandId?(cmdFx(me.state,commandId).speed||0):0;
+        const seconds=marchDurationSeconds(origin,destination,{speed:.12*(1+commanderSpeed),minSeconds:45});
         const rows=await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING world_id), "+
           "created AS (INSERT INTO marches(world_id,attacker_player_id,target_npc_id,army,status,launched_at,arrives_at,origin_x,origin_y,target_x,target_y,return_to_x,return_to_y,route,request_id,command_id,sent_army) "+
