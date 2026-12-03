@@ -60,10 +60,10 @@ function modifiedArmyPower(army,mods={},enemyArmy={}) {
   if(weak&&enemyShares[weak]>0)total*=1-Math.max(0,Math.min(.8,Number(mods.weakPenalty)||0));
   return total*Math.max(.25,Number(mods.atk)||1);
 }
-export function resolvePlayerBattle(attacking,defending,{wallLevel=0,attackerMods={},defenderMods={}}={}) {
+export function resolvePlayerBattle(attacking,defending,{wallLevel=0,attackerMods={},defenderMods={},attackerCounter=1,defenderCounter=1}={}) {
   const atkArmy=cleanArmy(attacking,{allowSpy:false}),defArmy=cleanArmy(defending,{allowSpy:false});
-  const atk=modifiedArmyPower(atkArmy,attackerMods,defArmy);
-  const defTroops=modifiedArmyPower(defArmy,defenderMods,atkArmy);
+  const atk=modifiedArmyPower(atkArmy,attackerMods,defArmy)*Math.max(.25,Number(attackerCounter)||1);
+  const defTroops=modifiedArmyPower(defArmy,defenderMods,atkArmy)*Math.max(.25,Number(defenderCounter)||1);
   const wallBase=Math.max(0,Number(wallLevel)||0)*15;
   const wall=wallBase*(1-Math.max(0,Math.min(.9,Number(attackerMods.wallIgnore)||0)));
   const def=(defTroops+wall)*(1+Math.max(0,Number(defenderMods.home)||0));
