@@ -200,3 +200,47 @@ test('war migration prevents duplicate reports per march and indexes due marches
   assert.match(migration,/idx_marches_due_status/);
   assert.match(migration,/idx_npc_marches_world_due/);
 });
+
+
+test('NPC settlements bootstrap once and persist server-generated garrisons and loot',()=>{
+  assert.match(worker,/api\/game\/npc\/settlements\/bootstrap/);
+  assert.match(worker,/input\.length!==600/);
+  assert.match(worker,/genGarrison\(level,rng\)/);
+  assert.match(worker,/ON CONFLICT\(world_id,id\) DO NOTHING/);
+  assert.match(worker,/bootstrapRequired:rows\.length===0/);
+  assert.match(worker,/api\/game\/npc\/settlements/);
+});
+
+test('player campaigns against NPC tribes use persistent server marches and resolve server-side',()=>{
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(api,/attackNpc:/);
+  assert.match(worker,/api\/game\/npc\/attack/);
+  assert.match(worker,/INSERT INTO marches\(world_id,attacker_player_id,target_npc_id/);
+  assert.match(worker,/settleDueNpcMarches\(env\)/);
+  assert.match(worker,/npc_changed AS \(UPDATE npc_settlements SET owner_player_id/);
+  assert.match(app,/ONLINE\.api\.attackNpc\(tr\.id,army\)/);
+});
+
+test('NPC victories persist settlement ownership and update faction territory control',()=>{
+  assert.match(worker,/UPDATE game_territories t SET owner_player_id=CASE WHEN/);
+  assert.match(worker,/npc_settlements n WHERE n\.world_id=t\.world_id AND n\.faction_id=t\.territory_key/);
+  assert.match(app,/قلمروهای پنج‌گانه/);
+  assert.match(app,/serverTerritories/);
+});
+
+test('NPC AI launches persistent raids and resolves player defense on the server',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/013_npc_ai_raids.sql',import.meta.url),'utf8');
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS npc_player_marches/);
+  assert.match(worker,/async function launchNpcRaids/);
+  assert.match(worker,/async function settleDueNpcRaids/);
+  assert.match(worker,/writeArmyState\(defenderState,result\.defenderSurvivors,true\)/);
+  assert.match(worker,/runNpcWarEngine\(env\)/);
+  assert.match(worker,/npc_player_marches/);
+});
+
+test('NPC marches and reports are visible to the authenticated player',()=>{
+  assert.match(worker,/const npcRows=await sql\.query/);
+  assert.match(worker,/LEFT JOIN npc_settlements n ON n\.world_id=r\.world_id/);
+  assert.match(worker,/r\.details->>'attackerName'/);
+  assert.match(app,/m\.target_player_id\|\|m\.target_npc_id/);
+});
