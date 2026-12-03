@@ -1373,9 +1373,11 @@ setInterval(()=>{
     if(e.type==='end'){const r=e.res;addLog(S,'win','🏁 فصل '+r.season+' تمام شد — رتبه '+(r.rank||'—')+' از '+r.total+' • '+r.label+' • 🪙'+r.gold+(r.emblems?' • 🎖×'+r.emblems:''));toast('🏁 فصل تمام شد: '+r.label+(r.rank?' (#'+r.rank+')':'')+(r.cosmetics?' • اسکین شخصیت و قلعه ویژه دریافت شد!':''));}}
   R.bossOn=bossPhase(S,now)==='active';
   const tk=grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');}
-  if(tickN%5===0)npcTick(S,Math.random,25);
-  if(tickN%10===0)npcGrow(S,Math.random,40);
-  if(tickN%NPC.warEverySec===0)startWar(S,Math.random,R.terr);
+  if(!ONLINE?.api){
+    if(tickN%5===0)npcTick(S,Math.random,25);
+    if(tickN%10===0)npcGrow(S,Math.random,40);
+    if(tickN%NPC.warEverySec===0)startWar(S,Math.random,R.terr);
+  }
   for(const b of S.buildings){const p=buildingProd(b.type,b.level);for(const k in p)S.resources[k]+=p[k]/60*20*dt;}
   for(const u of[...S.upgrades]){u.left-=dt;
     if(u.left<=0){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;
@@ -1394,11 +1396,13 @@ setInterval(()=>{
       if(m.returning){const kc=m.toCamp&&S.camps.find(k=>k.id===m.toCamp),dst=kc?kc.army:S.troops;for(const tid in m.army)dst[tid]=(dst[tid]||0)+m.army[tid];
         addLog(S,'info',kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');toast(kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');}
       else resolveMarch(m);}}
-  // دنیای NPC: جنگ با هم، جایگزینی قوی‌تر، حمله به من
-  for(const m of[...S.npcMarches]){m.left-=dt;
-    if(m.left<=0){S.npcMarches=S.npcMarches.filter(x=>x!==m);const o=resolveWar(S,m,now,Math.random);
-      if(o&&o.type==='fall'&&Math.hypot(o.B.x-S.homePos.x,o.B.y-S.homePos.y)<70)addLog(S,'info','⚔️ '+o.A.name+' قلعه '+o.B.name+' را نابود کرد — به‌زودی قلعه‌ای قوی‌تر جایش می‌آید');}}
-  processRespawns(S,now,Math.random);
+  // در حالت آنلاین، جنگ و بازسازی قبایل فقط از موتور سرور اجرا می‌شود.
+  if(!ONLINE?.api){
+    for(const m of[...S.npcMarches]){m.left-=dt;
+      if(m.left<=0){S.npcMarches=S.npcMarches.filter(x=>x!==m);const o=resolveWar(S,m,now,Math.random);
+        if(o&&o.type==='fall'&&Math.hypot(o.B.x-S.homePos.x,o.B.y-S.homePos.y)<70)addLog(S,'info','⚔️ '+o.A.name+' قلعه '+o.B.name+' را نابود کرد — به‌زودی قلعه‌ای قوی‌تر جایش می‌آید');}}
+    processRespawns(S,now,Math.random);
+  }
   for(const a of campAmbush(S)){
     addWounded(S,a.lost,homeFx(S,'heal'));
     if(a.win&&a.kind==='raid'){const t0=S.tribes.find(x=>x.id===a.ref.from);S.kills=(S.kills||0)+armyCount(a.ref.army);bump(S,'defended');
@@ -1406,11 +1410,13 @@ setInterval(()=>{
       addLog(S,'win','⛺ کمپ شما لشکر '+a.ref.name+' را کمین کرد و حمله به قلعه‌ات را خنثی کرد!',{type:'ambush',win:true,attacker:a.ref.name,atk:a.r.atk,def:a.r.def,atkMul:a.r.atkMul,defMul:a.r.defMul,ours:{lost:a.lost},enemy:{army:{...a.ref.army},lost:a.r.defLosses}});toast('⛺ <b>کمین موفق!</b> حمله '+a.ref.name+' خنثی شد');}
     else if(a.win)addLog(S,'win','⛺ کمپ شما یک لشکر در حال جنگ NPCها را کمین کرد');
     else if(a.kind==='raid')addLog(S,'lose','⛺ کمین ناموفق: لشکر دشمن از کمپ گذشت و به راهش ادامه می‌دهد',{type:'ambush',win:false,attacker:a.ref.name,atk:a.r.atk,def:a.r.def,atkMul:a.r.atkMul,defMul:a.r.defMul,ours:{lost:a.lost},enemy:{army:{...a.ref.army}}});}
-  const raid=shieldActive(S,now)?null:maybeRaid(S,now,Math.random,R.terr);
-  if(raid){addLog(S,'lose','⚠️ '+raid.name+' با ⚔'+fmt(raid.power)+' به قلعه‌ات لشکر کشید — '+formatDuration(raid.left)+' تا رسیدن!');
-    toast('⚠️ <b>حمله دشمن!</b> '+raid.name+' — '+formatDuration(raid.left));}
-  if(shieldActive(S,now)&&S.incoming.length){addLog(S,'win','🛡 جادوی محافظت فعال شد و '+S.incoming.length+' حمله‌ی در راه را خنثی کرد');S.incoming=[];}
-  for(const r of[...S.incoming]){r.left-=dt;if(r.left<=0){S.incoming=S.incoming.filter(x=>x!==r);handleRaid(r);}}
+  if(!ONLINE?.api){
+    const raid=shieldActive(S,now)?null:maybeRaid(S,now,Math.random,R.terr);
+    if(raid){addLog(S,'lose','⚠️ '+raid.name+' با ⚔'+fmt(raid.power)+' به قلعه‌ات لشکر کشید — '+formatDuration(raid.left)+' تا رسیدن!');
+      toast('⚠️ <b>حمله دشمن!</b> '+raid.name+' — '+formatDuration(raid.left));}
+    if(shieldActive(S,now)&&S.incoming.length){addLog(S,'win','🛡 جادوی محافظت فعال شد و '+S.incoming.length+' حمله‌ی در راه را خنثی کرد');S.incoming=[];}
+    for(const r of[...S.incoming]){r.left-=dt;if(r.left<=0){S.incoming=S.incoming.filter(x=>x!==r);handleRaid(r);}}
+  }
   if(tickN%30===0)ensureQuests(S,now);
   if(tickN%45===0)ambientRandom(S);
   if(tickN%120===0){const sys=['📢 رویداد: غارت گنج‌ها تا امشب ۲۰٪ سکه‌ی بیشتر دارد 💎','📢 نکته: کمپ‌ها حمله‌ی غافلگیرانه می‌دهند ⛺','📢 فصل به پایان می‌رسد — رتبه‌ات را بالا ببر! 🏁'];
