@@ -1,4 +1,4 @@
-import{connectRiseOnline}from'./online/client/bootstrap.js';
+import{connectRiseOnline}from'./online/client/bootstrap.js?v=castle-relocation-20261203a';
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
 import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
@@ -18,7 +18,7 @@ import{createClan,myClan,clanById,clanMembers,castleCount,joinClan,requestClan,a
 import{ENERGY,SEASON,CAMP,maxCamps,BOSS_POS}from'./config.js';
 import{Renderer}from'./js/renderer.js?v=five-iranian-tribes-20261202c';
 import{findPath}from'./js/pathfinding.js';
-import{placeCastles,findHome,generateWorld}from'./js/worldgen.js';
+import{placeCastles,findHome,generateWorld,BIOME}from'./js/worldgen.js';
 import{makeRng}from'./js/noise.js';
 import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.js';
 let ONLINE;
@@ -417,15 +417,29 @@ let mapMenuTarget=null,mapMenuPath=null;
 let mapCellDraft=null;
 function renderMapCellMenu(){const B=$('sheetBody');if(!mapCellDraft){B.innerHTML='<div class="card">نقطه‌ای انتخاب نشده.</div>';return;}
  const c=mapCellDraft.cell;B.innerHTML='<div class="card hero"><div class="bhead">📍 <b>خانه‌ی خالی نقشه</b></div><div class="q">مختصات: '+c.col+' ، '+c.row+' • شناسه: #'+c.id+'</div></div>'
- +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🚩<br>جابجایی به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button></div>'
+ +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🏰<br>انتقال قلعه به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button></div>'
  +'<div class="q">مسیر زمینی و امکان استقرار پیش از اعزام بررسی می‌شود.</div>';}
-window.beginCellMove=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='move';selTroops={};detailCamp=null;openSheet('campSetup');};
+function castleSpotError(x,y){
+  if(!Number.isFinite(x)||!Number.isFinite(y)||x<3||y<3||x>WORLD_W-3||y>WORLD_H-3)return'این نقطه خارج از محدوده امن نقشه است';
+  const tile=R.terr?.[Math.floor(y)*WORLD_W+Math.floor(x)];if(tile==null||tile<BIOME.SAND)return'قلعه را نمی‌توان روی آب یا زمین غیرقابل‌استقرار منتقل کرد';
+  if(Math.hypot(x-S.homePos.x,y-S.homePos.y)<8)return'مقصد باید حداقل ۸ خانه با قلعه فعلی فاصله داشته باشد';
+  if(S.tribes.some(t=>Math.hypot(t.x-x,t.y-y)<8))return'این نقطه بیش از حد به قلعه یک قبیله نزدیک است';
+  if((S.sites||[]).some(t=>Math.hypot(t.x-x,t.y-y)<6))return'این نقطه به گنج یا غار نزدیک است';
+  if((S.camps||[]).some(t=>Math.hypot(t.x-x,t.y-y)<6))return'این نقطه به یکی از کمپ‌ها نزدیک است';
+  if((R.otherPlayers||[]).some(p=>Math.hypot(p.x-x,p.y-y)<8))return'این نقطه به قلعه بازیکن دیگری نزدیک است';
+  return null;
+}
+window.beginCellMove=async()=>{if(!mapCellDraft)return;const{x,y}=mapCellDraft,err=castleSpotError(x,y);if(err)return toast('⛔ '+err);
+  if(!ONLINE?.api?.setCastlePosition)return toast('اتصال ذخیره‌سازی موقعیت قلعه در دسترس نیست');
+  if(!confirm('قلعه اصلی‌ات به این نقطه منتقل شود؟ این جابه‌جایی فوری است و ساختمان‌ها، منابع و نیروها حفظ می‌شوند.'))return;
+  try{await ONLINE.api.setCastlePosition(x,y);S.homePos={x,y};R.setState(S);R.centerOn(x,y);save(S);$('sheet').hidden=true;mapCellDraft=null;toast('🏰 قلعه با موفقیت به مختصات جدید منتقل شد');await refreshOnlineMap();}
+  catch(error){toast('انتقال قلعه انجام نشد: '+(error?.message||'خطای سرور'));}};
 window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
   const menuEta=t.isRealPlayer?'فوری':(mapMenuPath?.ok?Math.ceil(mapMenuPath.cost/legSpeed(selCmd)):'—');
-  B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+(isPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
+  B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+(t.isRealPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
     +'<div class="q">⚔ پاور '+powTxt(t)+' • 📏'+Math.round(dist(t))+' • ⏱'+menuEta+'ث</div></div>'
     +'<div class="map-actions">'
     +'<button class="map-action" '+(isAlly?'disabled':'')+' onclick="openDetail(\''+t.id+'\')">🚩<br>حمله</button>'
@@ -1224,7 +1238,7 @@ async function refreshOnlineMap(){
     R.otherPlayers=(map.players||[])
       .filter(p=>p.player_id!==ONLINE.player.id)
       .map(p=>{const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-        const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;})
+        const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};const saved=st.homePos,actual=saved&&Number.isFinite(Number(saved.x))&&Number.isFinite(Number(saved.y))?{x:Number(saved.x),y:Number(saved.y)}:pos;return actual?{id:p.player_id,name:p.display_name||'فرمانروا',x:actual.x,y:actual.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;})
       .filter(Boolean);
     const rows=map.players||[];
     const ownMapRow=rows.find(p=>p.player_id===ONLINE.player.id);
