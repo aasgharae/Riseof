@@ -376,13 +376,13 @@ test('player progress is imported once, restored from server snapshots, and sync
   assert.match(worker,/function cleanLegacyPlayerState/);
   assert.match(worker,/stateVersion/);
   assert.match(worker,/state_version_conflict/);
-  assert.match(app,/importLegacyState\(S\)/);
+  assert.match(app,/importLegacyState\(onlineLegacyStatePayload\(S\)\)/);
   assert.match(app,/hydrateOnlinePlayerState\(S,serverState\)/);
   assert.match(app,/syncOnlineProgress/);
   assert.match(api,/syncPlayerState/);
 });
 test('march settlement retries expired marches after concurrent player-state updates',()=>{
-  assert.match(worker,/Retry the battle from fresh state on the next scheduled pass/);
+  assert.match(worker,/Re-evaluate it on the next cron pass/);
   assert.match(worker,/arrives_at=now\(\)\+interval '30 seconds'/);
   assert.match(worker,/const returned=await sql\.query/);
 });
