@@ -156,7 +156,7 @@ test('player attacks create persistent server marches instead of resolving insta
 });
 test('march settlement keeps troop deltas for offline defenders and returning attackers',()=>{
   assert.match(worker,/pvpPendingDelta/);
-  assert.match(worker,/writeArmyState\(\{\.\.\.defState,pvpPendingDelta:\{\}\},result\.defenderSurvivors\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.defenderWounds\.state,pvpPendingDelta:\{\}\},result\.defenderSurvivors\)/);
   assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army\)/);
   assert.match(worker,/game_battle_reports/);
 });
@@ -233,7 +233,7 @@ test('NPC AI launches persistent raids and resolves player defense on the server
   assert.match(migration,/CREATE TABLE IF NOT EXISTS npc_player_marches/);
   assert.match(worker,/async function launchNpcRaids/);
   assert.match(worker,/async function settleDueNpcRaids/);
-  assert.match(worker,/writeArmyState\(defenderState,result\.defenderSurvivors,true\)/);
+  assert.match(worker,/writeArmyState\(defenderWounds\.state,result\.defenderSurvivors,true\)/);
   assert.match(worker,/runNpcWarEngine\(env\)/);
   assert.match(worker,/npc_player_marches/);
 });
@@ -282,7 +282,7 @@ test('server persists validated commander progression and applies commander batt
   assert.match(worker,/function cleanCommanderState/);
   assert.match(worker,/commander_token_limit/);
   assert.match(worker,/state=jsonb_set\(jsonb_set\(jsonb_set/);
-  assert.match(worker,/battleMods\(cmdFx\(attacker\.state\|\|\{\},march\.command_id\)\)/);
+  assert.match(worker,/battleMods\(cmdFx\(attState,march\.command_id\)\)/);
   assert.match(worker,/home:homeFx\(defState,"home"\)/);
   assert.match(worker,/command_id,sent_army/);
   const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
