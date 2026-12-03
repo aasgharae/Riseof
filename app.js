@@ -1273,7 +1273,7 @@ function onlineOwnedArmy(){
 }
 function onlineLeaderboardPayload(){
   const keep=S.buildings.find(b=>b.type==='keep')?.level||1;
-  return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep};
+  return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep,commanders:S.cmd||{}};
 }
 function reconcileOnlineArmy(serverTroops){
   if(!serverTroops||typeof serverTroops!=='object')return;
