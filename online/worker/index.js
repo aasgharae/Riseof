@@ -658,6 +658,27 @@ export default {
       }
 
 
+      if (url.pathname === "/api/game/battle-reports" && request.method === "GET") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const limit=Math.max(1,Math.min(50,Number(url.searchParams.get("limit"))||20));
+        const sql=neon(env.DATABASE_URL);
+        const rows=await sql.query(
+          "SELECT r.id::text,r.outcome,r.attacker_sent,r.attacker_losses,r.defender_losses,r.loot,r.details,r.created_at,"+
+          "r.attacker_player_id::text,r.defender_player_id::text,r.target_npc_id,"+
+          "a.display_name AS attacker_name,d.display_name AS defender_name "+
+          "FROM game_battle_reports r "+
+          "LEFT JOIN players a ON a.id=r.attacker_player_id "+
+          "LEFT JOIN players d ON d.id=r.defender_player_id "+
+          "WHERE r.world_id=(SELECT p.world_id FROM players p JOIN worlds w ON w.id=p.world_id "+
+          "WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1) "+
+          "AND (r.attacker_player_id=(SELECT id FROM players WHERE user_id=$1::uuid AND world_id=r.world_id) "+
+          "OR r.defender_player_id=(SELECT id FROM players WHERE user_id=$1::uuid AND world_id=r.world_id)) "+
+          "ORDER BY r.created_at DESC LIMIT $2",
+          [user.id,limit]
+        );
+        return json({reports:rows,serverTime:new Date().toISOString()},200,cors);
+      }
       if (url.pathname === "/api/game/marches" && request.method === "GET") {
         const user=await requireUser(request,env);
         if(!user)return json({error:"unauthorized"},401,cors);
