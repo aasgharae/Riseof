@@ -382,7 +382,7 @@ test('player progress is imported once, restored from server snapshots, and sync
   assert.match(api,/syncPlayerState/);
 });
 test('march settlement retries expired marches after concurrent player-state updates',()=>{
-  assert.match(worker,/march settlement from fresh state on the next scheduled pass/);
+  assert.match(worker,/Retry the battle from fresh state on the next scheduled pass/);
   assert.match(worker,/arrives_at=now\(\)\+interval '30 seconds'/);
   assert.match(worker,/const returned=await sql\.query/);
 });
