@@ -52,9 +52,11 @@ test('empty map cells are selectable without camp mode and snap to cell centers'
   assert.match(hitTest,/const cell=worldToCell\(wx,wy\)/);
   assert.match(hitTest,/cellToWorld\(cell\.col,cell\.row\)/);
   assert.doesNotMatch(hitTest,/if\(this\.campMode\)/);
-  assert.match(app,/جابجایی به این نقطه/);
+  assert.match(app,/انتقال قلعه به این نقطه/);
   assert.match(app,/کمپ کردن در این نقطه/);
-  assert.match(app,/deployField:campDraftMode==='move'/);
+  assert.match(app,/ONLINE\.api\.setCastlePosition\(x,y\)/);
+  assert.match(app,/S\.homePos=\{x,y\}/);
+  assert.doesNotMatch(app,/window\.beginCellMove=async/);
 });
 
 test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>{
@@ -120,4 +122,23 @@ test('successful player attacks attempt a private Telegram notification to the d
   assert.match(worker,/pvp_telegram_notification_failed/);
   assert.match(worker,/enemy\.telegram_id/);
   assert.match(worker,/هشدار حمله به قلعه شما/);
+});
+
+test('map attack action renders the troop-selection detail page without an out-of-scope player variable',()=>{
+  const start=app.indexOf("if(cur==='detail'||cur==='campSetup')");
+  const end=app.indexOf("if(cur==='cmd')",start);
+  const detail=app.slice(start,end);
+  assert.match(detail,/t\.isRealPlayer\?'🏰 '/);
+  assert.doesNotMatch(detail,/\bisPlayer\b/);
+});
+
+test('castle relocation is persisted by the online API and worker with bounds and occupancy checks',()=>{
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(api,/setCastlePosition:\(x,y\)=>request\("\/api\/game\/profile\/castle-position"/);
+  assert.match(worker,/api\/game\/profile\/castle-position/);
+  assert.match(worker,/invalid_castle_position/);
+  assert.match(worker,/castle_location_occupied/);
+  assert.match(worker,/jsonb_build_object\('x',\$2::double precision,'y',\$3::double precision\)/);
+  assert.match(app,/const savedHome=ownOnline\?\.state\?\.homePos/);
+  assert.match(app,/const saved=st\.homePos/);
 });
