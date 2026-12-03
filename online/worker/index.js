@@ -90,10 +90,11 @@ function cleanHospitalState(input,state={}) {
   const healing=[];
   if(!Array.isArray(input?.healing)||input.healing.length>30)throw new Error("invalid_healing_queue");
   for(const item of input.healing) {
-    const tid=String(item?.tid||""),count=Number(item?.count),left=Number(item?.left),total=Number(item?.total);
+    const tid=String(item?.tid||""),count=Number(item?.count),leftRaw=Number(item?.left),totalRaw=Number(item?.total);
     if(!allowed.has(tid)||!Number.isSafeInteger(count)||count<1||count>1000000||
-       !Number.isSafeInteger(left)||left<0||!Number.isSafeInteger(total)||total<1||left>total)
+       !Number.isFinite(leftRaw)||leftRaw<0||!Number.isFinite(totalRaw)||totalRaw<1||leftRaw>totalRaw)
       throw new Error("invalid_healing_item");
+    const left=Math.ceil(leftRaw),total=Math.ceil(totalRaw);
     healing.push({tid,count,left,total});
   }
   const used=Object.values(wounded).reduce((a,b)=>a+b,0)+healing.reduce((a,b)=>a+b.count,0);
