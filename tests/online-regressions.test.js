@@ -169,3 +169,10 @@ test('march settlement keeps troop deltas for offline defenders and returning at
   const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
   assert.match(api,/battleReports:\(limit=20\)=>request\("\/api\/game\/battle-reports\?limit="/);
 });
+
+\ntest('online battle reports are visible in the in-game reports tab',()=>{
+  assert.match(app,/serverWarReportsLoaded/);
+  assert.match(app,/ONLINE\\?\\.api\\?\\.battleReports/);
+  assert.match(app,/refreshServerWarReports/);
+  assert.match(app,/گزارش‌های نبرد آنلاین/);
+});
