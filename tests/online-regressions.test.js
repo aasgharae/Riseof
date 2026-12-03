@@ -190,7 +190,7 @@ test('health endpoint checks the full persistent march schema before reporting r
   assert.match(worker,/AS marches_request_id/);
   assert.match(worker,/AS marches_route_columns/);
   assert.match(worker,/AS marches_sent_army/);
-  assert.match(worker,/"npc_marches","npc_player_marches","game_territories","marches_request_id","marches_route_columns","marches_sent_army"/);
+  assert.match(worker,/"npc_marches","npc_player_marches","npc_ai_world_state","game_territories","marches_request_id","marches_route_columns","marches_sent_army"/);
 });
 
 test('war migration prevents duplicate reports per march and indexes due marches',()=>{
@@ -243,4 +243,18 @@ test('NPC marches and reports are visible to the authenticated player',()=>{
   assert.match(worker,/LEFT JOIN npc_settlements n ON n\.world_id=r\.world_id/);
   assert.match(worker,/r\.details->>'attackerName'/);
   assert.match(app,/m\.target_player_id\|\|m\.target_npc_id/);
+});
+
+
+test('NPC raid scheduler is throttled per world and sends private warnings',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/013_npc_ai_raids.sql',import.meta.url),'utf8');
+  assert.match(migration,/CREATE TABLE IF NOT EXISTS npc_ai_world_state/);
+  assert.match(worker,/next_launch_at=now\(\)\+interval '10 minutes'/);
+  assert.match(worker,/npc_raid_notice_failed/);
+  assert.match(worker,/npc_ai_world_state/);
+});
+
+test('online clients do not run the legacy local NPC war engine',()=>{
+  assert.match(app,/if\(!ONLINE\?\.api\)\{\s*if\(tickN%5===0\)npcTick/s);
+  assert.match(app,/if\(!ONLINE\?\.api\)\{\s*for\(const m of\[\.\.\.S\.npcMarches\]\)/s);
 });
