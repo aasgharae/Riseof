@@ -1,4 +1,4 @@
-import { createRiseApi } from "./api.js?v=battle-reports-20261203a";
+import { createRiseApi } from "./api.js?v=npc-commanders-war-20261203c";
 
 const API_BASE = "https://rise-online-api.aasgharae.workers.dev";
 
