@@ -250,46 +250,7 @@ window.launch=async(targetId)=>{
   if(tr.isRealPlayer){
     if(!ONLINE?.api?.createMarch)return toast('سامانه لشکرکشی آنلاین در دسترس نیست');
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
-    if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
-    try{
-      const result=await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
-      if(!result?.ok||!result.march?.id)return toast('لشکرکشی ثبت نشد');
-      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
-      spendEnergy(S,cost);
-      if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
-      const m=result.march;
-      S.marches.push({id:m.id,serverManaged:true,army:{...army},target:tr.id,targetName:tr.name,
-        tx:tr.x,ty:tr.y,hx:o.x,hy:o.y,route:[{x:o.x,y:o.y},{x:tr.x,y:tr.y}],
-        travelLeft:Number(m.seconds_left)||Number(result.seconds)||60,
-        travelTotal:Number(m.seconds_left)||Number(result.seconds)||60,status:'traveling'});
-      addLog(S,'info','🚩 لشکر به سوی قلعه '+tr.name+' حرکت کرد — '+formatDuration(m.seconds_left||result.seconds||60));
-      save(S);updTop();selTroops={};detailCamp=null;openSheet('attack');
-      toast('🚩 لشکرکشی ثبت شد؛ نیروها پس از رسیدن در سرور می‌جنگند');
-      await refreshOnlineMap();
-    }catch(error){toast('لشکرکشی ناموفق بود: '+(error?.message||'خطای سرور'));}
-    return;
-  }
-  if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
-    try{
-      const result=await ONLINE.api.pvpAttack(tr.playerId||tr.id,army);
-      if(!result?.ok)return toast('نبرد ثبت نشد');
-      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0)+(result.attackerSurvivors?.[tid]||0));
-      spendEnergy(S,cost);
-      if(breakShield(S))addLog(S,'info','🛡 محافظت با حمله به بازیکن از بین رفت');
-      const lost=Object.values(result.attackerLosses||{}).reduce((a,b)=>a+b,0);
-      const killed=Object.values(result.defenderLosses||{}).reduce((a,b)=>a+b,0);
-      if(result.win){S.kills=(S.kills||0)+killed;bump(S,'won');}
-      const report={type:'pvp',win:!!result.win,target:{name:result.defenderName||tr.name},atk:result.attackerPower,def:result.defenderPower,
-        ours:{sent:{...army},lost:result.attackerLosses||{},survivors:result.attackerSurvivors||{}},
-        enemy:{lost:result.defenderLosses||{},kills:killed}};
-      addLog(S,result.win?'win':'lose',(result.win?'⚔️ پیروزی در نبرد با ':'🛡 شکست در نبرد با ')+(result.defenderName||tr.name)+' — تلفات ما: '+fmt(lost)+' • تلفات دشمن: '+fmt(killed),report);
-      save(S);updTop();selTroops={};detailCamp=null;openSheet('attack');
-      toast(result.win?'⚔️ حمله موفق بود؛ '+fmt(killed)+' نیروی دشمن از بین رفت':'🛡 حمله دفع شد؛ '+fmt(lost)+' نیروی خودت از دست رفت');
-      await refreshOnlineMap();
-    }catch(error){toast('حمله ناموفق بود: '+(error?.message||'خطای سرور'));}
-    return;
-  }
-  if(shieldActive(S)&&!confirm('🛡 جادوی محافظت فعال است. اگر حمله کنی شیلدت از بین می‌رود. ادامه می‌دهی؟'))return;
+    if(shieldActive(S)&&!confirm('🛡 جادوی محافظت فعال است. اگر حمله کنی شیلدت از بین می‌رود. ادامه می‌دهی؟'))return;
   if(!spendEnergy(S,cost))return toast('⚡ انرژی امروز کافی نیست ('+cost+' لازم، '+S.energy.v+' مانده)');
   if(camp)camp.army={};else for(const tid in army)S.troops[tid]-=army[tid];
   const travel=path.cost/legSpeed(cmd);
