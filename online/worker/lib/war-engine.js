@@ -1,0 +1,67 @@
+// Deterministic server-side war calculations shared by Worker request and cron handlers.
+export const TROOP_POWER = Object.freeze({
+  swordsman:12,spearman:10,archer:14,axeman:16,guard:20,cavalry:28,
+  camel:34,knight:44,royal:60,ram:70,ballista:82,catapult:105,spy:0
+});
+export const TROOP_TYPES = Object.freeze(Object.keys(TROOP_POWER));
+export function cleanArmy(input,{maxPerType=1000000,maxTotal=1000000,allowSpy=true}={}) {
+  if(!input || typeof input!=="object" || Array.isArray(input)) throw new Error("invalid_troops");
+  const army={}; let total=0;
+  for(const [kind,raw] of Object.entries(input)){
+    if(!(kind in TROOP_POWER) || (!allowSpy && kind==="spy")) throw new Error("invalid_troop_type");
+    const count=Number(raw);
+    if(!Number.isSafeInteger(count)||count<0||count>maxPerType) throw new Error("invalid_troop_count");
+    if(count){army[kind]=count;total+=count;}
+  }
+  if(total>maxTotal) throw new Error("troop_totals_too_large");
+  return army;
+}
+export function armyPower(army={}) {
+  return Object.entries(army).reduce((sum,[kind,count])=>sum+(TROOP_POWER[kind]||0)*Math.max(0,Number(count)||0),0);
+}
+export function armyCount(army={}) {
+  return Object.values(army).reduce((sum,count)=>sum+Math.max(0,Number(count)||0),0);
+}
+export function lossesFor(army,rate) {
+  const out={};
+  for(const [kind,countRaw] of Object.entries(army||{})){
+    if(kind==="spy") continue;
+    const count=Math.max(0,Number(countRaw)||0);
+    const lost=Math.min(count,Math.max(0,Math.floor(count*rate+0.5)));
+    if(lost)out[kind]=lost;
+  }
+  return out;
+}
+export function subtractArmy(army,losses) {
+  const out={};
+  for(const [kind,countRaw] of Object.entries(army||{})){
+    const count=Math.max(0,Number(countRaw)||0)-(Number(losses?.[kind])||0);
+    if(count>0)out[kind]=count;
+  }
+  return out;
+}
+export function resolvePlayerBattle(attacking,defending,{wallLevel=0,seed=1}={}) {
+  const atkArmy=cleanArmy(attacking,{allowSpy:false}),defArmy=cleanArmy(defending,{allowSpy:false});
+  const atk=armyPower(atkArmy),def=armyPower(defArmy)+Math.max(0,wallLevel)*15;
+  const ratio=atk/Math.max(1,def),win=atk>def*1.02;
+  const aRate=win?Math.min(.6,.03+.5*Math.pow(Math.min(1,def/Math.max(1,atk)),1.5))
+    :Math.min(.9,.45+.5*(1-Math.min(1,ratio)));
+  const dRate=win?1:Math.min(.6,.6*ratio);
+  const attackerLosses=lossesFor(atkArmy,aRate),defenderLosses=lossesFor(defArmy,dRate);
+  const survivors=subtractArmy(atkArmy,attackerLosses);
+  return {win,attackerPower:atk,defenderPower:def,attackerLosses,defenderLosses,
+    attackerSurvivors:survivors,defenderSurvivors:subtractArmy(defArmy,defenderLosses),
+    attackerCount:armyCount(atkArmy),defenderCount:armyCount(defArmy),seed};
+}
+export function marchDurationSeconds(from,to,{speed=.1,minSeconds=30,maxSeconds=86400}={}) {
+  const distance=Math.hypot(Number(to.x)-Number(from.x),Number(to.y)-Number(from.y));
+  if(!Number.isFinite(distance)||distance<=0) throw new Error("invalid_march_route");
+  return Math.max(minSeconds,Math.min(maxSeconds,Math.ceil(distance/Math.max(.001,speed))));
+}
+export function npcDecision({power=0,nearby=[],now=Date.now(),cooldownMs=60000,aggression=.35}={}) {
+  const candidates=nearby.filter(x=>x&&Number.isFinite(x.x)&&Number.isFinite(x.y)&&Number(x.power)>0)
+    .filter(x=>Number(x.power)<=Number(power)*1.3 && Number(x.distance)>=4 && Number(x.distance)<=70)
+    .sort((a,b)=>a.distance-b.distance);
+  if(!candidates.length || Math.random()>aggression) return null;
+  return {target:candidates[0],nextThinkAt:now+cooldownMs};
+}
