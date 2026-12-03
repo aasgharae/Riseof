@@ -142,3 +142,21 @@ test('castle relocation is persisted by the online API and worker with bounds an
   assert.match(app,/const savedHome=ownOnline\?\.state\?\.homePos/);
   assert.match(app,/const saved=st\.homePos/);
 });
+
+test('player attacks create persistent server marches instead of resolving instantly in the browser',()=>{
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(api,/createMarch:/);
+  assert.match(api,/recallMarch:/);
+  assert.match(worker,/api\/game\/marches/);
+  assert.match(worker,/INSERT INTO marches/);
+  assert.match(worker,/settleDueMarches\(env\)/);
+  assert.match(worker,/resolvePlayerBattle\(march\.army/);
+  assert.match(app,/ONLINE\.api\.createMarch\(/);
+  assert.match(app,/if\(m\.serverManaged\)/);
+});
+test('march settlement keeps troop deltas for offline defenders and returning attackers',()=>{
+  assert.match(worker,/pvpPendingDelta/);
+  assert.match(worker,/writeArmyState\(defState,result\.defenderSurvivors,true\)/);
+  assert.match(worker,/writeArmyState\(old,army,true\)/);
+  assert.match(worker,/game_battle_reports/);
+});
