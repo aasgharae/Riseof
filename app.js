@@ -1417,7 +1417,7 @@ setInterval(()=>{
         if(o&&o.type==='fall'&&Math.hypot(o.B.x-S.homePos.x,o.B.y-S.homePos.y)<70)addLog(S,'info','⚔️ '+o.A.name+' قلعه '+o.B.name+' را نابود کرد — به‌زودی قلعه‌ای قوی‌تر جایش می‌آید');}}
     processRespawns(S,now,Math.random);
   }
-  for(const a of campAmbush(S)){
+  if(!ONLINE?.api)for(const a of campAmbush(S)){
     addWounded(S,a.lost,homeFx(S,'heal'));
     if(a.win&&a.kind==='raid'){const t0=S.tribes.find(x=>x.id===a.ref.from);S.kills=(S.kills||0)+armyCount(a.ref.army);bump(S,'defended');
       if(t0)scaleTribe(t0,0.6);
