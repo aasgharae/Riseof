@@ -197,7 +197,7 @@ function hasPersistentPlayerProgress(state,server=false) {
     Object.values(state.stats||{}).some(n=>Number(n)>0)||
     Object.values(state.quests?.ach||{}).some(n=>Number(n)>0)||
     [...(state.quests?.daily||[]),...(state.quests?.weekly||[])].some(q=>q?.claimed)||
-    Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0;
+    Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0||(state.camps||[]).length>0;
 }
 function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("invalid_player_state");
