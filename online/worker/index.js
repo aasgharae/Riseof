@@ -1020,6 +1020,105 @@ export default {
         if (!rows.length) return json({error:"pvp_sync_conflict"},409,cors);
         return json({ok:true,leaderboard:rows[0].leaderboard},200,cors);
       }
+      if (url.pathname === "/api/game/npc/settlements" && request.method === "GET") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const sql=neon(env.DATABASE_URL);
+        const worlds=await sql.query("SELECT p.world_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
+        if(!worlds.length)return json({error:"player_not_found_in_world"},404,cors);
+        const rows=await sql.query("SELECT id,faction_id,name,x,y,level,wall,garrison,loot,owner_player_id::text,ai_state FROM npc_settlements WHERE world_id=$1::uuid ORDER BY id",[worlds[0].world_id]);
+        return json({settlements:rows,bootstrapRequired:rows.length===0},200,cors);
+      }
+      if (url.pathname === "/api/game/npc/settlements/bootstrap" && request.method === "POST") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const body=await request.json().catch(()=>({}));
+        const input=Array.isArray(body.settlements)?body.settlements:[];
+        if(input.length!==600)return json({error:"invalid_npc_seed_count"},400,cors);
+        const ids=new Set(),positions=[];
+        const factions=["siah-jamegan","daylamian","espahbadan","ziyarid","bavandid"];
+        const names=["سیاه‌جامگان","دیلمیان","اسپهبدان","زیاریان","باوندیان"];
+        const rows=[];
+        for(const item of input) {
+          const match=String(item?.id||"").match(/^t(\d{1,3})$/),idx=match?Number(match[1]):-1;
+          const x=Number(item?.x),y=Number(item?.y),level=Number(item?.level);
+          if(idx<0||idx>=600||ids.has(idx)||!Number.isFinite(x)||!Number.isFinite(y)||x<3||x>797||y<3||y>557||!Number.isInteger(level)||level<1||level>30)
+            return json({error:"invalid_npc_seed"},400,cors);
+          ids.add(idx);positions.push({x,y});
+          const faction=idx%5,rng=makeRng((0x51f15e+idx*7919+level*17)>>>0);
+          const garrison=genGarrison(level,rng),lv=Math.pow(level,1.45);
+          const loot={food:Math.floor(220*lv*(.8+rng()*.5)),wood:Math.floor(180*lv*(.8+rng()*.5)),
+            stone:Math.floor(140*lv*(.8+rng()*.5)),iron:Math.floor(90*lv*(.8+rng()*.5))};
+          rows.push({id:"t"+idx,faction_id:factions[faction],name:names[faction]+" "+(idx+1),x,y,level,wall:Math.floor(level/4),garrison,loot});
+        }
+        if(ids.size!==600)return json({error:"incomplete_npc_seed"},400,cors);
+        for(let i=0;i<positions.length;i++)for(let j=i+1;j<positions.length;j++)
+          if(Math.hypot(positions[i].x-positions[j].x,positions[i].y-positions[j].y)<5.5)return json({error:"npc_seed_overlap"},400,cors);
+        const sql=neon(env.DATABASE_URL);
+        const worlds=await sql.query("SELECT p.world_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
+        if(!worlds.length)return json({error:"player_not_found_in_world"},404,cors);
+        const existing=await sql.query("SELECT count(*)::int AS n FROM npc_settlements WHERE world_id=$1::uuid",[worlds[0].world_id]);
+        if(Number(existing[0]?.n||0)>0) {
+          const saved=await sql.query("SELECT id,faction_id,name,x,y,level,wall,garrison,loot,owner_player_id::text,ai_state FROM npc_settlements WHERE world_id=$1::uuid ORDER BY id",[worlds[0].world_id]);
+          return json({settlements:saved,alreadyInitialized:true},200,cors);
+        }
+        await sql.query(
+          "INSERT INTO npc_settlements(world_id,id,faction_id,name,x,y,level,wall,garrison,loot) "+
+          "SELECT $1::uuid,x.id,x.faction_id,x.name,x.x,x.y,x.level,x.wall,x.garrison,x.loot "+
+          "FROM jsonb_to_recordset($2::jsonb) AS x(id text,faction_id text,name text,x double precision,y double precision,level integer,wall integer,garrison jsonb,loot jsonb) "+
+          "ON CONFLICT(world_id,id) DO NOTHING",
+          [worlds[0].world_id,JSON.stringify(rows)]
+        );
+        const territories=factions.map((key,i)=>({key,title:names[i],bonus:{production:0.05,loot:0.05}}));
+        await sql.query(
+          "INSERT INTO game_territories(world_id,territory_key,title,bonus) "+
+          "SELECT $1::uuid,x.key,x.title,x.bonus FROM jsonb_to_recordset($2::jsonb) AS x(key text,title text,bonus jsonb) "+
+          "ON CONFLICT(world_id,territory_key) DO NOTHING",
+          [worlds[0].world_id,JSON.stringify(territories)]
+        );
+        const saved=await sql.query("SELECT id,faction_id,name,x,y,level,wall,garrison,loot,owner_player_id::text,ai_state FROM npc_settlements WHERE world_id=$1::uuid ORDER BY id",[worlds[0].world_id]);
+        if(saved.length!==600)return json({error:"npc_seed_incomplete"},503,cors);
+        return json({settlements:saved,initialized:true},201,cors);
+      }
+      if (url.pathname === "/api/game/npc/attack" && request.method === "POST") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const body=await request.json().catch(()=>({}));
+        const npcId=String(body.npcId||""),requestId=String(body.requestId||"");
+        if(!/^t\d{1,3}$/.test(npcId)||!/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(requestId))
+          return json({error:"invalid_npc_attack"},400,cors);
+        let sent;try{sent=cleanArmy(body.troops,{allowSpy:false});}catch(error){return json({error:error.message},400,cors);}
+        if(!armyCount(sent))return json({error:"empty_attack"},400,cors);
+        const sql=neon(env.DATABASE_URL);
+        const meRows=await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.state,p.display_name FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
+        if(!meRows.length)return json({error:"player_not_found_in_world"},404,cors);
+        const me=meRows[0],old=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
+        if(old.length)return json({ok:true,march:old[0],duplicate:true},200,cors);
+        const targetRows=await sql.query("SELECT id,name,x,y,owner_player_id::text,garrison FROM npc_settlements WHERE world_id=$1::uuid AND id=$2 LIMIT 1",[me.world_id,npcId]);
+        if(!targetRows.length)return json({error:"npc_not_found"},404,cors);
+        const target=targetRows[0];
+        if(target.owner_player_id)return json({error:target.owner_player_id===me.player_id?"already_owned":"settlement_owned_by_player"},409,cors);
+        const available=effectiveArmy(me.state||{});
+        for(const [kind,count] of Object.entries(sent))if(count>(available[kind]||0))
+          return json({error:"not_enough_troops",troop:kind,available:available[kind]||0},409,cors);
+        const origin=validWorldPosition(me.state?.homePos);
+        if(!origin)return json({error:"castle_position_unavailable"},409,cors);
+        const destination={x:Number(target.x),y:Number(target.y)};
+        const active=await sql.query("SELECT count(*)::int AS n FROM marches WHERE attacker_player_id=$1::uuid AND status IN ('traveling','returning')",[me.player_id]);
+        if(Number(active[0]?.n||0)>=8)return json({error:"march_limit_reached"},409,cors);
+        const after={...available};for(const [kind,count] of Object.entries(sent))after[kind]=Math.max(0,(after[kind]||0)-count);
+        const next=writeArmyState({...me.state,pvpPendingDelta:{}},after);
+        const seconds=marchDurationSeconds(origin,destination,{speed:.12,minSeconds:45});
+        const rows=await sql.query(
+          "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING world_id), "+
+          "created AS (INSERT INTO marches(world_id,attacker_player_id,target_npc_id,army,status,launched_at,arrives_at,origin_x,origin_y,target_x,target_y,return_to_x,return_to_y,route,request_id,sent_army) "+
+          "SELECT world_id,$1::uuid,$4,$5::jsonb,'traveling',now(),now()+($6::int*interval '1 second'),$7::float8,$8::float8,$9::float8,$10::float8,$7::float8,$8::float8,$11::jsonb,$12::uuid,$5::jsonb FROM changed "+
+          "RETURNING id::text,arrives_at,status,army) SELECT * FROM created",
+          [me.player_id,JSON.stringify(next),JSON.stringify(me.state),npcId,JSON.stringify(sent),seconds,origin.x,origin.y,destination.x,destination.y,JSON.stringify([origin,destination]),requestId]
+        );
+        if(!rows.length)return json({error:"march_conflict_retry"},409,cors);
+        return json({ok:true,march:{...rows[0],target_npc_id:npcId,army:sent,origin,destination,seconds_left:seconds}},201,cors);
+      }
       if (url.pathname === "/api/game/map" && request.method === "GET") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);
