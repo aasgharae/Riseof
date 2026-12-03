@@ -328,18 +328,20 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
     ach:{...(questsOld.ach||{}),...(questsInput.ach||{})}
   }:questsInput;
   if(mergeExisting)for(const key of Object.keys(questsOld.ach||{}))questsRaw.ach[key]=Math.max(Number(questsRaw.ach[key])||0,Number(questsOld.ach[key])||0);
-  const cleanQuestList=list=>(Array.isArray(list)?list.slice(0,12):[]).map((q,index)=>{
+  const previousDaily=mergeExisting&&questsInput.day===questsOld.day?(questsOld.daily||[]):[];
+  const previousWeekly=mergeExisting&&questsInput.week===questsOld.week?(questsOld.weekly||[]):[];
+  const cleanQuestList=(list,previousList=[]) =>(Array.isArray(list)?list.slice(0,12):[]).map((q,index)=>{
     const reward={};for(const key of ["gold","food","wood","stone","iron"]){const n=Number(q?.reward?.[key]||0);if(!Number.isFinite(n)||n<0||n>1e9)throw new Error("invalid_quest_reward");if(n)reward[key]=Math.floor(n);}
     const goal=Number(q?.goal),base=Number(q?.base);
     if(!Number.isFinite(goal)||goal<1||goal>1e9||!Number.isFinite(base)||base<0||base>1e9)throw new Error("invalid_quest_state");
-    const previous=mergeExisting?(questsOld.daily||[])[index]|| (questsOld.weekly||[])[index]:null;
+    const previous=previousList[index]||null;
     return {key:String(q?.key||previous?.key||"").slice(0,64),goal:Math.floor(goal),ic:String(q?.ic||"").slice(0,16),
       label:String(q?.label||"").slice(0,160),base:Math.floor(base),claimed:!!q?.claimed||!!previous?.claimed,reward};
   });
   const achRaw=questsRaw.ach&&typeof questsRaw.ach==="object"?questsRaw.ach:{},ach={};
   for(const [key,value] of Object.entries(achRaw).slice(0,100)){const n=Number(value);if(Number.isSafeInteger(n)&&n>=0&&n<=20)ach[String(key).slice(0,64)]=n;}
   const quests={day:String(questsRaw.day||"").slice(0,24),week:String(questsRaw.week||"").slice(0,24),
-    daily:cleanQuestList(questsRaw.daily),weekly:cleanQuestList(questsRaw.weekly),ach};
+    daily:cleanQuestList(questsRaw.daily,previousDaily),weekly:cleanQuestList(questsRaw.weekly,previousWeekly),ach};
   const incomingConquered=Math.max(0,Math.min(1000000000,Math.floor(Number(input.conquered??current.conquered)||0)));
   const conquered=mergeExisting?Math.max(incomingConquered,Number(current.conquered)||0):incomingConquered;
   const factionRaw=input.factionKills&&typeof input.factionKills==="object"?input.factionKills:(current.factionKills||{}),factionKills={};
