@@ -85,10 +85,10 @@ if(Number(serverState?.stateVersion)>0){
   S=hydrateOnlinePlayerState(S,serverState);
 }else if(hasPlayerProgress(S)||hasPlayerProgress(serverState||{},true)){
   const imported=await ONLINE.api.importLegacyState(onlineLegacyStatePayload(S));
-  if(!imported?.state||Number(imported.state.stateVersion)<1)
-    throw new Error('ذخیره اولیه پیشرفت بازیکن در سرور انجام نشد؛ بازی را دوباره باز کن.');
+  if(!imported?.state)throw new Error('ذخیره اولیه پیشرفت بازیکن در سرور انجام نشد؛ بازی را دوباره باز کن.');
   serverState=imported.state;
-  S=hydrateOnlinePlayerState(S,serverState);
+  if(Number(serverState.stateVersion)>0)S=hydrateOnlinePlayerState(S,serverState);
+  else window.__RISE_PENDING_SAVE_WARNING__=true;
 }else{
   window.__RISE_PENDING_SAVE_WARNING__=true;
 }
@@ -1359,8 +1359,9 @@ async function syncOnlineProgress(){
     if(!onlineStateVersion){
       if(!hasPlayerProgress(S))return null;
       const imported=await ONLINE.api.importLegacyState(onlineLegacyStatePayload(S));
-      if(!imported?.state||Number(imported.state.stateVersion)<1)throw new Error('initial_state_import_failed');
-      serverState=imported.state;onlineStateVersion=Number(imported.stateVersion)||Number(imported.state.stateVersion)||1;
+      if(!imported?.state)throw new Error('initial_state_import_failed');
+      serverState=imported.state;onlineStateVersion=Number(imported.stateVersion)||Number(imported.state.stateVersion)||0;
+      if(!onlineStateVersion){window.__RISE_PENDING_SAVE_WARNING__=true;return null;}
       onlineSyncedResources={...(serverState.resources||{})};
       S=hydrateOnlinePlayerState(S,serverState);window.__S=S;R.setState(S);save(S);
     }
