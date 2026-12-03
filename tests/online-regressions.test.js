@@ -77,7 +77,7 @@ test('online leaderboard sync validates and stores real-player troop power and m
   assert.match(worker,/api\/game\/leaderboard\/sync/);
   assert.match(worker,/allowedPower = \{ swordsman:12/);
   assert.match(worker,/GREATEST\(COALESCE\(\(p\.state->'leaderboard'->>'kills'\)::bigint,0\),\$4::bigint\)/);
-  assert.match(app,/syncLeaderboard\(onlineLeaderboardPayload\(\)\)/);
+  assert.match(app,/syncLeaderboard\(\{\.\.\.onlineLeaderboardPayload\(\),hospital:/);
   assert.match(app,/power:Number\(lb\.power\)/);
   assert.match(app,/kills:Number\(lb\.kills\)/);
 });
