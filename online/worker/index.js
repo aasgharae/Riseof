@@ -310,12 +310,31 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   const incomingKills=Number(input.kills??current.kills??current.leaderboard?.kills??0);
   const kills=mergeExisting?Math.max(incomingKills,Number(current.kills)||Number(current.leaderboard?.kills)||0):incomingKills;
   if(!Number.isSafeInteger(kills)||kills<0||kills>1000000000) throw new Error("invalid_kills");
+  const statsRaw=input.stats&&typeof input.stats==="object"?input.stats:(current.stats||{}),stats={};
+  for(const [key,value] of Object.entries(statsRaw).slice(0,100)){
+    const n=Number(value);if(typeof key==="string"&&key.length<=64&&Number.isSafeInteger(n)&&n>=0&&n<=1000000000)stats[key]=n;
+  }
+  const questsRaw=input.quests&&typeof input.quests==="object"?input.quests:(current.quests||{});
+  const cleanQuestList=list=>(Array.isArray(list)?list.slice(0,12):[]).map(q=>{
+    const reward={};for(const key of ["gold","food","wood","stone","iron"]){const n=Number(q?.reward?.[key]||0);if(!Number.isFinite(n)||n<0||n>1e9)throw new Error("invalid_quest_reward");if(n)reward[key]=Math.floor(n);}
+    const goal=Number(q?.goal),base=Number(q?.base);
+    if(!Number.isFinite(goal)||goal<1||goal>1e9||!Number.isFinite(base)||base<0||base>1e9)throw new Error("invalid_quest_state");
+    return {key:String(q?.key||"").slice(0,64),goal:Math.floor(goal),ic:String(q?.ic||"").slice(0,16),
+      label:String(q?.label||"").slice(0,160),base:Math.floor(base),claimed:!!q?.claimed,reward};
+  });
+  const achRaw=questsRaw.ach&&typeof questsRaw.ach==="object"?questsRaw.ach:{},ach={};
+  for(const [key,value] of Object.entries(achRaw).slice(0,100)){const n=Number(value);if(Number.isSafeInteger(n)&&n>=0&&n<=20)ach[String(key).slice(0,64)]=n;}
+  const quests={day:String(questsRaw.day||"").slice(0,24),week:String(questsRaw.week||"").slice(0,24),
+    daily:cleanQuestList(questsRaw.daily),weekly:cleanQuestList(questsRaw.weekly),ach};
+  const conquered=Math.max(0,Math.min(1000000000,Math.floor(Number(input.conquered??current.conquered)||0)));
+  const factionRaw=input.factionKills&&typeof input.factionKills==="object"?input.factionKills:(current.factionKills||{}),factionKills={};
+  for(const [key,value] of Object.entries(factionRaw).slice(0,32)){const n=Number(value);if(Number.isSafeInteger(n)&&n>=0&&n<=1e9)factionKills[String(key).slice(0,64)]=n;}
   const oldLast=Number(input.lastTickAt??current.lastTickAt);
   const lastTickAt=Number.isFinite(oldLast)&&oldLast>0?new Date(oldLast).toISOString():nowIso;
   return {
     ...current,resources,buildings,upgrades,training,troops,cmd,
     wounded:hospital.wounded,healing:hospital.healing,
-    ...(homePos?{homePos}:{}),profile,kills,lastTickAt,
+    ...(homePos?{homePos}:{}),profile,kills,stats,quests,conquered,factionKills,lastTickAt,
     leaderboard:{...(current.leaderboard||{}),troops,power:armyPower(troops),kills,level:keep.level},
     stateVersion:1
   };
