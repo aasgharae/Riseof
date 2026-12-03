@@ -37,6 +37,13 @@ try {
 window.__RISE_PLAYER_ID__ = ONLINE.player.id;
 setPlayerStorageId(ONLINE.player.id);
 let S=load();const $=id=>document.getElementById(id);
+function onlineLegacyStatePayload(state){
+  return{
+    resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,
+    troops:state.troops,cmd:state.cmd,wounded:state.wounded,healing:state.healing,
+    homePos:state.homePos,profile:state.profile,kills:state.kills,lastTickAt:state.lastTickAt
+  };
+}
 function hydrateOnlinePlayerState(local,remote){
   if(!remote||Number(remote.stateVersion)<1)return local;
   const preserve={tribes:local.tribes,sites:local.sites,respawns:local.respawns,npcMarches:local.npcMarches,
@@ -61,7 +68,7 @@ let serverState=ONLINE.snapshot.state||null;
 if(Number(serverState?.stateVersion)>0){
   S=hydrateOnlinePlayerState(S,serverState);
 }else{
-  const imported=await ONLINE.api.importLegacyState(S);
+  const imported=await ONLINE.api.importLegacyState(onlineLegacyStatePayload(S));
   if(!imported?.state)throw new Error('ذخیره اولیه پیشرفت بازیکن در سرور انجام نشد؛ بازی را دوباره باز کن.');
   serverState=imported.state;
   S=hydrateOnlinePlayerState(S,serverState);
