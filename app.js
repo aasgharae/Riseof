@@ -1255,17 +1255,11 @@ function reconcileOnlineArmy(serverTroops){
 async function refreshOnlineMap(){
   try{
     try{
-      const synced=await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
-      if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
-      reconcileOnlineArmy(synced?.leaderboard?.troops);
-    }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
-    const map=await ONLINE.api.map('main');
-    try{
       const live=await ONLINE.api.marches();
       const serverRows=(live.marches||[]).map(m=>{
         const left=Math.max(0,Number(m.seconds_left)||0),total=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
         const returning=m.status==='returning';
-        return{id:m.id,serverManaged:true,army:m.army||{},target:m.target_player_id,targetName:returning?'بازگشت به قلعه':(m.defender_name||'قلعه بازیکن'),
+        return{id:m.id,serverManaged:true,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'قلعه بازیکن'):(m.attacker_name||'مهاجم')),
           tx:Number(returning?m.origin_x:m.target_x),ty:Number(returning?m.origin_y:m.target_y),
           hx:Number(m.origin_x),hy:Number(m.origin_y),route:Array.isArray(m.route)?m.route:[],
           travelLeft:left,travelTotal:total,returning,status:m.status,incoming:m.attacker_player_id!==ONLINE.player.id};
@@ -1273,6 +1267,12 @@ async function refreshOnlineMap(){
       S.marches=[...(S.marches||[]).filter(m=>!m.serverManaged),...serverRows];
       save(S);
     }catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
+    try{
+      const synced=await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
+      if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
+      reconcileOnlineArmy(synced?.leaderboard?.troops);
+    }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
+    const map=await ONLINE.api.map('main');
     const spots=window.__RISE_PLAYER_SPOTS__||[];
     R.otherPlayers=(map.players||[])
       .filter(p=>p.player_id!==ONLINE.player.id)
@@ -1334,7 +1334,7 @@ setInterval(()=>{
   const hj=S.healing[0];
   if(hj){hj.left-=dt;if(hj.left<=0){S.troops[hj.tid]=(S.troops[hj.tid]||0)+hj.count;bump(S,'healed',hj.count);S.healing.shift();
     addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');}}
-  for(const m of[...S.marches]){if(m.serverManaged)continue;m.travelLeft-=dt;
+  for(const m of[...S.marches]){if(m.serverManaged){m.travelLeft=Math.max(0,(m.travelLeft||0)-dt);continue;}m.travelLeft-=dt;
     if(m.travelLeft<=0){S.marches=S.marches.filter(x=>x!==m);
       if(m.returning){const kc=m.toCamp&&S.camps.find(k=>k.id===m.toCamp),dst=kc?kc.army:S.troops;for(const tid in m.army)dst[tid]=(dst[tid]||0)+m.army[tid];
         addLog(S,'info',kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');toast(kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');}
