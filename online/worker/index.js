@@ -54,10 +54,18 @@ async function requireUser(request, env) {
   return rows[0];
 }
 
-function writeArmyState(state, army) {
-  const next={...(state||{})};
+function writeArmyState(state, army, trackDelta=false) {
+  const next={...(state||{})},oldArmy=next.leaderboard?.troops||next.troops||{};
   next.troops={...army};
   next.leaderboard={...(next.leaderboard||{}),troops:{...army},power:armyPower(army)};
+  if(trackDelta){
+    const delta={...(next.pvpPendingDelta||{})};
+    for(const kind of new Set([...Object.keys(oldArmy),...Object.keys(army)])){
+      const change=(Number(army[kind])||0)-(Number(oldArmy[kind])||0),sum=(Number(delta[kind])||0)+change;
+      if(sum)delta[kind]=sum;else delete delta[kind];
+    }
+    next.pvpPendingDelta=delta;
+  }
   return next;
 }
 function validWorldPosition(value) {
@@ -69,7 +77,7 @@ async function settleDueMarches(env) {
   const sql=neon(env.DATABASE_URL);
   const due=await sql.query(
     "SELECT m.id::text,m.world_id::text,m.attacker_player_id::text,m.target_player_id::text,m.target_npc_id,"+
-    "m.army,m.status,m.origin_x,m.origin_y,m.target_x,m.target_y,m.return_to_x,m.return_to_y,m.result "+
+    "m.army,m.sent_army,m.status,m.origin_x,m.origin_y,m.target_x,m.target_y,m.return_to_x,m.return_to_y,m.result "+
     "FROM marches m WHERE m.status IN ('traveling','returning') AND m.arrives_at<=now() "+
     "ORDER BY m.arrives_at LIMIT 40"
   );
@@ -80,7 +88,7 @@ async function settleDueMarches(env) {
         if(!owners.length) { await sql.query("UPDATE marches SET status='cancelled',updated_at=now() WHERE id=$1::uuid AND status='returning'",[march.id]); continue; }
         const old=owners[0].state||{},army={...(old.leaderboard?.troops||old.troops||{})};
         for(const [kind,count] of Object.entries(march.army||{})) army[kind]=(Number(army[kind])||0)+(Number(count)||0);
-        const next=writeArmyState(old,army);
+        const next=writeArmyState(old,army,true);
         await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
           "done AS (UPDATE marches SET status='resolved',resolved_at=now(),updated_at=now() FROM changed "+
@@ -99,7 +107,7 @@ async function settleDueMarches(env) {
       const defState=defender.state||{},defArmy=cleanArmy(defState.leaderboard?.troops||defState.troops||{});
       const wall=(Array.isArray(defState.buildings)?defState.buildings:[]).find(b=>b.type==="wall");
       const result=resolvePlayerBattle(march.army||{},defArmy,{wallLevel:Number(wall?.level)||0});
-      const defNext=writeArmyState(defState,result.defenderSurvivors);
+      const defNext=writeArmyState(defState,result.defenderSurvivors,true)
       const returnSeconds=marchDurationSeconds(
         {x:Number(march.target_x)||0,y:Number(march.target_y)||0},
         {x:Number(march.return_to_x??march.origin_x)||0,y:Number(march.return_to_y??march.origin_y)||0},
@@ -700,9 +708,9 @@ export default {
         const rows=await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING world_id), "+
           "created AS (INSERT INTO marches(world_id,attacker_player_id,target_player_id,army,status,launched_at,arrives_at,"+
-          "origin_x,origin_y,target_x,target_y,return_to_x,return_to_y,route,request_id) "+
+          "origin_x,origin_y,target_x,target_y,return_to_x,return_to_y,route,request_id,sent_army) "+
           "SELECT world_id,$1::uuid,$4::uuid,$5::jsonb,'traveling',now(),now()+($6::int*interval '1 second'),"+
-          "$7::float8,$8::float8,$9::float8,$10::float8,$7::float8,$8::float8,$11::jsonb,$12::uuid FROM changed RETURNING id::text,arrives_at,status,army) "+
+          "$7::float8,$8::float8,$9::float8,$10::float8,$7::float8,$8::float8,$11::jsonb,$12::uuid,$5::jsonb FROM changed RETURNING id::text,arrives_at,status,army) "+
           "SELECT * FROM created",
           [me.player_id,JSON.stringify(next),JSON.stringify(ownState),targetId,JSON.stringify(sent),seconds,
            origin.x,origin.y,destination.x,destination.y,JSON.stringify([origin,destination]),requestId]);
