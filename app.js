@@ -36,7 +36,37 @@ try {
 }
 window.__RISE_PLAYER_ID__ = ONLINE.player.id;
 setPlayerStorageId(ONLINE.player.id);
-let S=load();window.__S=S;const $=id=>document.getElementById(id);
+let S=load();const $=id=>document.getElementById(id);
+function hydrateOnlinePlayerState(local,remote){
+  if(!remote||Number(remote.stateVersion)<1)return local;
+  const preserve={tribes:local.tribes,sites:local.sites,respawns:local.respawns,npcMarches:local.npcMarches,
+    players:local.players,log:local.log,factionKills:local.factionKills,quests:local.quests,camps:local.camps,
+    clans:local.clans,chats:local.chats,unread:local.unread,sysMsgs:local.sysMsgs,pastSeasons:local.pastSeasons,
+    seasonsList:local.seasonsList,mySeason:local.mySeason,seasonHallOfFame:local.seasonHallOfFame};
+  const now=Date.now(),upgrades=(remote.upgrades||[]).map(u=>{
+    const finish=Date.parse(u.finishAt),start=Date.parse(u.startedAt),total=Number(u.total)||Math.max(1,(finish-start)/1000);
+    return {...u,total,left:Number.isFinite(finish)?Math.max(0,(finish-now)/1000):Math.max(0,Number(u.left)||0)};
+  });
+  const training={};
+  for(const [bar,queue] of Object.entries(remote.training||{}))training[bar]=(queue||[]).map((q,i)=>{
+    const finish=Date.parse(q.finishAt),start=Date.parse(q.startedAt),total=Number(q.total)||Math.max(1,(finish-start)/1000);
+    return {...q,total,left:Number.isFinite(finish)?(i===0?Math.max(0,(finish-now)/1000):total):Math.max(0,Number(q.left)||0)};
+  });
+  const state={...local,...remote,...preserve,upgrades,training,
+    marches:(local.marches||[]).filter(m=>!m.serverManaged),
+    lastTickAt:Date.parse(remote.lastTickAt)||now};
+  return state;
+}
+let serverState=ONLINE.snapshot.state||null;
+if(Number(serverState?.stateVersion)>0){
+  S=hydrateOnlinePlayerState(S,serverState);
+}else{
+  const imported=await ONLINE.api.importLegacyState(S);
+  if(!imported?.state)throw new Error('ذخیره اولیه پیشرفت بازیکن در سرور انجام نشد؛ بازی را دوباره باز کن.');
+  serverState=imported.state;
+  S=hydrateOnlinePlayerState(S,serverState);
+}
+window.__S=S;
 S.resources.gold = Math.max(0, Number(ONLINE.snapshot.gold) || 0);
 S.profile = S.profile || {};
 S.profile.name = ONLINE.user.name || ONLINE.snapshot.display_name || 'فرمانروا';
@@ -97,7 +127,7 @@ R.worldMapPreview=false;
   const ownOnline=onlinePlayers.find(p=>p.player_id===ONLINE.player.id);
   const ownSlot=Number(ownOnline?.map_slot);
    const slotSpot=Number.isInteger(ownSlot)&&spots[CASTLE_COUNT+ownSlot]?spots[CASTLE_COUNT+ownSlot]:home;
-   const savedHome=ownOnline?.state?.homePos;
+   const savedHome=S.homePos||ownOnline?.state?.homePos;
    const ownSpot=savedHome&&Number.isFinite(Number(savedHome.x))&&Number.isFinite(Number(savedHome.y))&&Number(savedHome.x)>=3&&Number(savedHome.x)<=WORLD_W-3&&Number(savedHome.y)>=3&&Number(savedHome.y)<=WORLD_H-3?{x:Number(savedHome.x),y:Number(savedHome.y)}:slotSpot;
    S.homePos={x:ownSpot.x,y:ownSpot.y};
   const ownClan=ownOnline?.clan_id?{id:ownOnline.clan_id,emblem:ownOnline.clan_emblem||'🏳️',color:ownOnline.clan_color||'#d4af37'}:null;
