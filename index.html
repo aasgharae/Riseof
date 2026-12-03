@@ -34,4 +34,20 @@
 </div>
 <div id="sheet" hidden><div id="sheetCard"><div id="sheetHead"><b id="sheetTitle"></b><button id="sheetClose">✕</button></div><div id="sheetBody"></div></div></div>
 <div id="admin" hidden><div id="adminCard"><div id="adminHead"><b>🛡 پنل مدیریت</b><button id="adminClose">✕</button></div><div id="admBody"></div></div></div>
-<div id="toast"></div></div><script src="https://telegram.org/js/telegram-web-app.js"></script><script type="module" src="app.js?v=territory-hospital-sync-20261203i"></script></body></html>
+<div id="toast"></div></div><script src="https://telegram.org/js/telegram-web-app.js"></script><script>
+(function(){
+  const tg=window.Telegram&&window.Telegram.WebApp;
+  try{tg&&tg.ready&&tg.ready();tg&&tg.expand&&tg.expand();}catch(e){}
+  function showBootError(message){
+    const node=document.querySelector('[data-online-message]');
+    if(node&&node.textContent.includes('در حال اتصال')) node.textContent=message;
+  }
+  window.addEventListener('error',function(e){
+    if(e&&e.message) showBootError('بارگذاری فایل‌های بازی ناموفق بود؛ اتصال یا فایل‌های بازی را بررسی کن.');
+  });
+  window.addEventListener('unhandledrejection',function(e){
+    const reason=e&&e.reason;
+    showBootError('راه‌اندازی بازی ناموفق بود: '+(reason&&reason.message?reason.message:'خطای ناشناخته'));
+  });
+})();
+</script><script type="module" src="app.js?v=territory-hospital-sync-20261203i"></script></body></html>
