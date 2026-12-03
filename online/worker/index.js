@@ -184,7 +184,7 @@ function hasPersistentPlayerProgress(state,server=false) {
   const keep=Math.max(1,...(Array.isArray(state.buildings)?state.buildings:[]).filter(b=>b?.type==="keep").map(b=>Number(b.level)||1));
   const troops={...(state.leaderboard?.troops||{}),...(state.troops||{})};
   const troopCount=Object.values(troops).reduce((sum,n)=>sum+(Number(n)||0),0);
-  const resources=state.resources||{},cmd=state.cmd||{};
+  const resources=state.resources||{},cmd=state.cmd||{},profile=state.profile||{};
   const training=Object.values(state.training||{}).some(q=>Array.isArray(q)&&q.length);
   const resourceProgress=server
     ?!!state.lastTickAt||["food","wood","stone","iron"].some(k=>Number(resources[k]??100000)!==100000)
@@ -192,6 +192,8 @@ function hasPersistentPlayerProgress(state,server=false) {
   return keep>1||troopCount>0||resourceProgress||(state.upgrades||[]).length>0||training||
     (cmd.unlocked||[]).length>0||Number(cmd.tokens||0)>1||Number(cmd.emblems||0)>0||
     Number(state.kills||state.leaderboard?.kills||0)>0||
+    (profile.avatarId&&profile.avatarId!=="base-warrior-f")||
+    (profile.unlockedHeroSkins||[]).length>0||(profile.unlockedCastleSkins||[]).length>0||
     Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0;
 }
 function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
