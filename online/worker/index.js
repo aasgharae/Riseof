@@ -179,6 +179,21 @@ function validWorldPosition(value) {
   return {x,y};
 }
 
+function hasPersistentPlayerProgress(state,server=false) {
+  if(!state||typeof state!=="object")return false;
+  const keep=Math.max(1,...(Array.isArray(state.buildings)?state.buildings:[]).filter(b=>b?.type==="keep").map(b=>Number(b.level)||1));
+  const troops={...(state.leaderboard?.troops||{}),...(state.troops||{})};
+  const troopCount=Object.values(troops).reduce((sum,n)=>sum+(Number(n)||0),0);
+  const resources=state.resources||{},cmd=state.cmd||{};
+  const training=Object.values(state.training||{}).some(q=>Array.isArray(q)&&q.length);
+  const resourceProgress=server
+    ?!!state.lastTickAt||["food","wood","stone","iron"].some(k=>Number(resources[k]??100000)!==100000)
+    :["food","wood","stone","iron"].some(k=>Number(resources[k]??100000)<100000);
+  return keep>1||troopCount>0||resourceProgress||(state.upgrades||[]).length>0||training||
+    (cmd.unlocked||[]).length>0||Number(cmd.tokens||0)>1||Number(cmd.emblems||0)>0||
+    Number(state.kills||state.leaderboard?.kills||0)>0||
+    Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0;
+}
 function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("invalid_player_state");
   const buildingTypes=new Set(["keep","farm","lumber","quarry","ironmine","barracks","muster","wall","hospital","hideout"]);
@@ -253,7 +268,8 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   }
   const training={};
   for(const [bar,queueRaw] of Object.entries(rawTraining)){
-    if(!barracks.has(bar)||!Array.isArray(queueRaw)||queueRaw.length>20) throw new Error("invalid_training_queue");
+    if(!Array.isArray(queueRaw)||queueRaw.length>20) throw new Error("invalid_training_queue");
+    if(!barracks.has(bar)){if(!queueRaw.length)continue;throw new Error("invalid_training_queue");}
     let cursor=now;
     training[bar]=queueRaw.map((item,index)=>{
       const tid=String(item?.tid||""),count=Number(item?.count);
@@ -1271,6 +1287,8 @@ export default {
         if(!rows.length)return json({error:"player_not_found_in_world"},404,cors);
         const current=rows[0].state||{};
         if(Number(current.stateVersion)>0)return json({ok:true,imported:false,state:current,stateVersion:Number(current.stateVersion)},200,cors);
+        if(!hasPersistentPlayerProgress(body.state,false)&&!hasPersistentPlayerProgress(current,true))
+          return json({ok:true,imported:false,deferred:true,state:current,stateVersion:0},200,cors);
         let imported;
         try{imported=cleanLegacyPlayerState(body.state,current);}
         catch(error){return json({error:error.message||"invalid_player_state"},400,cors);}
