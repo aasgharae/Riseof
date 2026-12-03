@@ -210,12 +210,19 @@ async function settleDueMarches(env) {
       const attacker=sides.find(p=>p.id===march.attacker_player_id),defender=sides.find(p=>p.id===march.target_player_id);
       if(!attacker||!defender) { await sql.query("UPDATE marches SET status='cancelled',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]); continue; }
       const defState=defender.state||{},attState=attacker.state||{},defArmy=effectiveArmy(defState);
+      // Spies are reconnaissance units, not combat troops. Keep them in the
+      // defender's garrison untouched, but exclude them from battle validation,
+      // power, counters, and casualty calculations.
+      const defBattleArmy={...defArmy};
+      const defenderSpies=Number(defBattleArmy.spy)||0;
+      delete defBattleArmy.spy;
       const wall=(Array.isArray(defState.buildings)?defState.buildings:[]).find(b=>b.type==="wall");
       const attackerFx=cmdFx(attState,march.command_id),attackerMods=battleMods(attackerFx);
       const defenderHome=await homeBattleFx(sql,defender.id,defState,"home"),defenderLossBonus=await homeBattleFx(sql,defender.id,defState,"loss");
       const defenderMods={home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)};
-      const result=resolvePlayerBattle(march.army||{},defArmy,{wallLevel:Number(wall?.level)||0,attackerMods,defenderMods,
-        attackerCounter:counterMult(march.army||{},defArmy),defenderCounter:counterMult(defArmy,march.army||{})});
+      const result=resolvePlayerBattle(march.army||{},defBattleArmy,{wallLevel:Number(wall?.level)||0,attackerMods,defenderMods,
+        attackerCounter:counterMult(march.army||{},defBattleArmy),defenderCounter:counterMult(defBattleArmy,march.army||{})});
+      if(defenderSpies>0) result.defenderSurvivors.spy=defenderSpies;
       const attackerWounds=addBattleWounds(attState,result.attackerLosses,attackerFx.heal||0);
       const defenderWounds=addBattleWounds(defState,result.defenderLosses,await homeBattleFx(sql,defender.id,defState,"heal"));
       const defNext=writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors,true);
