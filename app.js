@@ -96,8 +96,10 @@ R.worldMapPreview=false;
   const onlinePlayers=ONLINE.map.players.slice().sort((a,b)=>a.map_slot-b.map_slot);
   const ownOnline=onlinePlayers.find(p=>p.player_id===ONLINE.player.id);
   const ownSlot=Number(ownOnline?.map_slot);
-  const ownSpot=Number.isInteger(ownSlot)&&spots[CASTLE_COUNT+ownSlot]?spots[CASTLE_COUNT+ownSlot]:home;
-  S.homePos={x:ownSpot.x,y:ownSpot.y};
+   const slotSpot=Number.isInteger(ownSlot)&&spots[CASTLE_COUNT+ownSlot]?spots[CASTLE_COUNT+ownSlot]:home;
+   const savedHome=ownOnline?.state?.homePos;
+   const ownSpot=savedHome&&Number.isFinite(Number(savedHome.x))&&Number.isFinite(Number(savedHome.y))&&Number(savedHome.x)>=3&&Number(savedHome.x)<=WORLD_W-3&&Number(savedHome.y)>=3&&Number(savedHome.y)<=WORLD_H-3?{x:Number(savedHome.x),y:Number(savedHome.y)}:slotSpot;
+   S.homePos={x:ownSpot.x,y:ownSpot.y};
   const ownClan=ownOnline?.clan_id?{id:ownOnline.clan_id,emblem:ownOnline.clan_emblem||'🏳️',color:ownOnline.clan_color||'#d4af37'}:null;
   R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
