@@ -593,7 +593,7 @@ const lootList=l=>{const e=Object.entries(l||{}).filter(([k,v])=>v>0&&ICO[k]);re
 window.setRepFilter=k=>{repFilter=k;repId=null;msgsTab='reports';renderSheet();};
 window.openReport=id=>{repId=id;msgsTab='report';renderSheet();};
 window.closeReport=()=>{repId=null;msgsTab='reports';renderSheet();};
-let serverWarReports=[],serverWarReportsLoaded=false,serverWarReportsLoading=false,serverTerritories=[];
+let serverWarReports=[],serverWarReportsLoaded=false,serverWarReportsLoading=false,serverTerritories=[],serverNpcSyncAt=0;
 function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
   if(msgsTab==='report'){const e=(S.log||[]).find(x=>repKey(x)===repId);
     if(!e){msgsTab='reports';}
@@ -1311,7 +1311,7 @@ async function refreshOnlineMap(){
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     const map=await ONLINE.api.map('main');
-    try{
+    if(Date.now()-serverNpcSyncAt>=60000)try{
       let npcData=await ONLINE.api.npcSettlements();
       if(npcData.bootstrapRequired&&Array.isArray(S.tribes)&&S.tribes.length===CASTLE_COUNT){
         npcData=await ONLINE.api.bootstrapNpcSettlements(S.tribes.map(t=>({id:t.id,x:t.x,y:t.y,level:t.level})));
@@ -1329,6 +1329,7 @@ async function refreshOnlineMap(){
         save(S);
       }
       if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();
+      serverNpcSyncAt=Date.now();
     }catch(npcError){console.warn('online_npc_refresh_failed',npcError?.message||npcError);}
     const spots=window.__RISE_PLAYER_SPOTS__||[];
     R.otherPlayers=(map.players||[])
