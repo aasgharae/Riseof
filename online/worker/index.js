@@ -213,7 +213,7 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
   }
   const rawTroops=input.troops&&typeof input.troops==="object"?input.troops:(current.troops||{});
   const mergedTroops={...rawTroops};
-  if(mergeExisting)for(const [kind,count] of Object.entries(current.troops||{}))mergedTroops[kind]=Math.max(Number(mergedTroops[kind])||0,Number(count)||0);
+  if(mergeExisting)for(const [kind,count] of Object.entries(current.troops||current.leaderboard?.troops||{}))mergedTroops[kind]=Math.max(Number(mergedTroops[kind])||0,Number(count)||0);
   const troops=cleanArmy(mergedTroops,{maxPerType:10000000,maxTotal:10000000});
   const barracks=new Set(buildings.filter(b=>b.type==="barracks").map(b=>b.id));
   const rawUpgrades=Array.isArray(input.upgrades)?input.upgrades:(Array.isArray(current.upgrades)?current.upgrades:[]);
