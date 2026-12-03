@@ -154,7 +154,7 @@ async function settleDueMarches(env) {
 async function settleDueNpcMarches(env) {
   const sql=neon(env.DATABASE_URL);
   const due=await sql.query(
-    "SELECT m.id::text,m.world_id::text,m.attacker_player_id::text,m.target_npc_id,m.army,m.origin_x,m.origin_y,"+
+    "SELECT m.id::text,m.world_id::text,m.attacker_player_id::text,m.target_npc_id,m.army,m.origin_x,m.origin_y,m.target_x,m.target_y,"+
     "p.state,p.display_name FROM marches m JOIN players p ON p.id=m.attacker_player_id "+
     "WHERE m.status='traveling' AND m.target_npc_id IS NOT NULL AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 30"
   );
@@ -165,7 +165,12 @@ async function settleDueNpcMarches(env) {
         [march.world_id,march.target_npc_id]
       );
       if(!targets.length || targets[0].owner_player_id) {
-        await sql.query("UPDATE marches SET status='cancelled',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]);
+        const point=targets[0]||{x:march.target_x,y:march.target_y};
+        const back=marchDurationSeconds({x:Number(point.x)||0,y:Number(point.y)||0},
+          {x:Number(march.origin_x)||0,y:Number(march.origin_y)||0},{speed:.12,minSeconds:45});
+        await sql.query("UPDATE marches SET status='returning',arrives_at=now()+($2::int*interval '1 second'),"+
+          "result=jsonb_build_object('cancelled','npc_unavailable_or_captured'),updated_at=now() WHERE id=$1::uuid AND status='traveling'",
+          [march.id,back]);
         continue;
       }
       const target=targets[0],attackerState=march.state||{};
