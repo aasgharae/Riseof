@@ -156,8 +156,8 @@ test('player attacks create persistent server marches instead of resolving insta
 });
 test('march settlement keeps troop deltas for offline defenders and returning attackers',()=>{
   assert.match(worker,/pvpPendingDelta/);
-  assert.match(worker,/writeArmyState\(defState,result\.defenderSurvivors,true\)/);
-  assert.match(worker,/writeArmyState\(old,army,true\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.defState,pvpPendingDelta:\{\}\},result\.defenderSurvivors\)/);
+  assert.match(worker,/writeArmyState\(\{\.\.\.old,pvpPendingDelta:\{\}\},army\)/);
   assert.match(worker,/game_battle_reports/);
 });
 
