@@ -260,7 +260,7 @@ window.launch=async(targetId)=>{
       spendEnergy(S,cost);
       if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
       const m=result.march;
-      S.marches.push({id:m.id,serverManaged:true,army:{...army},sentArmy:{...army},target:tr.id,targetName:tr.name,
+      S.marches.push({id:m.id,serverManaged:true,cmd:cmd||null,army:{...army},sentArmy:{...army},target:tr.id,targetName:tr.name,
         tx:tr.x,ty:tr.y,hx:o.x,hy:o.y,route:[{x:o.x,y:o.y},{x:tr.x,y:tr.y}],
         travelLeft:Number(m.seconds_left)||Number(result.seconds)||60,
         travelTotal:Number(m.seconds_left)||Number(result.seconds)||60,status:'traveling'});
