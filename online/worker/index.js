@@ -1723,6 +1723,8 @@ export default {
         constraint: error?.constraint || null,
         stack: error?.stack || null
       });
+      if (error?.code === "23505" && (url.pathname === "/api/game/marches" || url.pathname === "/api/game/npc/attack"))
+        return json({error:"commander_busy_or_duplicate_march"},409,cors);
       if (error?.code === "23505") return json({ error: "clan_name_taken_or_membership_conflict" }, 409, cors);
       const known = new Set([
         "invalid_init_data","invalid_hash","hash_mismatch","init_data_expired","invalid_user",
