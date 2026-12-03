@@ -207,6 +207,103 @@ async function settleDueNpcMarches(env) {
   }
 }
 
+async function settleDueNpcRaids(env) {
+  const sql=neon(env.DATABASE_URL);
+  const due=await sql.query(
+    "SELECT m.id::text,m.world_id::text,m.npc_id,m.target_player_id::text,m.army,n.name AS npc_name,n.garrison,p.state,p.display_name "+
+    "FROM npc_player_marches m JOIN npc_settlements n ON n.world_id=m.world_id AND n.id=m.npc_id "+
+    "JOIN players p ON p.id=m.target_player_id WHERE m.status='traveling' AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 20"
+  );
+  for(const march of due) {
+    try {
+      const defenderState=march.state||{},defArmy=effectiveArmy(defenderState);
+      const wall=(Array.isArray(defenderState.buildings)?defenderState.buildings:[]).find(b=>b.type==="wall");
+      const result=resolvePlayerBattle(cleanArmy(march.army||{},{allowSpy:false}),defArmy,{wallLevel:Number(wall?.level)||0});
+      const nextState=writeArmyState(defenderState,result.defenderSurvivors,true);
+      const returned={...(march.garrison||{})};
+      for(const [kind,count] of Object.entries(result.attackerSurvivors))returned[kind]=(Number(returned[kind])||0)+count;
+      const details={attackerName:march.npc_name||"قبیله مهاجم",defenderName:march.display_name||"فرمانروا",
+        attackerPower:result.attackerPower,defenderPower:result.defenderPower,
+        attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors};
+      const changed=await sql.query(
+        "WITH player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
+        "march_done AS (UPDATE npc_player_marches SET status='resolved',result=$4::jsonb FROM player_changed "+
+        "WHERE npc_player_marches.id=$5::uuid AND npc_player_marches.status='traveling' RETURNING npc_player_marches.id), "+
+        "npc_done AS (UPDATE npc_settlements SET garrison=$6::jsonb,updated_at=now() WHERE world_id=$7::uuid AND id=$8 RETURNING id), "+
+        "report AS (INSERT INTO game_battle_reports(world_id,target_npc_id,defender_player_id,outcome,attacker_sent,attacker_losses,defender_losses,details) "+
+        "SELECT $7::uuid,$8,$1::uuid,CASE WHEN $9::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
+        "$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb FROM march_done,npc_done RETURNING id) SELECT id FROM march_done",
+        [march.target_player_id,JSON.stringify(nextState),JSON.stringify(defenderState),JSON.stringify({attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors}),
+         march.id,JSON.stringify(returned),march.world_id,march.npc_id,result.win,JSON.stringify(march.army||{}),
+         JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),JSON.stringify(details)]
+      );
+      if(changed.length&&env.BOT_TOKEN) {
+        const owner=await sql.query("SELECT u.telegram_id FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid",[march.target_player_id]);
+        if(owner[0]?.telegram_id) await telegramApi("sendMessage",env,{chat_id:owner[0].telegram_id,
+          text:"⚔️ قبیله "+(march.npc_name||"مهاجم")+" به قلعه‌ات حمله کرد.\n"+
+            (result.win?"🛡 دفاع شکست خورد.":"🏰 دفاع موفق بود.")+
+            "\n☠️ تلفات نیروهای تو: "+armyCount(result.defenderLosses)});
+      }
+    } catch(error) { console.error("npc_raid_settlement_failed",march.id,error?.message||error); }
+  }
+}
+
+async function launchNpcRaids(env) {
+  const sql=neon(env.DATABASE_URL);
+  const candidates=await sql.query(
+    "SELECT n.world_id::text,n.id,n.name,n.x,n.y,n.garrison,n.ai_state,p.id::text AS player_id,p.state AS player_state,p.display_name "+
+    "FROM npc_settlements n JOIN players p ON p.world_id=n.world_id "+
+    "WHERE n.owner_player_id IS NULL AND p.state ? 'homePos' "+
+    "AND COALESCE(NULLIF(n.ai_state->>'nextRaidAt','')::timestamptz,now())<=now() "+
+    "AND NOT EXISTS(SELECT 1 FROM npc_player_marches m WHERE m.world_id=n.world_id AND m.npc_id=n.id AND m.status='traveling') "+
+    "ORDER BY n.updated_at,n.id LIMIT 160"
+  );
+  const byNpc=new Map();
+  for(const row of candidates) {
+    if(!byNpc.has(row.id))byNpc.set(row.id,[]);
+    byNpc.get(row.id).push(row);
+  }
+  let launched=0;
+  for(const [npcId,rows] of byNpc) {
+    if(launched>=4)break;
+    const base=rows[0],garrison=cleanArmy(base.garrison||{},{allowSpy:false}),raidArmy={};
+    for(const [kind,count] of Object.entries(garrison)){const n=Math.floor(count*.18);if(n>0)raidArmy[kind]=n;}
+    if(!armyCount(raidArmy))continue;
+    const raidPower=armyPower(raidArmy);
+    const targets=rows.map(row=>{
+      const home=validWorldPosition(row.player_state?.homePos);
+      if(!home)return null;
+      const distance=Math.hypot(home.x-Number(base.x),home.y-Number(base.y));
+      const power=armyPower(effectiveArmy(row.player_state||{}));
+      return{row,home,distance,power};
+    }).filter(x=>x&&x.distance>=8&&x.distance<=110&&x.power>0&&raidPower>=x.power*.55&&raidPower<=x.power*1.8)
+      .sort((a,b)=>a.distance-b.distance);
+    if(!targets.length) {
+      await sql.query("UPDATE npc_settlements SET ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextRaidAt}',to_jsonb((now()+interval '20 minutes')::text),true) WHERE world_id=$1::uuid AND id=$2",[base.world_id,npcId]);
+      continue;
+    }
+    const target=targets[0],seconds=marchDurationSeconds({x:Number(base.x),y:Number(base.y)},target.home,{speed:.08,minSeconds:60});
+    const remaining={...garrison};
+    for(const [kind,count] of Object.entries(raidArmy))remaining[kind]=Math.max(0,(remaining[kind]||0)-count);
+    const created=await sql.query(
+      "WITH npc AS (UPDATE npc_settlements SET garrison=$3::jsonb,"+
+      "ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextRaidAt}',to_jsonb((now()+interval '20 minutes')::text),true),updated_at=now() "+
+      "WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NULL "+
+      "AND NOT EXISTS(SELECT 1 FROM npc_player_marches WHERE world_id=$1::uuid AND npc_id=$2 AND status='traveling') RETURNING id), "+
+      "march AS (INSERT INTO npc_player_marches(world_id,npc_id,target_player_id,army,launched_at,arrives_at) "+
+      "SELECT $1::uuid,$2,$4::uuid,$5::jsonb,now(),now()+($6::int*interval '1 second') FROM npc RETURNING id::text) SELECT id FROM march",
+      [base.world_id,npcId,JSON.stringify(remaining),target.row.player_id,JSON.stringify(raidArmy),seconds]
+    );
+    if(created.length)launched++;
+  }
+  return launched;
+}
+
+async function runNpcWarEngine(env) {
+  await settleDueNpcRaids(env);
+  await launchNpcRaids(env);
+}
+
 const GAME_CHANNEL = "@rise_of_clans";
 const OWNER_TELEGRAM_ID = "237446410";
 
@@ -615,6 +712,7 @@ export default {
     ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
     ctx.waitUntil(settleDueMarches(env).catch(error => console.error("war_cron_failed", error?.message || error)));
     ctx.waitUntil(settleDueNpcMarches(env).catch(error => console.error("npc_war_cron_failed", error?.message || error)));
+    ctx.waitUntil(runNpcWarEngine(env).catch(error => console.error("npc_ai_cron_failed", error?.message || error)));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
