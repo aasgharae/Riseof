@@ -837,10 +837,11 @@ export default {
         const rows=await sql.query(
           "SELECT r.id::text,r.outcome,r.attacker_sent,r.attacker_losses,r.defender_losses,r.loot,r.details,r.created_at,"+
           "r.attacker_player_id::text,r.defender_player_id::text,r.target_npc_id,"+
-          "a.display_name AS attacker_name,d.display_name AS defender_name "+
+          "COALESCE(a.display_name,r.details->>'attackerName') AS attacker_name,COALESCE(d.display_name,n.name,r.details->>'targetName') AS defender_name "+
           "FROM game_battle_reports r "+
           "LEFT JOIN players a ON a.id=r.attacker_player_id "+
           "LEFT JOIN players d ON d.id=r.defender_player_id "+
+          "LEFT JOIN npc_settlements n ON n.world_id=r.world_id AND n.id=r.target_npc_id "+
           "WHERE r.world_id=(SELECT p.world_id FROM players p JOIN worlds w ON w.id=p.world_id "+
           "WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1) "+
           "AND (r.attacker_player_id=(SELECT id FROM players WHERE user_id=$1::uuid AND world_id=r.world_id) "+
@@ -857,14 +858,25 @@ export default {
         const rows=await sql.query(
           "SELECT m.id::text,m.attacker_player_id::text,m.target_player_id::text,m.target_npc_id,m.army,m.status,"+
           "m.launched_at,m.arrives_at,m.origin_x,m.origin_y,m.target_x,m.target_y,m.route,m.result,m.sent_army,"+
-          "a.display_name AS attacker_name,d.display_name AS defender_name,EXTRACT(EPOCH FROM (m.arrives_at-now()))::int AS seconds_left "+
-          "FROM marches m JOIN players a ON a.id=m.attacker_player_id LEFT JOIN players d ON d.id=m.target_player_id "+
+          "a.display_name AS attacker_name,COALESCE(d.display_name,n.name) AS defender_name,EXTRACT(EPOCH FROM (m.arrives_at-now()))::int AS seconds_left "+
+          "FROM marches m JOIN players a ON a.id=m.attacker_player_id LEFT JOIN players d ON d.id=m.target_player_id LEFT JOIN npc_settlements n ON n.world_id=m.world_id AND n.id=m.target_npc_id "+
           "WHERE m.world_id=(SELECT world_id FROM players WHERE user_id=$1::uuid AND world_id=(SELECT id FROM worlds WHERE slug='main' AND status='active') LIMIT 1) "+
           "AND (m.attacker_player_id=(SELECT id FROM players WHERE user_id=$1::uuid AND world_id=m.world_id) OR m.target_player_id=(SELECT id FROM players WHERE user_id=$1::uuid AND world_id=m.world_id)) "+
           "AND m.status IN ('traveling','returning') ORDER BY m.arrives_at",
           [user.id]
         );
-        return json({marches:rows,serverTime:new Date().toISOString()},200,cors);
+        const npcRows=await sql.query(
+          "SELECT m.id::text,NULL::text AS attacker_player_id,m.target_player_id::text,m.npc_id AS target_npc_id,m.army,'traveling' AS status,"+
+          "m.launched_at,m.arrives_at,n.x AS origin_x,n.y AS origin_y,"+
+          "(p.state->'homePos'->>'x')::double precision AS target_x,(p.state->'homePos'->>'y')::double precision AS target_y,"+
+          "jsonb_build_array(jsonb_build_object('x',n.x,'y',n.y),jsonb_build_object('x',(p.state->'homePos'->>'x')::double precision,'y',(p.state->'homePos'->>'y')::double precision)) AS route,"+
+          "m.army AS sent_army,n.name AS attacker_name,p.display_name AS defender_name,"+
+          "EXTRACT(EPOCH FROM (m.arrives_at-now()))::int AS seconds_left "+
+          "FROM npc_player_marches m JOIN npc_settlements n ON n.world_id=m.world_id AND n.id=m.npc_id "+
+          "JOIN players p ON p.id=m.target_player_id WHERE p.user_id=$1::uuid AND m.status='traveling' ORDER BY m.arrives_at",
+          [user.id]
+        );
+        return json({marches:[...rows,...npcRows],serverTime:new Date().toISOString()},200,cors);
       }
       if (url.pathname === "/api/game/marches" && request.method === "POST") {
         const user=await requireUser(request,env);
