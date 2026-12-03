@@ -575,9 +575,9 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
   if(msgsTab==='report'){const e=(S.log||[]).find(x=>repKey(x)===repId);
     if(!e){msgsTab='reports';}
     else{B.innerHTML=h+renderReportDetail(e);return;}}
-  const fl='<div class="seg">'+[['battle','⚔ نبردها'],['all','📋 همه رویدادها']].map(([k,l])=>'<button class="'+(repFilter===k?'on':'')+'" onclick="setRepFilter(\\''+k+'\\')">'+l+'</button>').join('')+'</div>';
+  const fl='<div class="seg">'+[['battle','⚔ نبردها'],['all','📋 همه رویدادها']].map(([k,l])=>'<button class="'+(repFilter===k?'on':'')+'" onclick="setRepFilter(\''+k+'\')">'+l+'</button>').join('')+'</div>';
   const L=(S.log||[]).filter(e=>repFilter==='all'||e.d);
-  h+=fl+(L.length?L.map(e=>'<div class="msg sys rep-'+e.kind+'"'+(e.d?' style="cursor:pointer" onclick="openReport(\\''+repKey(e)+'\\')"':'')+'>'+e.text+(e.d?' <span class="chip">جزئیات ›</span>':'')
+  h+=fl+(L.length?L.map(e=>'<div class="msg sys rep-'+e.kind+'"'+(e.d?' style="cursor:pointer" onclick="openReport(\''+repKey(e)+'\')"':'')+'>'+e.text+(e.d?' <span class="chip">جزئیات ›</span>':'')
     +'<br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(e.t)+'</span></div>').join(''):'<div class="card">هنوز گزارش محلی ثبت نشده.</div>');
   if(ONLINE?.api?.battleReports){
     h+='<div class="card hero"><div class="bhead"><b>🌐 گزارش‌های نبرد آنلاین</b><button class="btn sm ghost" onclick="refreshServerWarReports()">↻ تازه‌سازی</button></div>';
