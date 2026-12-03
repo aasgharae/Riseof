@@ -348,7 +348,7 @@ async function settleDueNpcRaids(env) {
         "WITH player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
         "march_done AS (UPDATE npc_player_marches SET status='resolved',result=$4::jsonb FROM player_changed "+
         "WHERE npc_player_marches.id=$5::uuid AND npc_player_marches.status='traveling' RETURNING npc_player_marches.id), "+
-        "npc_done AS (UPDATE npc_settlements SET garrison=$6::jsonb,updated_at=now() WHERE world_id=$7::uuid AND id=$8 RETURNING id), "+
+        "npc_done AS (UPDATE npc_settlements SET garrison=$6::jsonb,updated_at=now() FROM march_done WHERE npc_settlements.world_id=$7::uuid AND npc_settlements.id=$8 RETURNING npc_settlements.id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,target_npc_id,defender_player_id,outcome,attacker_sent,attacker_losses,defender_losses,details) "+
         "SELECT $7::uuid,$8,$1::uuid,CASE WHEN $9::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
         "$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb FROM march_done,npc_done RETURNING id) SELECT id FROM march_done",
