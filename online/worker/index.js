@@ -392,7 +392,7 @@ async function respawnDueNpcSettlements(env) {
     const garrison=genGarrison(level,rng),lv=Math.pow(level,1.45);
     const loot={food:Math.floor(220*lv*(.8+rng()*.5)),wood:Math.floor(180*lv*(.8+rng()*.5)),
       stone:Math.floor(140*lv*(.8+rng()*.5)),iron:Math.floor(90*lv*(.8+rng()*.5))};
-    await sql.query("UPDATE npc_settlements SET level=$3,wall=floor($3/4.0),garrison=$4::jsonb,loot=$5::jsonb,respawn_at=NULL,updated_at=now() "+
+    await sql.query("UPDATE npc_settlements SET level=$3,wall=floor($3/4.0)::int,garrison=$4::jsonb,loot=$5::jsonb,respawn_at=NULL,updated_at=now() "+
       "WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NULL AND respawn_at<=now()",
       [row.world_id,row.id,level,JSON.stringify(garrison),JSON.stringify(loot)]);
   }
@@ -814,7 +814,6 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
     ctx.waitUntil(settleDueMarches(env).catch(error => console.error("war_cron_failed", error?.message || error)));
-    ctx.waitUntil(settleDueNpcMarches(env).catch(error => console.error("npc_war_cron_failed", error?.message || error)));
     ctx.waitUntil(runNpcWarEngine(env).catch(error => console.error("npc_ai_cron_failed", error?.message || error)));
   },
   async fetch(request, env) {
