@@ -1,0 +1,21 @@
+-- NPC retaliation, durable AI raids, and indexes for world-level war scheduling.
+-- Additive only: existing players, marches, settlements and territory progress remain intact.
+CREATE TABLE IF NOT EXISTS npc_player_marches (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  world_id uuid NOT NULL REFERENCES worlds(id) ON DELETE CASCADE,
+  npc_id text NOT NULL,
+  target_player_id uuid NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  army jsonb NOT NULL DEFAULT '{}'::jsonb,
+  launched_at timestamptz NOT NULL DEFAULT now(),
+  arrives_at timestamptz NOT NULL,
+  status text NOT NULL DEFAULT 'traveling' CHECK(status IN ('traveling','resolved','cancelled')),
+  result jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_npc_player_marches_due
+  ON npc_player_marches(status,arrives_at)
+  WHERE status='traveling';
+CREATE INDEX IF NOT EXISTS idx_npc_player_marches_target
+  ON npc_player_marches(target_player_id,created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_npc_player_marches_npc
+  ON npc_player_marches(world_id,npc_id,created_at DESC);
