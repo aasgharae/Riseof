@@ -190,7 +190,7 @@ test('health endpoint checks the full persistent march schema before reporting r
   assert.match(worker,/AS marches_request_id/);
   assert.match(worker,/AS marches_route_columns/);
   assert.match(worker,/AS marches_sent_army/);
-  assert.match(worker,/"npc_marches","game_territories","marches_request_id","marches_route_columns","marches_sent_army"/);
+  assert.match(worker,/"npc_marches","npc_player_marches","game_territories","marches_request_id","marches_route_columns","marches_sent_army"/);
 });
 
 test('war migration prevents duplicate reports per march and indexes due marches',()=>{
