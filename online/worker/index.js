@@ -208,11 +208,12 @@ async function settleDueNpcMarches(env) {
         attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
         attackerName:march.display_name||"فرمانروا",defenderName:target.name,targetName:target.name};
       const changed=await sql.query(
-        "WITH player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
+        "WITH npc_lock AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$12::uuid AND id=$13 AND owner_player_id IS NULL FOR UPDATE), "+
+        "player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb AND EXISTS(SELECT 1 FROM npc_lock) RETURNING id), "+
         "resolved AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),result=$6::jsonb,updated_at=now() "+
-        "FROM player_changed WHERE marches.id=$7::uuid AND marches.status='traveling' RETURNING marches.id), "+
+        "FROM player_changed,npc_lock WHERE marches.id=$7::uuid AND marches.status='traveling' RETURNING marches.id), "+
         "npc_changed AS (UPDATE npc_settlements SET owner_player_id=CASE WHEN $8::boolean THEN $9::uuid ELSE owner_player_id END,"+
-        "garrison=$10::jsonb,loot=$11::jsonb,updated_at=now() WHERE world_id=$12::uuid AND id=$13 AND owner_player_id IS NULL RETURNING id), "+
+        "garrison=$10::jsonb,loot=$11::jsonb,updated_at=now() FROM resolved WHERE world_id=$12::uuid AND id=$13 AND owner_player_id IS NULL RETURNING id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
         "SELECT $12::uuid,$7::uuid,$9::uuid,$13,CASE WHEN $8::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
         "$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$6::jsonb FROM resolved,npc_changed RETURNING id) SELECT id FROM resolved",
