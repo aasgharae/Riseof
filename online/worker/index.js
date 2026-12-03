@@ -396,6 +396,7 @@ async function launchNpcTribeWars(env) {
     "SELECT id,name,x,y,level,wall,garrison,ai_state FROM npc_settlements WHERE world_id=$1::uuid AND owner_player_id IS NULL "+
     "AND COALESCE(NULLIF(ai_state->>'nextWarAt','')::timestamptz,now())<=now() "+
     "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND m.from_npc_id=npc_settlements.id AND m.status='traveling') "+
+    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND m.to_npc_id=npc_settlements.id AND m.status='traveling') "+
     "ORDER BY updated_at,id LIMIT 600",[worldId]
   );
   if(rows.length<2)return 0;
