@@ -280,12 +280,14 @@ async function settleDueNpcRaids(env) {
       const wall=(Array.isArray(defenderState.buildings)?defenderState.buildings:[]).find(b=>b.type==="wall");
       const defenderMods={home:homeFx(defenderState,"home"),lossMul:Math.max(.1,1-homeFx(defenderState,"loss"))};
       const result=resolvePlayerBattle(cleanArmy(march.army||{},{allowSpy:false}),defArmy,{wallLevel:Number(wall?.level)||0,defenderMods});
-      const nextState=writeArmyState(defenderState,result.defenderSurvivors,true);
+      const defenderWounds=addBattleWounds(defenderState,result.defenderLosses,homeFx(defenderState,"heal"));
+      const nextState=writeArmyState(defenderWounds.state,result.defenderSurvivors,true);
       const returned={...(march.garrison||{})};
       for(const [kind,count] of Object.entries(result.attackerSurvivors))returned[kind]=(Number(returned[kind])||0)+count;
       const details={attackerName:march.npc_name||"قبیله مهاجم",defenderName:march.display_name||"فرمانروا",
         attackerPower:result.attackerPower,defenderPower:result.defenderPower,
-        attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors};
+        attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
+        defenderWounded:defenderWounds.wounded,defenderDead:defenderWounds.dead};
       const changed=await sql.query(
         "WITH player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
         "march_done AS (UPDATE npc_player_marches SET status='resolved',result=$4::jsonb FROM player_changed "+
