@@ -66,7 +66,7 @@ function hydrateOnlinePlayerState(local,remote){
 }
 function hasPlayerProgress(state,server=false){
   const keep=Math.max(1,...(state.buildings||[]).filter(b=>b.type==='keep').map(b=>Number(b.level)||1));
-  const troops=Object.values(state.troops||state.leaderboard?.troops||{}).reduce((sum,n)=>sum+(Number(n)||0),0);
+  const troops=Object.values({...state.leaderboard?.troops,...state.troops}).reduce((sum,n)=>sum+(Number(n)||0),0);
   const resources=state.resources||{};
   const cmd=state.cmd||{};
   const training=Object.values(state.training||{}).some(q=>Array.isArray(q)&&q.length);
