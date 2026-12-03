@@ -203,11 +203,26 @@ async function settleDueNpcMarches(env) {
          JSON.stringify(result.defenderLosses),JSON.stringify(loot)]
       );
       if(!changed.length) continue;
-      if(result.win) await sql.query(
-        "UPDATE game_territories t SET owner_player_id=CASE WHEN "+
-        "(SELECT count(*) FROM npc_settlements n WHERE n.world_id=t.world_id AND n.faction_id=t.territory_key AND n.owner_player_id=$2::uuid) > "+
-        "(SELECT count(*)/2.0 FROM npc_settlements n WHERE n.world_id=t.world_id AND n.faction_id=t.territory_key) "+
-        "THEN $2::uuid ELSE NULL END WHERE t.world_id=$1::uuid",[march.world_id,march.attacker_player_id]);
+      if(result.win) {
+        const territoryChanges=await sql.query(
+          "WITH majority AS (SELECT n.faction_id,n.owner_player_id FROM npc_settlements n "+
+          "WHERE n.world_id=$1::uuid AND n.owner_player_id IS NOT NULL GROUP BY n.faction_id,n.owner_player_id "+
+          "HAVING count(*)>(SELECT count(*)/2.0 FROM npc_settlements alln WHERE alln.world_id=$1::uuid AND alln.faction_id=n.faction_id)), "+
+          "winner AS (SELECT DISTINCT ON (faction_id) faction_id,owner_player_id FROM majority ORDER BY faction_id), "+
+          "candidate AS (SELECT t.id,t.territory_key,w.owner_player_id FROM game_territories t LEFT JOIN winner w ON w.faction_id=t.territory_key WHERE t.world_id=$1::uuid), "+
+          "changed AS (UPDATE game_territories t SET owner_player_id=c.owner_player_id,captured_at=now() FROM candidate c "+
+          "WHERE t.id=c.id AND t.owner_player_id IS DISTINCT FROM c.owner_player_id RETURNING t.territory_key,t.owner_player_id::text) "+
+          "SELECT * FROM changed",[march.world_id]);
+        if(territoryChanges.some(t=>t.owner_player_id===march.attacker_player_id)) {
+          await sql.query(
+            "UPDATE players SET state=jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(state,'{}'::jsonb),"+
+            "'{resources,food}',to_jsonb(COALESCE((state#>>'{resources,food}')::numeric,0)+10000),true),"+
+            "'{resources,wood}',to_jsonb(COALESCE((state#>>'{resources,wood}')::numeric,0)+10000),true),"+
+            "'{resources,stone}',to_jsonb(COALESCE((state#>>'{resources,stone}')::numeric,0)+7000),true),"+
+            "'{resources,iron}',to_jsonb(COALESCE((state#>>'{resources,iron}')::numeric,0)+5000),true) WHERE id=$1::uuid",
+            [march.attacker_player_id]);
+        }
+      }
     } catch(error) { console.error("npc_march_settlement_failed",march.id,error?.message||error); }
   }
 }
