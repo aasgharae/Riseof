@@ -68,6 +68,15 @@ function writeArmyState(state, army, trackDelta=false) {
   }
   return next;
 }
+function effectiveArmy(state) {
+  const raw=state?.leaderboard?.troops||state?.troops||{};
+  const army={...raw};
+  for(const [kind,delta] of Object.entries(state?.pvpPendingDelta||{})) {
+    if(kind in army || kind in {swordsman:1,spearman:1,archer:1,axeman:1,guard:1,cavalry:1,camel:1,knight:1,royal:1,ram:1,ballista:1,catapult:1,spy:1})
+      army[kind]=Math.max(0,(Number(army[kind])||0)+Number(delta||0));
+  }
+  return cleanArmy(army);
+}
 function validWorldPosition(value) {
   const x=Number(value?.x),y=Number(value?.y);
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<3||x>797||y<3||y>557) return null;
@@ -86,9 +95,9 @@ async function settleDueMarches(env) {
       if(march.status==="returning") {
         const owners=await sql.query("SELECT id::text,state FROM players WHERE id=$1::uuid LIMIT 1",[march.attacker_player_id]);
         if(!owners.length) { await sql.query("UPDATE marches SET status='cancelled',updated_at=now() WHERE id=$1::uuid AND status='returning'",[march.id]); continue; }
-        const old=owners[0].state||{},army={...(old.leaderboard?.troops||old.troops||{})};
+        const old=owners[0].state||{},army=effectiveArmy(old);
         for(const [kind,count] of Object.entries(march.army||{})) army[kind]=(Number(army[kind])||0)+(Number(count)||0);
-        const next=writeArmyState(old,army,true);
+        const next=writeArmyState({...old,pvpPendingDelta:{}},army);
         await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
           "done AS (UPDATE marches SET status='resolved',resolved_at=now(),updated_at=now() FROM changed "+
@@ -104,10 +113,10 @@ async function settleDueMarches(env) {
       );
       const attacker=sides.find(p=>p.id===march.attacker_player_id),defender=sides.find(p=>p.id===march.target_player_id);
       if(!attacker||!defender) { await sql.query("UPDATE marches SET status='cancelled',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]); continue; }
-      const defState=defender.state||{},defArmy=cleanArmy(defState.leaderboard?.troops||defState.troops||{});
+      const defState=defender.state||{},defArmy=effectiveArmy(defState);
       const wall=(Array.isArray(defState.buildings)?defState.buildings:[]).find(b=>b.type==="wall");
       const result=resolvePlayerBattle(march.army||{},defArmy,{wallLevel:Number(wall?.level)||0});
-      const defNext=writeArmyState(defState,result.defenderSurvivors,true)
+      const defNext=writeArmyState({...defState,pvpPendingDelta:{}},result.defenderSurvivors)
       const returnSeconds=marchDurationSeconds(
         {x:Number(march.target_x)||0,y:Number(march.target_y)||0},
         {x:Number(march.return_to_x??march.origin_x)||0,y:Number(march.return_to_y??march.origin_y)||0},
@@ -721,7 +730,7 @@ export default {
         if(targetId===me.player_id)return json({error:"cannot_attack_self"},400,cors);
         if(me.clan_id&&target.clan_id&&me.clan_id===target.clan_id)return json({error:"cannot_attack_ally"},403,cors);
         const ownState=me.state||{},targetState=target.state||{};
-        const available=cleanArmy(ownState.leaderboard?.troops||ownState.troops||{});
+        const available=effectiveArmy(ownState);
         for(const [kind,count] of Object.entries(sent))if(count>(available[kind]||0))
           return json({error:"not_enough_troops",troop:kind,available:available[kind]||0},409,cors);
         const origin=validWorldPosition(ownState.homePos||body.origin),destination=validWorldPosition(targetState.homePos||body.destination);
@@ -729,7 +738,7 @@ export default {
         const active=await sql.query("SELECT count(*)::int AS n FROM marches WHERE attacker_player_id=$1::uuid AND status IN ('traveling','returning')",[me.player_id]);
         if(Number(active[0]?.n||0)>=8)return json({error:"march_limit_reached"},409,cors);
         const after={...available};for(const [kind,count] of Object.entries(sent))after[kind]=Math.max(0,(after[kind]||0)-count);
-        const next=writeArmyState(ownState,after);
+        const next=writeArmyState({...ownState,pvpPendingDelta:{}},after);
         const seconds=marchDurationSeconds(origin,destination,{speed:.12,minSeconds:45});
         const rows=await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING world_id), "+
