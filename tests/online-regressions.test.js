@@ -276,3 +276,25 @@ test('territory ownership is computed from the actual majority and rewards are s
   assert.match(worker,/resources,food/);
   assert.match(worker,/resources,iron/);
 });
+
+
+test('server persists validated commander progression and applies commander battle modifiers',()=>{
+  assert.match(worker,/function cleanCommanderState/);
+  assert.match(worker,/commander_token_limit/);
+  assert.match(worker,/state=jsonb_set\(jsonb_set\(jsonb_set/);
+  assert.match(worker,/battleMods\(cmdFx\(attacker\.state\|\|\{\},march\.command_id\)\)/);
+  assert.match(worker,/home:homeFx\(defState,"home"\)/);
+  assert.match(worker,/command_id,sent_army/);
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(api,/commandId=null/);
+  assert.match(app,/commanders:S\.cmd\|\|\{\}/);
+});
+
+test('one commander cannot be assigned to two active marches concurrently',()=>{
+  const migration=fs.readFileSync(new URL('../online/worker/migrations/013_npc_ai_raids.sql',import.meta.url),'utf8');
+  assert.match(migration,/idx_marches_one_active_commander/);
+  assert.match(migration,/WHERE command_id IS NOT NULL AND status IN \('traveling','returning'\)/);
+  assert.match(worker,/commander_busy_or_duplicate_march/);
+  const commanders=fs.readFileSync(new URL('../commanders.js',import.meta.url),'utf8');
+  assert.match(commanders,/m\.cmd&&!m\.incoming/);
+});
