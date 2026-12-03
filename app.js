@@ -75,11 +75,10 @@ function hasPlayerProgress(state,server=false){
   return keep>1||troops>0||(server&&!!state.lastTickAt)||
     (server?['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)!==100000):
       ['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)<100000))||
-    (state.upgrades||[]).length>0||training||(state.marches||[]).length>0||
+    (state.upgrades||[]).length>0||training||
     (cmd.unlocked||[]).length>0||Number(cmd.tokens||0)>1||Number(cmd.emblems||0)>0||
     Number(state.kills||state.leaderboard?.kills||0)>0||
-    Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0||
-    (state.camps||[]).length>0||Number(state.conquered||0)>0;
+    Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0;
 }
 let serverState=ONLINE.snapshot.state||null;
 if(Number(serverState?.stateVersion)>0){
