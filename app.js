@@ -241,7 +241,7 @@ window.launch=async(targetId)=>{
   let army={},count=0,cmd=null;
   if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
-    cmd=tr.isRealPlayer?null:(selCmd&&freeCmds(S).includes(selCmd)?selCmd:null);
+    cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;
     for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
     if(!count)return toast('سربازی انتخاب نشده');
     const cap=armyCap(S,expeditionCap(S),cmd);if(count>cap)return toast('ظرفیت لشکر: '+fmt(cap)+' سرباز');
@@ -254,7 +254,7 @@ window.launch=async(targetId)=>{
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
-      const result=await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
+      const result=await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y},cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی ثبت نشد');
       for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
       spendEnergy(S,cost);
@@ -276,7 +276,7 @@ window.launch=async(targetId)=>{
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
-      const result=await ONLINE.api.attackNpc(tr.id,army);
+      const result=await ONLINE.api.attackNpc(tr.id,army,cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی به قبیله ثبت نشد');
       for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
       spendEnergy(S,cost);
@@ -1295,7 +1295,7 @@ async function refreshOnlineMap(){
       const serverRows=(live.marches||[]).map(m=>{
         const left=Math.max(0,Number(m.seconds_left)||0),total=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
         const returning=m.status==='returning';
-        return{id:m.id,serverManaged:true,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id||m.target_npc_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'هدف'):(m.attacker_name||'مهاجم')),
+        return{id:m.id,serverManaged:true,cmd:m.command_id||null,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id||m.target_npc_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'هدف'):(m.attacker_name||'مهاجم')),
           tx:Number(returning?m.origin_x:m.target_x),ty:Number(returning?m.origin_y:m.target_y),
           hx:Number(m.origin_x),hy:Number(m.origin_y),route:Array.isArray(m.route)?m.route:[],
           travelLeft:left,travelTotal:total,returning,status:m.status,incoming:m.attacker_player_id!==ONLINE.player.id};
