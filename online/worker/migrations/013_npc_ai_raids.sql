@@ -40,3 +40,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_npc_marches_one_active_source
 CREATE UNIQUE INDEX IF NOT EXISTS idx_npc_player_marches_one_active_npc
   ON npc_player_marches(world_id,npc_id)
   WHERE status='traveling';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_npc_marches_one_active_target
+  ON npc_marches(world_id,to_npc_id)
+  WHERE status='traveling';
