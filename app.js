@@ -64,14 +64,33 @@ function hydrateOnlinePlayerState(local,remote){
     lastTickAt:Date.parse(remote.lastTickAt)||now};
   return state;
 }
+function hasPlayerProgress(state,server=false){
+  const keep=Math.max(1,...(state.buildings||[]).filter(b=>b.type==='keep').map(b=>Number(b.level)||1));
+  const troops=Object.values(state.troops||state.leaderboard?.troops||{}).reduce((sum,n)=>sum+(Number(n)||0),0);
+  const resources=state.resources||{};
+  const cmd=state.cmd||{};
+  const training=Object.values(state.training||{}).some(q=>Array.isArray(q)&&q.length);
+  const profile=state.profile||{};
+  return keep>1||troops>0||(server&&!!state.lastTickAt)||
+    (server?['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)!==100000):
+      ['food','wood','stone','iron'].some(k=>Number(resources[k]??100000)<100000))||
+    (state.upgrades||[]).length>0||training||(state.marches||[]).length>0||
+    (cmd.unlocked||[]).length>0||Number(cmd.tokens||0)>1||Number(cmd.emblems||0)>0||
+    Number(state.kills||state.leaderboard?.kills||0)>0||
+    Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0||
+    (state.camps||[]).length>0||Number(state.conquered||0)>0;
+}
 let serverState=ONLINE.snapshot.state||null;
 if(Number(serverState?.stateVersion)>0){
   S=hydrateOnlinePlayerState(S,serverState);
-}else{
+}else if(hasPlayerProgress(S)||hasPlayerProgress(serverState||{},true)){
   const imported=await ONLINE.api.importLegacyState(onlineLegacyStatePayload(S));
-  if(!imported?.state)throw new Error('ذخیره اولیه پیشرفت بازیکن در سرور انجام نشد؛ بازی را دوباره باز کن.');
+  if(!imported?.state||Number(imported.state.stateVersion)<1)
+    throw new Error('ذخیره اولیه پیشرفت بازیکن در سرور انجام نشد؛ بازی را دوباره باز کن.');
   serverState=imported.state;
   S=hydrateOnlinePlayerState(S,serverState);
+}else{
+  window.__RISE_PENDING_SAVE_WARNING__=true;
 }
 window.__S=S;
 S.resources.gold = Math.max(0, Number(ONLINE.snapshot.gold) || 0);
@@ -162,6 +181,7 @@ S.profile.avatarId=BASE_AVATARS.some(a=>a.id===S.profile.avatarId)?S.profile.ava
 
 
 const toast=m=>{const t=$('toast');if(!t)return;t.innerHTML=m;clearTimeout(t._h);t._h=setTimeout(()=>t.textContent='',2600);};
+if(window.__RISE_PENDING_SAVE_WARNING__)toast('اگر قبلاً با تلگرام یا دستگاه دیگری بازی کرده‌ای، قبل از شروع پیشرفت جدید، همان نسخه قبلی را یک‌بار باز کن تا سیوش به سرور منتقل شود.');
 function fmt(n){n=Math.floor(n);if(n>=1e12)return(n/1e12).toFixed(1)+'T';if(n>=1e9)return(n/1e9).toFixed(1)+'B';if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return n;}
 function origin(){const k=detailCamp&&S.camps.find(x=>x.id===detailCamp);return k?{x:k.x,y:k.y,camp:k}:{x:S.homePos.x,y:S.homePos.y};}
 function dist(t){const o=origin();return Math.hypot(t.x-o.x,t.y-o.y);}
@@ -1329,12 +1349,19 @@ function onlineLeaderboardPayload(){
   const keep=S.buildings.find(b=>b.type==='keep')?.level||1;
   return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep,commanders:S.cmd||{}};
 }
-let onlineStateVersion=Number(serverState?.stateVersion)||1;
+let onlineStateVersion=Number(serverState?.stateVersion)||0;
 let onlineStateSyncBlocked=false,onlineStateSyncPromise=null;
 async function syncOnlineProgress(){
   if(!ONLINE?.api||onlineStateSyncBlocked)return null;
   if(onlineStateSyncPromise)return onlineStateSyncPromise;
   onlineStateSyncPromise=(async()=>{
+    if(!onlineStateVersion){
+      if(!hasPlayerProgress(S))return null;
+      const imported=await ONLINE.api.importLegacyState(onlineLegacyStatePayload(S));
+      if(!imported?.state||Number(imported.state.stateVersion)<1)throw new Error('initial_state_import_failed');
+      serverState=imported.state;onlineStateVersion=Number(imported.stateVersion)||Number(imported.state.stateVersion)||1;
+      S=hydrateOnlinePlayerState(S,serverState);window.__S=S;R.setState(S);save(S);
+    }
     const state={
       resources:{food:S.resources.food,wood:S.resources.wood,stone:S.resources.stone,iron:S.resources.iron},
       buildings:S.buildings,upgrades:S.upgrades,training:S.training,
