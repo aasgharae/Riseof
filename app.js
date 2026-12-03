@@ -246,7 +246,9 @@ window.launch=async(targetId)=>{
   if(allied(S,targetId))return toast('🏳 حمله به هم‌قبیله‌ای ممنوع است');
   if(tr.serverManaged&&tr.ownerPlayerId)return toast(tr.ownerPlayerId===ONLINE?.player?.id?'این قبیله همین حالا در اختیار توست':'این قبیله قبلاً توسط یک بازیکن تصرف شده');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
-  if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
+  // Online player/NPC marches are validated by the Worker; local S.marches may be stale.
+  const serverMarchTarget=!!tr.isRealPlayer||(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&!!ONLINE?.api?.attackNpc);
+  if(!serverMarchTarget&&ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
   let army={},count=0,cmd=null;
   if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
