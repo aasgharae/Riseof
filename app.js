@@ -202,18 +202,18 @@ window.finishQ=async(barId)=>{const q=S.training[barId];if(!q||!q.length)return;
   const cost=healCost(tid,n,homeFx(S,'heal')*1.2);if(!canPay(cost))return toast('منابع کافی نیست');
   pay(cost);S.wounded[tid]-=n;if(S.wounded[tid]<=0)delete S.wounded[tid];
   const total=healTime(tid,n,hospitalLevel(S));S.healing.push({tid,count:n,left:total,total});
-  save(S);renderSheet();updTop();toast('🏥 درمان '+n+'× '+TROOPS[tid].name+' شروع شد');};
+  save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('🏥 درمان '+n+'× '+TROOPS[tid].name+' شروع شد');};
 window.healAll=()=>{const tids=Object.keys(S.wounded);if(!tids.length)return;
   const tot={};for(const t of tids){const c=healCost(t,S.wounded[t],homeFx(S,'heal')*1.2);for(const k in c)tot[k]=(tot[k]||0)+c[k];}
   if(!canPay(tot))return toast('منابع کافی نیست');pay(tot);
   for(const t of tids){const n=S.wounded[t];S.healing.push({tid:t,count:n,left:healTime(t,n,hospitalLevel(S)),total:healTime(t,n,hospitalLevel(S))});}
-  S.wounded={};save(S);renderSheet();updTop();toast('🏥 درمان همه مجروحان شروع شد');};
+  S.wounded={};save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('🏥 درمان همه مجروحان شروع شد');};
 window.finishHeal=async()=>{if(!S.healing.length)return;let left=0;for(const j of S.healing)left+=j.left;
   const gc=speedCost(left);const balance=await spendOnlineGold(gc,'finish_heal');if(balance===null)return;S.resources.gold=balance;
   for(const j of S.healing){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'healed',j.count);}
-  S.healing=[];save(S);renderSheet();updTop();toast('⚡ همه مجروحان فوری تحویل شدند (-'+gc+'🪙)');};window.cancelHeal=(i)=>{const j=S.healing[i];if(!j)return;
+  S.healing=[];save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('⚡ همه مجروحان فوری تحویل شدند (-'+gc+'🪙)');};window.cancelHeal=(i)=>{const j=S.healing[i];if(!j)return;
   const c=healCost(j.tid,j.count);for(const k in c)S.resources[k]+=Math.floor(c[k]*0.7);
-  S.wounded[j.tid]=(S.wounded[j.tid]||0)+j.count;S.healing.splice(i,1);save(S);renderSheet();};
+  S.wounded[j.tid]=(S.wounded[j.tid]||0)+j.count;S.healing.splice(i,1);save(S);renderSheet();if(ONLINE?.api)syncHospitalOnline();};
 
 // ================= EXPEDITIONS =================
 let selTroops={},detailId=null;
@@ -1281,6 +1281,12 @@ function onlineLeaderboardPayload(){
   const keep=S.buildings.find(b=>b.type==='keep')?.level||1;
   return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep,commanders:S.cmd||{}};
 }
+async function syncHospitalOnline(){
+  if(!ONLINE?.api)return;
+  try{
+    await ONLINE.api.syncLeaderboard({...onlineLeaderboardPayload(),hospital:{wounded:S.wounded||{},healing:S.healing||[]}});
+  }catch(error){console.warn('online_hospital_sync_failed',error?.message||error);}
+}
 function reconcileOnlineArmy(serverTroops){
   if(!serverTroops||typeof serverTroops!=='object')return;
   const local=onlineOwnedArmy(),ids=new Set([...Object.keys(local),...Object.keys(serverTroops)]);
@@ -1329,6 +1335,7 @@ async function refreshOnlineMap(){
           mergedWounds[kind]=Math.max(Number(mergedWounds[kind])||0,Number(count)||0);
         S.wounded=mergedWounds;
         if(remoteState.cmd)S.cmd=remoteState.cmd;
+        await syncHospitalOnline();
       }
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
         const byId=new Map(npcData.settlements.map(t=>[t.id,t]));
@@ -1406,7 +1413,7 @@ setInterval(()=>{
       toast('✅ '+q.count+'× '+TROOPS[q.tid].name+' آماده شد');}}}
   const hj=S.healing[0];
   if(hj){hj.left-=dt;if(hj.left<=0){S.troops[hj.tid]=(S.troops[hj.tid]||0)+hj.count;bump(S,'healed',hj.count);S.healing.shift();
-    addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');}}
+    addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');if(ONLINE?.api)syncHospitalOnline();}}
   for(const m of[...S.marches]){if(m.serverManaged){m.travelLeft=Math.max(0,(m.travelLeft||0)-dt);continue;}m.travelLeft-=dt;
     if(m.travelLeft<=0){S.marches=S.marches.filter(x=>x!==m);
       if(m.returning){const kc=m.toCamp&&S.camps.find(k=>k.id===m.toCamp),dst=kc?kc.army:S.troops;for(const tid in m.army)dst[tid]=(dst[tid]||0)+m.army[tid];
