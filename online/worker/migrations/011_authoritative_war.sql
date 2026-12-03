@@ -9,8 +9,10 @@ ALTER TABLE marches
   ADD COLUMN IF NOT EXISTS command_id text,
   ADD COLUMN IF NOT EXISTS return_to_x double precision,
   ADD COLUMN IF NOT EXISTS return_to_y double precision,
-  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now(),\n  ADD COLUMN IF NOT EXISTS request_id uuid,
-  ADD COLUMN IF NOT EXISTS sent_army jsonb NOT NULL DEFAULT '{}'::jsonb;\nCREATE UNIQUE INDEX IF NOT EXISTS idx_marches_request ON marches(attacker_player_id,request_id) WHERE request_id IS NOT NULL;
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now(),
+  ADD COLUMN IF NOT EXISTS request_id uuid,
+  ADD COLUMN IF NOT EXISTS sent_army jsonb NOT NULL DEFAULT '{}'::jsonb;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_marches_request ON marches(attacker_player_id,request_id) WHERE request_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS game_battle_reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
