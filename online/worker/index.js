@@ -313,8 +313,97 @@ async function launchNpcRaids(env) {
   return launched;
 }
 
+async function settleDueNpcTribeWars(env) {
+  const sql=neon(env.DATABASE_URL);
+  const due=await sql.query(
+    "SELECT m.id::text,m.world_id::text,m.from_npc_id,m.to_npc_id,m.army,a.garrison AS from_garrison,"+
+    "b.garrison AS to_garrison,b.wall AS to_wall,b.level AS to_level "+
+    "FROM npc_marches m JOIN npc_settlements a ON a.world_id=m.world_id AND a.id=m.from_npc_id "+
+    "JOIN npc_settlements b ON b.world_id=m.world_id AND b.id=m.to_npc_id "+
+    "WHERE m.status='traveling' AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 20"
+  );
+  for(const march of due) {
+    try {
+      const sent=cleanArmy(march.army||{},{allowSpy:false}),def=cleanArmy(march.to_garrison||{},{allowSpy:false});
+      const result=resolvePlayerBattle(sent,def,{wallLevel:Number(march.to_wall)||0});
+      const from={...(march.from_garrison||{})};
+      for(const [kind,count] of Object.entries(result.attackerSurvivors))from[kind]=(Number(from[kind])||0)+count;
+      const respawn=armyCount(result.defenderSurvivors)===0;
+      await sql.query(
+        "WITH done AS (UPDATE npc_marches SET status='resolved',result=$2::jsonb WHERE id=$1::uuid AND status='traveling' RETURNING world_id,from_npc_id,to_npc_id), "+
+        "src AS (UPDATE npc_settlements n SET garrison=$3::jsonb,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id), "+
+        "dst AS (UPDATE npc_settlements n SET garrison=$4::jsonb,respawn_at=CASE WHEN $5::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() "+
+        "FROM done d WHERE n.world_id=d.world_id AND n.id=d.to_npc_id RETURNING n.id) SELECT id FROM done",
+        [march.id,JSON.stringify({win:result.win,attackerLosses:result.attackerLosses,defenderLosses:result.defenderLosses}),
+         JSON.stringify(from),JSON.stringify(result.defenderSurvivors),respawn]
+      );
+    } catch(error) { console.error("npc_tribe_war_settlement_failed",march.id,error?.message||error); }
+  }
+}
+
+async function launchNpcTribeWars(env) {
+  const sql=neon(env.DATABASE_URL);
+  const worlds=await sql.query("SELECT id::text FROM worlds WHERE slug='main' AND status='active' LIMIT 1");
+  if(!worlds.length)return 0;
+  const worldId=worlds[0].id;
+  await sql.query("INSERT INTO npc_ai_world_state(world_id,next_launch_at,next_tribe_war_at) VALUES($1::uuid,now(),now()) ON CONFLICT(world_id) DO NOTHING",[worldId]);
+  const gate=await sql.query("UPDATE npc_ai_world_state SET next_tribe_war_at=now()+interval '5 minutes' WHERE world_id=$1::uuid AND next_tribe_war_at<=now() RETURNING world_id",[worldId]);
+  if(!gate.length)return 0;
+  const rows=await sql.query(
+    "SELECT id,name,x,y,level,wall,garrison,ai_state FROM npc_settlements WHERE world_id=$1::uuid AND owner_player_id IS NULL "+
+    "AND COALESCE(NULLIF(ai_state->>'nextWarAt','')::timestamptz,now())<=now() "+
+    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND m.from_npc_id=npc_settlements.id AND m.status='traveling') "+
+    "ORDER BY updated_at,id LIMIT 600",[worldId]
+  );
+  if(rows.length<2)return 0;
+  const source=rows[Math.floor(Math.random()*rows.length)],sourceGarrison=cleanArmy(source.garrison||{},{allowSpy:false}),army={};
+  for(const [kind,count] of Object.entries(sourceGarrison)){const n=Math.floor(count*.7);if(n>0)army[kind]=n;}
+  if(!armyCount(army))return 0;
+  const sourcePower=armyPower(army);
+  const candidates=rows.filter(t=>t.id!==source.id).map(t=>({...t,distance:Math.hypot(Number(t.x)-Number(source.x),Number(t.y)-Number(source.y)),
+    power:armyPower(t.garrison||{})+Math.max(0,Number(t.wall)||0)*15}))
+    .filter(t=>t.distance>=4&&t.distance<=70&&t.power<=sourcePower*1.3)
+    .sort((a,b)=>a.distance-b.distance);
+  if(!candidates.length) {
+    await sql.query("UPDATE npc_settlements SET ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextWarAt}',to_jsonb((now()+interval '20 minutes')::text),true) WHERE world_id=$1::uuid AND id=$2",[worldId,source.id]);
+    return 0;
+  }
+  const target=candidates[0],remaining={...sourceGarrison};
+  for(const [kind,count] of Object.entries(army))remaining[kind]=Math.max(0,(remaining[kind]||0)-count);
+  const seconds=marchDurationSeconds({x:Number(source.x),y:Number(source.y)},{x:Number(target.x),y:Number(target.y)},{speed:.05,minSeconds:8});
+  const created=await sql.query(
+    "WITH npc AS (UPDATE npc_settlements SET garrison=$3::jsonb,"+
+    "ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextWarAt}',to_jsonb((now()+interval '20 minutes')::text),true),updated_at=now() "+
+    "WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NULL RETURNING id), "+
+    "march AS (INSERT INTO npc_marches(world_id,from_npc_id,to_npc_id,army,origin_x,origin_y,target_x,target_y,launched_at,arrives_at,status) "+
+    "SELECT $1::uuid,$2,$4,$5::jsonb,$6::float8,$7::float8,$8::float8,$9::float8,now(),now()+($10::int*interval '1 second'),'traveling' FROM npc RETURNING id::text) "+
+    "SELECT id FROM march",
+    [worldId,source.id,JSON.stringify(remaining),target.id,JSON.stringify(army),source.x,source.y,target.x,target.y,seconds]
+  );
+  return created.length?1:0;
+}
+
+async function respawnDueNpcSettlements(env) {
+  const sql=neon(env.DATABASE_URL);
+  const due=await sql.query("SELECT world_id::text,id,level FROM npc_settlements WHERE owner_player_id IS NULL AND respawn_at<=now() ORDER BY respawn_at LIMIT 30");
+  for(const row of due) {
+    const level=Math.min(30,Math.max(1,Number(row.level)||1)+1);
+    const suffix=Number(String(row.id).slice(1))||0,rng=makeRng((0x73a91+suffix*3571+level*31)>>>0);
+    const garrison=genGarrison(level,rng),lv=Math.pow(level,1.45);
+    const loot={food:Math.floor(220*lv*(.8+rng()*.5)),wood:Math.floor(180*lv*(.8+rng()*.5)),
+      stone:Math.floor(140*lv*(.8+rng()*.5)),iron:Math.floor(90*lv*(.8+rng()*.5))};
+    await sql.query("UPDATE npc_settlements SET level=$3,wall=floor($3/4.0),garrison=$4::jsonb,loot=$5::jsonb,respawn_at=NULL,updated_at=now() "+
+      "WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NULL AND respawn_at<=now()",
+      [row.world_id,row.id,level,JSON.stringify(garrison),JSON.stringify(loot)]);
+  }
+}
+
 async function runNpcWarEngine(env) {
+  await settleDueNpcMarches(env);
+  await settleDueNpcTribeWars(env);
   await settleDueNpcRaids(env);
+  await respawnDueNpcSettlements(env);
+  await launchNpcTribeWars(env);
   await launchNpcRaids(env);
 }
 
