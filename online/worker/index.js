@@ -1138,7 +1138,8 @@ export default {
         const worlds=await sql.query("SELECT p.world_id::text FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
         if(!worlds.length)return json({error:"player_not_found_in_world"},404,cors);
         const rows=await sql.query("SELECT id,faction_id,name,x,y,level,wall,garrison,loot,owner_player_id::text,ai_state FROM npc_settlements WHERE world_id=$1::uuid ORDER BY id",[worlds[0].world_id]);
-        return json({settlements:rows,bootstrapRequired:rows.length===0},200,cors);
+        const territories=await sql.query("SELECT territory_key,title,owner_player_id::text,bonus,captured_at FROM game_territories WHERE world_id=$1::uuid ORDER BY territory_key",[worlds[0].world_id]);
+        return json({settlements:rows,territories,bootstrapRequired:rows.length===0},200,cors);
       }
       if (url.pathname === "/api/game/npc/settlements/bootstrap" && request.method === "POST") {
         const user=await requireUser(request,env);
@@ -1171,7 +1172,8 @@ export default {
         const existing=await sql.query("SELECT count(*)::int AS n FROM npc_settlements WHERE world_id=$1::uuid",[worlds[0].world_id]);
         if(Number(existing[0]?.n||0)>0) {
           const saved=await sql.query("SELECT id,faction_id,name,x,y,level,wall,garrison,loot,owner_player_id::text,ai_state FROM npc_settlements WHERE world_id=$1::uuid ORDER BY id",[worlds[0].world_id]);
-          return json({settlements:saved,alreadyInitialized:true},200,cors);
+          const territories=await sql.query("SELECT territory_key,title,owner_player_id::text,bonus,captured_at FROM game_territories WHERE world_id=$1::uuid ORDER BY territory_key",[worlds[0].world_id]);
+          return json({settlements:saved,territories,alreadyInitialized:true},200,cors);
         }
         await sql.query(
           "INSERT INTO npc_settlements(world_id,id,faction_id,name,x,y,level,wall,garrison,loot) "+
@@ -1189,7 +1191,8 @@ export default {
         );
         const saved=await sql.query("SELECT id,faction_id,name,x,y,level,wall,garrison,loot,owner_player_id::text,ai_state FROM npc_settlements WHERE world_id=$1::uuid ORDER BY id",[worlds[0].world_id]);
         if(saved.length!==600)return json({error:"npc_seed_incomplete"},503,cors);
-        return json({settlements:saved,initialized:true},201,cors);
+        const territoriesSaved=await sql.query("SELECT territory_key,title,owner_player_id::text,bonus,captured_at FROM game_territories WHERE world_id=$1::uuid ORDER BY territory_key",[worlds[0].world_id]);
+        return json({settlements:saved,territories:territoriesSaved,initialized:true},201,cors);
       }
       if (url.pathname === "/api/game/npc/attack" && request.method === "POST") {
         const user=await requireUser(request,env);
