@@ -388,6 +388,7 @@ test('march settlement retries expired marches after concurrent player-state upd
 });
 
 test('legacy save migration does not let an empty client overwrite an existing local save and resource sync applies deltas',()=>{
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
   assert.match(app,/hasPlayerProgress\(S\)/);
   assert.match(app,/window\.__RISE_PENDING_SAVE_WARNING__/);
   assert.match(app,/onlineSyncedResources/);
