@@ -5,7 +5,7 @@ import{armyPower,armyCount}from'./combat.js';
 export function ownedArmy(S){
   const army={...(S.troops||{})};
   const add=group=>{for(const [id,count] of Object.entries(group||{}))army[id]=(army[id]||0)+(Number(count)||0);};
-  for(const march of S.marches||[])add(march.army);
+  for(const march of S.marches||[])if(!march.incoming)add(march.army);
   for(const camp of S.camps||[])add(camp.army);
   return army;
 }
