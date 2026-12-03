@@ -178,6 +178,91 @@ function validWorldPosition(value) {
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<3||x>797||y<3||y>557) return null;
   return {x,y};
 }
+
+function cleanLegacyPlayerState(input,current={}) {
+  if(!input||typeof input!=="object"||Array.isArray(input)) throw new Error("invalid_player_state");
+  const buildingTypes=new Set(["keep","farm","lumber","quarry","ironmine","barracks","muster","wall","hospital","hideout"]);
+  const rawBuildings=Array.isArray(input.buildings)?input.buildings:current.buildings;
+  if(!Array.isArray(rawBuildings)||rawBuildings.length<1||rawBuildings.length>50) throw new Error("invalid_buildings");
+  const seen=new Set();
+  const buildings=rawBuildings.map(b=>{
+    const id=String(b?.id||""),type=String(b?.type||""),level=Number(b?.level);
+    if(!id||id.length>80||!buildingTypes.has(type)||!Number.isSafeInteger(level)||level<1||level>30||seen.has(id))
+      throw new Error("invalid_building");
+    seen.add(id);
+    const item={id,type,level};
+    if(Number.isFinite(Number(b.x))&&Number.isFinite(Number(b.y))){item.x=Math.max(0,Math.min(800,Number(b.x)));item.y=Math.max(0,Math.min(560,Number(b.y)));}
+    return item;
+  });
+  const keep=buildings.find(b=>b.type==="keep");
+  if(!keep) throw new Error("keep_not_found");
+  const now=Date.now(),nowIso=new Date(now).toISOString();
+  const rawResources=input.resources&&typeof input.resources==="object"?input.resources:(current.resources||{});
+  const resources={};
+  for(const key of ["food","wood","stone","iron"]){
+    const n=Number(rawResources[key]??0);
+    if(!Number.isFinite(n)||n<0||n>1e12) throw new Error("invalid_resource_amount");
+    resources[key]=Math.floor(n);
+  }
+  const troops=cleanArmy(input.troops&&typeof input.troops==="object"?input.troops:(current.troops||{}),{maxPerType:10000000,maxTotal:10000000});
+  const barracks=new Set(buildings.filter(b=>b.type==="barracks").map(b=>b.id));
+  const rawUpgrades=Array.isArray(input.upgrades)?input.upgrades:(Array.isArray(current.upgrades)?current.upgrades:[]);
+  if(rawUpgrades.length>50) throw new Error("invalid_upgrade_queue");
+  const upgrades=rawUpgrades.map(u=>{
+    const id=String(u?.id||""),building=buildings.find(b=>b.id===id);
+    const left=Number(u?.left??Math.max(0,(Date.parse(u?.finishAt)-now)/1000));
+    const total=Number(u?.total??Math.max(1,left));
+    if(!building||!Number.isFinite(left)||left<0||!Number.isFinite(total)||total<1||left>total)
+      throw new Error("invalid_upgrade_item");
+    const finishAt=new Date(now+left*1000).toISOString();
+    return {id,type:building.type,left:Math.ceil(left),total:Math.ceil(total),
+      startedAt:new Date(now-(total-left)*1000).toISOString(),finishAt};
+  });
+  const rawTraining=input.training&&typeof input.training==="object"?input.training:(current.training||{});
+  const training={};
+  for(const [bar,queueRaw] of Object.entries(rawTraining)){
+    if(!barracks.has(bar)||!Array.isArray(queueRaw)||queueRaw.length>20) throw new Error("invalid_training_queue");
+    let cursor=now;
+    training[bar]=queueRaw.map(item=>{
+      const tid=String(item?.tid||""),count=Number(item?.count),total=Number(item?.total??item?.left),left=Number(item?.left??total);
+      if(!(tid in TROOPS)||!Number.isSafeInteger(count)||count<1||count>500000||
+         !Number.isFinite(total)||total<1||!Number.isFinite(left)||left<0||left>total)
+        throw new Error("invalid_training_item");
+      const duration=training[bar].length===0?left:total;
+      const startedAt=cursor;
+      cursor+=duration*1000;
+      return {tid,count,left:Math.ceil(duration),total:Math.ceil(total),
+        startedAt:new Date(startedAt).toISOString(),finishAt:new Date(cursor).toISOString()};
+    });
+  }
+  const cmd=cleanCommanderState(input.cmd,Number(keep.level)||1,current.cmd||{});
+  const hospital=cleanHospitalState({
+    wounded:input.wounded&&typeof input.wounded==="object"?input.wounded:(current.wounded||{}),
+    healing:Array.isArray(input.healing)?input.healing:(current.healing||[])
+  },{buildings});
+  const homePos=validWorldPosition(input.homePos)||validWorldPosition(current.homePos);
+  const profileRaw=input.profile&&typeof input.profile==="object"?input.profile:(current.profile||{});
+  const profile={
+    name:String(profileRaw.name||"فرمانروا").slice(0,48),
+    avatarId:String(profileRaw.avatarId||"base-warrior-f").slice(0,80),
+    flag:String(profileRaw.flag||"🏰").slice(0,12),
+    title:String(profileRaw.title||"فرمانروای قلمرو").slice(0,80),
+    bio:String(profileRaw.bio||"").slice(0,240),
+    unlockedHeroSkins:Array.isArray(profileRaw.unlockedHeroSkins)?profileRaw.unlockedHeroSkins.filter(x=>typeof x==="string").slice(0,100):[],
+    unlockedCastleSkins:Array.isArray(profileRaw.unlockedCastleSkins)?profileRaw.unlockedCastleSkins.filter(x=>typeof x==="string").slice(0,100):[]
+  };
+  const kills=Number(input.kills??current.kills??current.leaderboard?.kills??0);
+  if(!Number.isSafeInteger(kills)||kills<0||kills>1000000000) throw new Error("invalid_kills");
+  const oldLast=Number(input.lastTickAt??current.lastTickAt);
+  const lastTickAt=Number.isFinite(oldLast)&&oldLast>0?new Date(oldLast).toISOString():nowIso;
+  return {
+    ...current,resources,buildings,upgrades,training,troops,cmd,
+    wounded:hospital.wounded,healing:hospital.healing,
+    ...(homePos?{homePos}:{}),profile,kills,lastTickAt,
+    leaderboard:{...(current.leaderboard||{}),troops,power:armyPower(troops),kills,level:keep.level},
+    stateVersion:1
+  };
+}
 async function settleDueMarches(env) {
   const sql=neon(env.DATABASE_URL);
   const due=await sql.query(
@@ -1088,6 +1173,34 @@ export default {
           [user.id]
         );
         return json({ user, players }, 200, cors);
+      }
+      if (url.pathname === "/api/game/state/import" && request.method === "POST") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const body=await request.json().catch(()=>({}));
+        const world=typeof body.world==="string"&&/^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main";
+        const sql=neon(env.DATABASE_URL);
+        const rows=await sql.query(
+          "SELECT p.id::text AS player_id,p.state FROM players p JOIN worlds w ON w.id=p.world_id "+
+          "WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
+          [user.id,world]
+        );
+        if(!rows.length)return json({error:"player_not_found_in_world"},404,cors);
+        const current=rows[0].state||{};
+        if(Number(current.stateVersion)>0)return json({ok:true,imported:false,state:current,stateVersion:Number(current.stateVersion)},200,cors);
+        let imported;
+        try{imported=cleanLegacyPlayerState(body.state,current);}
+        catch(error){return json({error:error.message||"invalid_player_state"},400,cors);}
+        const saved=await sql.query(
+          "UPDATE players SET state=(COALESCE(state,'{}'::jsonb)||$2::jsonb)||jsonb_build_object('pvpPendingDelta',COALESCE(state->'pvpPendingDelta','{}'::jsonb)),last_active_at=now() "+
+          "WHERE id=$1::uuid AND COALESCE(NULLIF(state->>'stateVersion','')::int,0)=0 AND state=$3::jsonb RETURNING state",
+          [rows[0].player_id,JSON.stringify(imported),JSON.stringify(current)]
+        );
+        if(!saved.length){
+          const latest=await sql.query("SELECT state FROM players WHERE id=$1::uuid",[rows[0].player_id]);
+          return json({ok:true,imported:false,state:latest[0]?.state||current,stateVersion:Number(latest[0]?.state?.stateVersion)||0},200,cors);
+        }
+        return json({ok:true,imported:true,state:saved[0].state,stateVersion:1},200,cors);
       }
       if (url.pathname === "/api/game/snapshot" && request.method === "GET") {
         const user = await requireUser(request, env);
