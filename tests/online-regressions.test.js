@@ -222,7 +222,7 @@ test('player campaigns against NPC tribes use persistent server marches and reso
 });
 
 test('NPC victories persist settlement ownership and update faction territory control',()=>{
-  assert.match(worker,/UPDATE game_territories t SET owner_player_id=CASE WHEN/);
+  assert.match(worker,/UPDATE game_territories t SET owner_player_id=c.owner_player_id/);
   assert.match(worker,/npc_settlements n WHERE n\.world_id=t\.world_id AND n\.faction_id=t\.territory_key/);
   assert.match(app,/قلمروهای پنج‌گانه/);
   assert.match(app,/serverTerritories/);
