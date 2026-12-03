@@ -1366,8 +1366,8 @@ export default {
         const seconds=marchDurationSeconds(origin,destination,{speed:.12,minSeconds:45});
         const rows=await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING world_id), "+
-          "created AS (INSERT INTO marches(world_id,attacker_player_id,target_npc_id,army,status,launched_at,arrives_at,origin_x,origin_y,target_x,target_y,return_to_x,return_to_y,route,request_id,sent_army) "+
-          "SELECT world_id,$1::uuid,$4,$5::jsonb,'traveling',now(),now()+($6::int*interval '1 second'),$7::float8,$8::float8,$9::float8,$10::float8,$7::float8,$8::float8,$11::jsonb,$12::uuid,$5::jsonb FROM changed "+
+          "created AS (INSERT INTO marches(world_id,attacker_player_id,target_npc_id,army,status,launched_at,arrives_at,origin_x,origin_y,target_x,target_y,return_to_x,return_to_y,route,request_id,command_id,sent_army) "+
+          "SELECT world_id,$1::uuid,$4,$5::jsonb,'traveling',now(),now()+($6::int*interval '1 second'),$7::float8,$8::float8,$9::float8,$10::float8,$7::float8,$8::float8,$11::jsonb,$12::uuid,NULLIF($13,'')::text,$5::jsonb FROM changed "+
           "RETURNING id::text,arrives_at,status,army) SELECT * FROM created",
           [me.player_id,JSON.stringify(next),JSON.stringify(me.state),npcId,JSON.stringify(sent),seconds,origin.x,origin.y,destination.x,destination.y,JSON.stringify([origin,destination]),requestId,commandId]
         );
