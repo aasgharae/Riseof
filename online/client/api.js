@@ -30,6 +30,7 @@ export function createRiseApi(baseUrl) {
     pvpAttack:(targetPlayerId,troops)=>request("/api/game/pvp/attack",{method:"POST",body:JSON.stringify({targetPlayerId,troops,requestId:crypto.randomUUID()})}),
     marches:()=>request("/api/game/marches"),
     battleReports:(limit=20)=>request("/api/game/battle-reports?limit="+encodeURIComponent(limit)),
+    claimBattleLoot:()=>request("/api/game/battle-reports/claim",{method:"POST",body:"{}"}),
     createMarch:(targetPlayerId,troops,origin,destination,commandId=null)=>request("/api/game/marches",{method:"POST",body:JSON.stringify({targetPlayerId,troops,origin,destination,commandId,requestId:crypto.randomUUID()})}),
     recallMarch:(marchId)=>request("/api/game/marches/"+encodeURIComponent(marchId)+"/recall",{method:"POST",body:"{}"}),
     setCastleSkin:(castleSkinId)=>request("/api/game/profile/castle-skin",{method:"POST",body:JSON.stringify({castleSkinId})}),
