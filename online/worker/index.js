@@ -612,13 +612,17 @@ export default {
           "to_regclass('public.marches') IS NOT NULL AS marches, " +
           "to_regclass('public.game_battle_reports') IS NOT NULL AS game_battle_reports, " +
           "to_regclass('public.npc_settlements') IS NOT NULL AS npc_settlements, " +
+          "to_regclass('public.npc_marches') IS NOT NULL AS npc_marches, " +
           "to_regclass('public.game_territories') IS NOT NULL AS game_territories, " +
+          "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='request_id') AS marches_request_id, " +
+          "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='origin_x') AS marches_route_columns, " +
+          "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='sent_army') AS marches_sent_army, " +
           "to_regprocedure('rise_spend_gold(uuid,text,uuid,bigint,text)') IS NOT NULL AS gold_spend_function, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='social_clan_id') AS players_social_clan_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='castle_skin_id') AS players_castle_skin_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='chat_messages' AND column_name='archived_at') AS chat_archive_columns"
         );
-        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","marches","game_battle_reports","npc_settlements","game_territories","players_social_clan_id","players_castle_skin_id","chat_archive_columns"];
+        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","marches","game_battle_reports","npc_settlements","npc_marches","game_territories","marches_request_id","marches_route_columns","marches_sent_army","players_social_clan_id","players_castle_skin_id","chat_archive_columns"];
         const missing = required.filter(key => schema[0]?.[key] !== true);
         return json({
           ok: missing.length === 0,
