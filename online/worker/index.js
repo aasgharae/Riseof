@@ -250,13 +250,20 @@ async function settleDueNpcRaids(env) {
 
 async function launchNpcRaids(env) {
   const sql=neon(env.DATABASE_URL);
+  const worlds=await sql.query("SELECT id::text FROM worlds WHERE slug='main' AND status='active' LIMIT 1");
+  if(!worlds.length)return 0;
+  const worldId=worlds[0].id;
+  await sql.query("INSERT INTO npc_ai_world_state(world_id,next_launch_at) VALUES($1::uuid,now()) ON CONFLICT(world_id) DO NOTHING",[worldId]);
+  const gate=await sql.query("UPDATE npc_ai_world_state SET next_launch_at=now()+interval '10 minutes' WHERE world_id=$1::uuid AND next_launch_at<=now() RETURNING world_id",[worldId]);
+  if(!gate.length)return 0;
   const candidates=await sql.query(
-    "SELECT n.world_id::text,n.id,n.name,n.x,n.y,n.garrison,n.ai_state,p.id::text AS player_id,p.state AS player_state,p.display_name "+
-    "FROM npc_settlements n JOIN players p ON p.world_id=n.world_id "+
-    "WHERE n.owner_player_id IS NULL AND p.state ? 'homePos' "+
+    "SELECT n.world_id::text,n.id,n.name,n.x,n.y,n.garrison,n.ai_state,p.id::text AS player_id,p.state AS player_state,p.display_name,u.telegram_id::text AS telegram_id "+
+    "FROM npc_settlements n JOIN players p ON p.world_id=n.world_id JOIN users u ON u.id=p.user_id "+
+    "WHERE n.world_id=$1::uuid AND n.owner_player_id IS NULL AND p.state ? 'homePos' "+
     "AND COALESCE(NULLIF(n.ai_state->>'nextRaidAt','')::timestamptz,now())<=now() "+
     "AND NOT EXISTS(SELECT 1 FROM npc_player_marches m WHERE m.world_id=n.world_id AND m.npc_id=n.id AND m.status='traveling') "+
-    "ORDER BY n.updated_at,n.id LIMIT 160"
+    "ORDER BY n.updated_at,n.id LIMIT 160",
+    [worldId]
   );
   const byNpc=new Map();
   for(const row of candidates) {
@@ -265,7 +272,7 @@ async function launchNpcRaids(env) {
   }
   let launched=0;
   for(const [npcId,rows] of byNpc) {
-    if(launched>=4)break;
+    if(launched>=1)break;
     const base=rows[0],garrison=cleanArmy(base.garrison||{},{allowSpy:false}),raidArmy={};
     for(const [kind,count] of Object.entries(garrison)){const n=Math.floor(count*.18);if(n>0)raidArmy[kind]=n;}
     if(!armyCount(raidArmy))continue;
@@ -294,7 +301,14 @@ async function launchNpcRaids(env) {
       "SELECT $1::uuid,$2,$4::uuid,$5::jsonb,now(),now()+($6::int*interval '1 second') FROM npc RETURNING id::text) SELECT id FROM march",
       [base.world_id,npcId,JSON.stringify(remaining),target.row.player_id,JSON.stringify(raidArmy),seconds]
     );
-    if(created.length)launched++;
+    if(created.length) {
+      launched++;
+      if(env.BOT_TOKEN&&target.row.telegram_id) {
+        try{await telegramApi("sendMessage",env,{chat_id:target.row.telegram_id,
+          text:"⚔️ هشدار: "+(base.name||"یک قبیله")+" در حال لشکرکشی به قلعه شماست. نیروهای دفاعی‌ات را بررسی کن."});}
+        catch(error){console.error("npc_raid_notice_failed",error?.message||error);}
+      }
+    }
   }
   return launched;
 }
@@ -771,6 +785,7 @@ export default {
           "to_regclass('public.npc_settlements') IS NOT NULL AS npc_settlements, " +
           "to_regclass('public.npc_marches') IS NOT NULL AS npc_marches, " +
           "to_regclass('public.npc_player_marches') IS NOT NULL AS npc_player_marches, " +
+          "to_regclass('public.npc_ai_world_state') IS NOT NULL AS npc_ai_world_state, " +
           "to_regclass('public.game_territories') IS NOT NULL AS game_territories, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='request_id') AS marches_request_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='origin_x') AS marches_route_columns, " +
@@ -780,7 +795,7 @@ export default {
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='castle_skin_id') AS players_castle_skin_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='chat_messages' AND column_name='archived_at') AS chat_archive_columns"
         );
-        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","marches","game_battle_reports","npc_settlements","npc_marches","npc_player_marches","game_territories","marches_request_id","marches_route_columns","marches_sent_army","players_social_clan_id","players_castle_skin_id","chat_archive_columns"];
+        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","marches","game_battle_reports","npc_settlements","npc_marches","npc_player_marches","npc_ai_world_state","game_territories","marches_request_id","marches_route_columns","marches_sent_army","players_social_clan_id","players_castle_skin_id","chat_archive_columns"];
         const missing = required.filter(key => schema[0]?.[key] !== true);
         return json({
           ok: missing.length === 0,
