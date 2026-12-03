@@ -2,7 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import { validateTelegramInitData } from "./lib/telegram-auth.js";
 import { createSession, verifySession } from "./lib/session.js";
 import { cleanArmy, armyPower, armyCount, resolvePlayerBattle, marchDurationSeconds } from "./lib/war-engine.js";
-import { genGarrison } from "../../combat.js";
+import { genGarrison, counterMult } from "../../combat.js";
 import { makeRng } from "../../js/noise.js";
 import { CMD, cmdFx, battleMods, homeFx, armyCap } from "../../commanders.js";
 import { WOUNDED_RATIO, hospitalCap, expeditionCap, maxMarches } from "../../config.js";
@@ -169,7 +169,8 @@ async function settleDueMarches(env) {
       const attackerFx=cmdFx(attState,march.command_id),attackerMods=battleMods(attackerFx);
       const defenderHome=await homeBattleFx(sql,defender.id,defState,"home"),defenderLossBonus=await homeBattleFx(sql,defender.id,defState,"loss");
       const defenderMods={home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)};
-      const result=resolvePlayerBattle(march.army||{},defArmy,{wallLevel:Number(wall?.level)||0,attackerMods,defenderMods});
+      const result=resolvePlayerBattle(march.army||{},defArmy,{wallLevel:Number(wall?.level)||0,attackerMods,defenderMods,
+        attackerCounter:counterMult(march.army||{},defArmy),defenderCounter:counterMult(defArmy,march.army||{})});
       const attackerWounds=addBattleWounds(attState,result.attackerLosses,attackerFx.heal||0);
       const defenderWounds=addBattleWounds(defState,result.defenderLosses,await homeBattleFx(sql,defender.id,defState,"heal"));
       const defNext=writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors);
@@ -239,7 +240,9 @@ async function settleDueNpcMarches(env) {
       const target=targets[0],attackerState=march.state||{};
       const sent=cleanArmy(march.army||{},{allowSpy:false});
       const attackerFx=cmdFx(attackerState,march.command_id),attackerMods=battleMods(attackerFx);
-      const result=resolvePlayerBattle(sent,cleanArmy(target.garrison||{},{allowSpy:false}),{wallLevel:Number(target.wall)||0,attackerMods});
+      const npcDef=cleanArmy(target.garrison||{},{allowSpy:false});
+      const result=resolvePlayerBattle(sent,npcDef,{wallLevel:Number(target.wall)||0,attackerMods,
+        attackerCounter:counterMult(sent,npcDef),defenderCounter:counterMult(npcDef,sent)});
       const attackerFx=cmdFx(attackerState,march.command_id);
       const loot={};
       if(result.win) for(const key of ["food","wood","stone","iron"]) loot[key]=Math.floor((Number(target.loot?.[key])||0)*0.35*(1+(Number(attackerFx.loot)||0)));
@@ -308,7 +311,9 @@ async function settleDueNpcRaids(env) {
       const wall=(Array.isArray(defenderState.buildings)?defenderState.buildings:[]).find(b=>b.type==="wall");
       const defenderHome=await homeBattleFx(sql,march.target_player_id,defenderState,"home"),defenderLossBonus=await homeBattleFx(sql,march.target_player_id,defenderState,"loss");
       const defenderMods={home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)};
-      const result=resolvePlayerBattle(cleanArmy(march.army||{},{allowSpy:false}),defArmy,{wallLevel:Number(wall?.level)||0,defenderMods});
+      const npcArmy=cleanArmy(march.army||{},{allowSpy:false});
+      const result=resolvePlayerBattle(npcArmy,defArmy,{wallLevel:Number(wall?.level)||0,defenderMods,
+        attackerCounter:counterMult(npcArmy,defArmy),defenderCounter:counterMult(defArmy,npcArmy)});
       const defenderWounds=addBattleWounds(defenderState,result.defenderLosses,await homeBattleFx(sql,march.target_player_id,defenderState,"heal"));
       const nextState=writeArmyState(defenderWounds.state,result.defenderSurvivors,true);
       const returned={...(march.garrison||{})};
@@ -417,7 +422,8 @@ async function settleDueNpcTribeWars(env) {
   for(const march of due) {
     try {
       const sent=cleanArmy(march.army||{},{allowSpy:false}),def=cleanArmy(march.to_garrison||{},{allowSpy:false});
-      const result=resolvePlayerBattle(sent,def,{wallLevel:Number(march.to_wall)||0});
+      const result=resolvePlayerBattle(sent,def,{wallLevel:Number(march.to_wall)||0,
+        attackerCounter:counterMult(sent,def),defenderCounter:counterMult(def,sent)});
       const from={...(march.from_garrison||{})};
       for(const [kind,count] of Object.entries(result.attackerSurvivors))from[kind]=(Number(from[kind])||0)+count;
       const respawn=armyCount(result.defenderSurvivors)===0;
