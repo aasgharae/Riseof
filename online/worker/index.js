@@ -1023,13 +1023,13 @@ export default {
           "FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
         if(!meRows.length)return json({error:"player_not_found_in_world"},404,cors);
         const me=meRows[0];
+        const oldMarch=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
+        if(oldMarch.length)return json({ok:true,march:oldMarch[0],duplicate:true},200,cors);
         if(commandId) {
           if(!(me.state?.cmd?.unlocked||[]).includes(commandId))return json({error:"commander_not_unlocked"},403,cors);
           const busy=await sql.query("SELECT 1 FROM marches WHERE attacker_player_id=$1::uuid AND command_id=$2 AND status IN ('traveling','returning') LIMIT 1",[me.player_id,commandId]);
           if(busy.length)return json({error:"commander_busy"},409,cors);
         }
-        const oldMarch=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
-        if(oldMarch.length)return json({ok:true,march:oldMarch[0],duplicate:true},200,cors);
         const targetRows=await sql.query(
           "SELECT p.id::text AS player_id,p.state,p.social_clan_id::text AS clan_id,p.display_name,u.telegram_id::text AS telegram_id "+
           "FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid AND p.world_id=$2::uuid LIMIT 1",[targetId,me.world_id]);
@@ -1342,13 +1342,13 @@ export default {
         const meRows=await sql.query("SELECT p.id::text AS player_id,p.world_id::text AS world_id,p.state,p.display_name FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' LIMIT 1",[user.id]);
         if(!meRows.length)return json({error:"player_not_found_in_world"},404,cors);
         const me=meRows[0];
+        const old=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
+        if(old.length)return json({ok:true,march:old[0],duplicate:true},200,cors);
         if(commandId) {
           if(!(me.state?.cmd?.unlocked||[]).includes(commandId))return json({error:"commander_not_unlocked"},403,cors);
           const busy=await sql.query("SELECT 1 FROM marches WHERE attacker_player_id=$1::uuid AND command_id=$2 AND status IN ('traveling','returning') LIMIT 1",[me.player_id,commandId]);
           if(busy.length)return json({error:"commander_busy"},409,cors);
         }
-        const old=await sql.query("SELECT id::text,status,arrives_at FROM marches WHERE attacker_player_id=$1::uuid AND request_id=$2::uuid LIMIT 1",[me.player_id,requestId]);
-        if(old.length)return json({ok:true,march:old[0],duplicate:true},200,cors);
         const targetRows=await sql.query("SELECT id,name,x,y,owner_player_id::text,garrison FROM npc_settlements WHERE world_id=$1::uuid AND id=$2 LIMIT 1",[me.world_id,npcId]);
         if(!targetRows.length)return json({error:"npc_not_found"},404,cors);
         const target=targetRows[0];
