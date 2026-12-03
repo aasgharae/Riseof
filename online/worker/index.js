@@ -546,6 +546,7 @@ async function archivePendingChatMessages(env) {
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
+    ctx.waitUntil(settleDueMarches(env).catch(error => console.error("war_cron_failed", error?.message || error)));
   },
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -599,12 +600,16 @@ export default {
           "to_regclass('public.game_admins') IS NOT NULL AS game_admins, " +
           "to_regclass('public.admin_audit_log') IS NOT NULL AS admin_audit_log, " +
           "to_regclass('public.gold_spend_receipts') IS NOT NULL AS gold_spend_receipts, " +
+          "to_regclass('public.marches') IS NOT NULL AS marches, " +
+          "to_regclass('public.game_battle_reports') IS NOT NULL AS game_battle_reports, " +
+          "to_regclass('public.npc_settlements') IS NOT NULL AS npc_settlements, " +
+          "to_regclass('public.game_territories') IS NOT NULL AS game_territories, " +
           "to_regprocedure('rise_spend_gold(uuid,text,uuid,bigint,text)') IS NOT NULL AS gold_spend_function, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='social_clan_id') AS players_social_clan_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='castle_skin_id') AS players_castle_skin_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='chat_messages' AND column_name='archived_at') AS chat_archive_columns"
         );
-        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","players_social_clan_id","players_castle_skin_id","chat_archive_columns"];
+        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","marches","game_battle_reports","npc_settlements","game_territories","players_social_clan_id","players_castle_skin_id","chat_archive_columns"];
         const missing = required.filter(key => schema[0]?.[key] !== true);
         return json({
           ok: missing.length === 0,
@@ -659,7 +664,7 @@ export default {
         const sql=neon(env.DATABASE_URL);
         const rows=await sql.query(
           "SELECT m.id::text,m.attacker_player_id::text,m.target_player_id::text,m.target_npc_id,m.army,m.status,"+
-          "m.launched_at,m.arrives_at,m.origin_x,m.origin_y,m.target_x,m.target_y,m.route,m.result,"+
+          "m.launched_at,m.arrives_at,m.origin_x,m.origin_y,m.target_x,m.target_y,m.route,m.result,m.sent_army,"+
           "a.display_name AS attacker_name,d.display_name AS defender_name,EXTRACT(EPOCH FROM (m.arrives_at-now()))::int AS seconds_left "+
           "FROM marches m JOIN players a ON a.id=m.attacker_player_id LEFT JOIN players d ON d.id=m.target_player_id "+
           "WHERE m.world_id=(SELECT world_id FROM players WHERE user_id=$1::uuid AND world_id=(SELECT id FROM worlds WHERE slug='main' AND status='active') LIMIT 1) "+
