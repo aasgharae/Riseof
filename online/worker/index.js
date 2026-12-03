@@ -351,11 +351,11 @@ async function settleDueNpcTribeWars(env) {
       const respawn=armyCount(result.defenderSurvivors)===0;
       await sql.query(
         "WITH done AS (UPDATE npc_marches SET status='resolved',result=$2::jsonb WHERE id=$1::uuid AND status='traveling' RETURNING world_id,from_npc_id,to_npc_id), "+
-        "src AS (UPDATE npc_settlements n SET garrison=$3::jsonb,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id), "+
+        "src AS (UPDATE npc_settlements n SET garrison=$3::jsonb,respawn_at=CASE WHEN $6::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id), "+
         "dst AS (UPDATE npc_settlements n SET garrison=$4::jsonb,respawn_at=CASE WHEN $5::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() "+
         "FROM done d WHERE n.world_id=d.world_id AND n.id=d.to_npc_id RETURNING n.id) SELECT id FROM done",
         [march.id,JSON.stringify({win:result.win,attackerLosses:result.attackerLosses,defenderLosses:result.defenderLosses}),
-         JSON.stringify(from),JSON.stringify(result.defenderSurvivors),respawn]
+         JSON.stringify(from),JSON.stringify(result.defenderSurvivors),respawn,armyCount(from)===0]
       );
     } catch(error) { console.error("npc_tribe_war_settlement_failed",march.id,error?.message||error); }
   }
