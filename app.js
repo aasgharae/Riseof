@@ -89,7 +89,7 @@ R.worldMapPreview=false;
     if(pos){t.x=pos.x;t.y=pos.y;}
   }
   for(const t of S.tribes){if(!t.base)t.base=t.power;const tribeType=tribeTypeForId(t.id);const archetype=TRIBE_ARCHETYPES[tribeType];t.tribeType=tribeType;t.tribeIcon=archetype.icon;t.factionName=archetype.name;t.color=archetype.color;t.name=tribeNameForId(t.id);}
-  if(!S.sites||!S.sites.length){S.sites=genSites(terr,S.tribes,S.homePos,makeRng(777),30);
+  if(!S.sites||!S.sites.length){S.sites=genSites(legacyTerrain,S.tribes,S.homePos,makeRng(777),30);
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}
   for(const t of S.tribes)if(t.spies==null)t.spies=Math.floor(t.level*6*0.8);
   for(const x of S.sites){if(x.spies==null)x.spies=Math.floor(x.level*5*0.8);if(x.item==null)x.item=Math.random()<0.13;}
