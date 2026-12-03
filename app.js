@@ -1268,7 +1268,7 @@ $('btnView').onclick=()=>window.toggleView();
 // فهرست قلعه‌های بازیکنان واقعی هر ۱۵ ثانیه از سرور تازه می‌شود.
 function onlineOwnedArmy(){
   const total=ownedArmy(S);
-  for(const m of S.marches||[])if(m.serverManaged)for(const [tid,n] of Object.entries(m.army||{}))total[tid]=Math.max(0,(total[tid]||0)-n);
+  for(const m of S.marches||[])if(m.serverManaged&&!m.incoming)for(const [tid,n] of Object.entries(m.army||{}))total[tid]=Math.max(0,(total[tid]||0)-n);
   return total;
 }
 function onlineLeaderboardPayload(){
