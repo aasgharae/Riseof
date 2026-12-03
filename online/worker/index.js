@@ -1414,15 +1414,15 @@ export default {
         // Backfilled claims protect reports that existed before this endpoint was deployed.
         // INSERT ... ON CONFLICT makes simultaneous requests and multiple devices safe.
         const claimed=await sql.query(
-          "INSERT INTO game_battle_report_claims(report_id,player_id) "+
+          "WITH claimed AS (INSERT INTO game_battle_report_claims(report_id,player_id) "+
           "SELECT r.id,p.id FROM game_battle_reports r "+
           "JOIN players p ON p.id=r.attacker_player_id AND p.world_id=r.world_id "+
           "JOIN worlds w ON w.id=p.world_id "+
           "WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' "+
           "AND r.created_at>=now()-interval '3 days' "+
           "AND r.loot IS NOT NULL AND r.loot<>'{}'::jsonb "+
-          "ON CONFLICT(report_id) DO NOTHING "+
-          "RETURNING report_id::text,loot",
+          "ON CONFLICT(report_id) DO NOTHING RETURNING report_id) "+
+          "SELECT c.report_id::text,r.loot FROM claimed c JOIN game_battle_reports r ON r.id=c.report_id",
           [user.id]
         );
         const loot={food:0,wood:0,stone:0,iron:0};
