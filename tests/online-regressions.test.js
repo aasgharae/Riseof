@@ -316,3 +316,14 @@ test('NPC faction marches cannot target a settlement already under attack',()=>{
   assert.match(migration,/idx_npc_marches_one_active_source/);
   assert.match(worker,/m\.to_npc_id=npc_settlements\.id AND m\.status='traveling'/);
 });
+
+
+test('online war endpoints enforce server army capacity and apply class counters and commander movement bonuses',()=>{
+  assert.match(worker,/playerArmyLimit\(me\.state,commandId\)/);
+  assert.match(worker,/army_capacity_exceeded/);
+  assert.match(worker,/commanderSpeed/);
+  assert.match(worker,/counterMult\(march\.army\|\|\{\},defArmy\)/);
+  const engine=fs.readFileSync(new URL('../online/worker/lib/war-engine.js',import.meta.url),'utf8');
+  assert.match(engine,/attackerCounter=1,defenderCounter=1/);
+  assert.match(engine,/modifiedArmyPower\(atkArmy,attackerMods,defArmy\)\*Math\.max/);
+});
