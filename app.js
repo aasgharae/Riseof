@@ -302,7 +302,7 @@ window.launch=async(targetId)=>{
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
-      if(cmd)await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
+      if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ حمله فعلاً متوقف شد.');
       const result=await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y},cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی ثبت نشد');
       for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
@@ -1330,11 +1330,11 @@ function onlineLeaderboardPayload(){
   return{troops:onlineOwnedArmy(),kills:Number(S.kills)||0,level:keep,commanders:S.cmd||{}};
 }
 let onlineStateVersion=Number(serverState?.stateVersion)||1;
-let onlineStateSyncBusy=false,onlineStateSyncBlocked=false;
+let onlineStateSyncBlocked=false,onlineStateSyncPromise=null;
 async function syncOnlineProgress(){
-  if(!ONLINE?.api||onlineStateSyncBusy||onlineStateSyncBlocked)return;
-  onlineStateSyncBusy=true;
-  try{
+  if(!ONLINE?.api||onlineStateSyncBlocked)return null;
+  if(onlineStateSyncPromise)return onlineStateSyncPromise;
+  onlineStateSyncPromise=(async()=>{
     const state={
       resources:{food:S.resources.food,wood:S.resources.wood,stone:S.resources.stone,iron:S.resources.iron},
       buildings:S.buildings,upgrades:S.upgrades,training:S.training,
@@ -1342,20 +1342,19 @@ async function syncOnlineProgress(){
     };
     const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion);
     onlineStateVersion=Number(saved.stateVersion)||onlineStateVersion+1;
-    await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
-  }catch(error){
+    return await ONLINE.api.syncLeaderboard({...onlineLeaderboardPayload(),hospital:{wounded:S.wounded||{},healing:S.healing||[]}});
+  })().catch(error=>{
     if(error?.payload?.error==='state_version_conflict'){
       onlineStateSyncBlocked=true;
       console.warn('online_state_sync_conflict: refresh the game to load the newest server state');
       toast('⚠️ اطلاعات بازی هم‌زمان در سرور تغییر کرده؛ برای جلوگیری از بازنویسی، بازی را یک‌بار ببند و دوباره باز کن.');
     }else console.warn('online_state_sync_failed',error?.message||error);
-  }finally{onlineStateSyncBusy=false;}
+    return null;
+  }).finally(()=>{onlineStateSyncPromise=null;});
+  return onlineStateSyncPromise;
 }
 async function syncHospitalOnline(){
-  if(!ONLINE?.api)return;
-  try{
-    await ONLINE.api.syncLeaderboard({...onlineLeaderboardPayload(),hospital:{wounded:S.wounded||{},healing:S.healing||[]}});
-  }catch(error){console.warn('online_hospital_sync_failed',error?.message||error);}
+  return syncOnlineProgress();
 }
 function reconcileOnlineArmy(serverTroops){
   if(!serverTroops||typeof serverTroops!=='object')return;
@@ -1410,7 +1409,7 @@ async function refreshOnlineMap(){
       save(S);
     }catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
     try{
-      const synced=await ONLINE.api.syncLeaderboard(onlineLeaderboardPayload());
+      const synced=await syncOnlineProgress();
       if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
@@ -1477,7 +1476,6 @@ async function refreshOnlineMap(){
 }
 refreshOnlineMap();
 setInterval(refreshOnlineMap,15000);
-setInterval(syncOnlineProgress,15000);
 setInterval(pollOnlineSocialChats,7000);
 
 // ================= tick =================
