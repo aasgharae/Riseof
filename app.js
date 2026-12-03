@@ -69,7 +69,7 @@ function hasPlayerProgress(state,server=false){
   const keep=Math.max(1,...(state.buildings||[]).filter(b=>b.type==='keep').map(b=>Number(b.level)||1));
   const troops=Object.values({...state.leaderboard?.troops,...state.troops}).reduce((sum,n)=>sum+(Number(n)||0),0);
   const resources=state.resources||{};
-  const cmd=state.cmd||{};
+  const cmd=state.cmd||{},profile=state.profile||{};
   const training=Object.values(state.training||{}).some(q=>Array.isArray(q)&&q.length);
   const profile=state.profile||{};
   return keep>1||troops>0||(server&&!!state.lastTickAt)||
@@ -78,6 +78,8 @@ function hasPlayerProgress(state,server=false){
     (state.upgrades||[]).length>0||training||
     (cmd.unlocked||[]).length>0||Number(cmd.tokens||0)>1||Number(cmd.emblems||0)>0||
     Number(state.kills||state.leaderboard?.kills||0)>0||
+    (profile.avatarId&&profile.avatarId!==DEFAULT_AVATAR_ID)||
+    (profile.unlockedHeroSkins||[]).length>0||(profile.unlockedCastleSkins||[]).length>0||
     Object.values(state.wounded||{}).some(n=>Number(n)>0)||(state.healing||[]).length>0;
 }
 let serverState=ONLINE.snapshot.state||null;
