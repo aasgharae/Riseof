@@ -20,6 +20,7 @@ const START_STATE = {
     { id: "hideout-1", type: "hideout", level: 1 }
   ],
   troops: {},
+  cmd: { tokens: 1, unlocked: [], levels: {}, emblems: 0, granted: [] },
   createdAt: null,
   lastTickAt: null
 };
@@ -79,6 +80,22 @@ function effectiveArmy(state) {
       army[kind]=Math.max(0,(Number(army[kind])||0)+Number(delta||0));
   }
   return cleanArmy(army);
+}
+function cleanCommanderState(input,keepLevel,fallback={}) {
+  const raw=input&&typeof input==="object"?input:(fallback&&typeof fallback==="object"?fallback:{});
+  const unlocked=[...new Set((Array.isArray(raw.unlocked)?raw.unlocked:[]).filter(id=>typeof id==="string"&&CMD[id]))].slice(0,4);
+  const granted=[10,20,30].filter(level=>keepLevel>=level);
+  const earned=1+granted.length;
+  if(unlocked.length>earned)throw new Error("commander_token_limit");
+  const levels={};
+  for(const id of unlocked) {
+    const value=Number(raw.levels?.[id]??1);
+    if(!Number.isSafeInteger(value)||value<1||value>10)throw new Error("invalid_commander_level");
+    levels[id]=value;
+  }
+  const emblems=Number(raw.emblems??fallback?.emblems??0);
+  if(!Number.isSafeInteger(emblems)||emblems<0||emblems>1000000)throw new Error("invalid_commander_emblems");
+  return {tokens:Math.max(0,earned-unlocked.length),unlocked,levels,emblems,granted};
 }
 function validWorldPosition(value) {
   const x=Number(value?.x),y=Number(value?.y);
@@ -1249,18 +1266,21 @@ export default {
         if (!Number.isSafeInteger(level) || level < 1 || level > 30) return json({error:"invalid_keep_level"},400,cors);
         const sql = neon(env.DATABASE_URL);
         const pendingRows = await sql.query(
-          "SELECT p.state->'pvpPendingDelta' AS delta FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
+          "SELECT p.state->'pvpPendingDelta' AS delta,p.state->'cmd' AS cmd FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
           [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main"]
         );
         const pending = pendingRows[0]?.delta || {};
+        let commanders;
+        try{commanders=cleanCommanderState(body.commanders,level,pendingRows[0]?.cmd||{});}
+        catch(error){return json({error:error.message},400,cors);}
         for (const [kind,deltaRaw] of Object.entries(pending)) if (kind in allowedPower) troops[kind]=Math.max(0,(troops[kind]||0)+Number(deltaRaw||0));
         power = Object.entries(troops).reduce((sum,[kind,count])=>sum+count*allowedPower[kind],0);
         const rows = await sql.query(
-          "UPDATE players p SET state=jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{leaderboard}', " +
+          "UPDATE players p SET state=jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{cmd}',$8::jsonb,true),'{leaderboard}', " +
           "jsonb_build_object('power',$3::bigint,'kills',GREATEST(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0),$4::bigint),'troops',$5::jsonb,'level',$6::int),true),'{pvpPendingDelta}','{}'::jsonb,true),last_active_at=now() " +
           "FROM worlds w WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' AND COALESCE(p.state->'pvpPendingDelta','{}'::jsonb)=$7::jsonb " +
           "RETURNING p.state->'leaderboard' AS leaderboard",
-          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level,JSON.stringify(pending)]
+          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level,JSON.stringify(pending),JSON.stringify(commanders)]
         );
         if (!rows.length) return json({error:"pvp_sync_conflict"},409,cors);
         return json({ok:true,leaderboard:rows[0].leaderboard},200,cors);
