@@ -1202,9 +1202,16 @@ export default {
         if(!rows.length)return json({error:"player_not_found_in_world"},404,cors);
         const current=rows[0].state||{};
         if(Number(current.stateVersion)!==expected)return json({error:"state_version_conflict",stateVersion:Number(current.stateVersion)||0},409,cors);
+        const resourceDelta=body.resourceDelta&&typeof body.resourceDelta==="object"?body.resourceDelta:{};
+        const mergedResources={};
+        for(const key of ["food","wood","stone","iron"]){
+          const delta=Number(resourceDelta[key]??0),balance=Number(current.resources?.[key])||0;
+          if(!Number.isFinite(delta)||Math.abs(delta)>1e12)return json({error:"invalid_resource_delta"},400,cors);
+          mergedResources[key]=Math.max(0,Math.floor(balance+delta));
+        }
         let next;
         try{
-          next=cleanLegacyPlayerState(body.state||{},{
+          next=cleanLegacyPlayerState({...body.state,resources:mergedResources},{
             ...current,
             troops:current.troops||current.leaderboard?.troops||{},
             cmd:current.cmd||{},
@@ -1224,7 +1231,7 @@ export default {
           [rows[0].player_id,JSON.stringify(next),JSON.stringify(current)]
         );
         if(!saved.length)return json({error:"state_version_conflict",stateVersion:expected},409,cors);
-        return json({ok:true,stateVersion:Number(saved[0].state_version)||expected+1},200,cors);
+        return json({ok:true,stateVersion:Number(saved[0].state_version)||expected+1,resources:next.resources},200,cors);
       }
       if (url.pathname === "/api/game/state/import" && request.method === "POST") {
         const user=await requireUser(request,env);
