@@ -24,3 +24,6 @@ CREATE TABLE IF NOT EXISTS npc_ai_world_state (
   world_id uuid PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
   next_launch_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE npc_ai_world_state
+  ADD COLUMN IF NOT EXISTS next_tribe_war_at timestamptz NOT NULL DEFAULT now();
