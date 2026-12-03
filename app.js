@@ -424,6 +424,7 @@ function renderMapCellMenu(){const B=$('sheetBody');if(!mapCellDraft){B.innerHTM
 function castleSpotError(x,y){
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<3||y<3||x>WORLD_W-3||y>WORLD_H-3)return'این نقطه خارج از محدوده امن نقشه است';
   const tile=R.terr?.[Math.floor(y)*WORLD_W+Math.floor(x)];if(tile==null||tile<BIOME.SAND)return'قلعه را نمی‌توان روی آب یا زمین غیرقابل‌استقرار منتقل کرد';
+  if(!findPath(R.terr,{x:S.homePos.x,y:S.homePos.y},{x,y}).ok)return'مسیر زمینی به این نقطه وجود ندارد یا مقصد قابل‌عبور نیست';
   if(Math.hypot(x-S.homePos.x,y-S.homePos.y)<8)return'مقصد باید حداقل ۸ خانه با قلعه فعلی فاصله داشته باشد';
   if(S.tribes.some(t=>Math.hypot(t.x-x,t.y-y)<8))return'این نقطه بیش از حد به قلعه یک قبیله نزدیک است';
   if((S.sites||[]).some(t=>Math.hypot(t.x-x,t.y-y)<6))return'این نقطه به گنج یا غار نزدیک است';
@@ -435,7 +436,7 @@ window.beginCellMove=async()=>{if(!mapCellDraft)return;const{x,y}=mapCellDraft,e
   if(!ONLINE?.api?.setCastlePosition)return toast('اتصال ذخیره‌سازی موقعیت قلعه در دسترس نیست');
   if(!confirm('قلعه اصلی‌ات به این نقطه منتقل شود؟ این جابه‌جایی فوری است و ساختمان‌ها، منابع و نیروها حفظ می‌شوند.'))return;
   try{await ONLINE.api.setCastlePosition(x,y);S.homePos={x,y};R.setState(S);R.centerOn(x,y);save(S);$('sheet').hidden=true;mapCellDraft=null;toast('🏰 قلعه با موفقیت به مختصات جدید منتقل شد');await refreshOnlineMap();}
-  catch(error){toast('انتقال قلعه انجام نشد: '+(error?.message||'خطای سرور'));}};
+  catch(error){const code=error?.message||'';const message=code==='castle_location_occupied'?'این نقطه توسط قلعه دیگری اشغال شده است':code==='invalid_castle_position'?'مختصات مقصد معتبر نیست':'انتقال قلعه انجام نشد: '+(code||'خطای سرور');toast(message);}};
 window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
