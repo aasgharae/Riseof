@@ -5,7 +5,7 @@ import { cleanArmy, armyPower, armyCount, resolvePlayerBattle, marchDurationSeco
 import { genGarrison, counterMult } from "../../combat.js";
 import { makeRng } from "../../js/noise.js";
 import { CMD, cmdFx, battleMods, homeFx, armyCap } from "../../commanders.js";
-import { WOUNDED_RATIO, hospitalCap, expeditionCap, maxMarches } from "../../config.js";
+import { WOUNDED_RATIO, hospitalCap, expeditionCap, maxMarches, TROOPS } from "../../config.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const START_STATE = {
@@ -77,6 +77,28 @@ async function homeBattleFx(sql,playerId,state,key) {
   const busy=await sql.query("SELECT command_id FROM marches WHERE attacker_player_id=$1::uuid AND command_id IS NOT NULL AND status IN ('traveling','returning')",[playerId]);
   const view={...(state||{}),marches:busy.map(row=>({cmd:row.command_id}))};
   return homeFx(view,key);
+}
+function cleanHospitalState(input,state={}) {
+  const cap=hospitalCap(Number((state.buildings||[]).find(b=>b.type==="hospital")?.level)||0);
+  const allowed=new Set(Object.keys(TROOPS));
+  const wounded={};
+  for(const [kind,raw] of Object.entries(input?.wounded||{})) {
+    const n=Number(raw);
+    if(!allowed.has(kind)||!Number.isSafeInteger(n)||n<0||n>1000000)throw new Error("invalid_wounded_troops");
+    if(n)wounded[kind]=n;
+  }
+  const healing=[];
+  if(!Array.isArray(input?.healing)||input.healing.length>30)throw new Error("invalid_healing_queue");
+  for(const item of input.healing) {
+    const tid=String(item?.tid||""),count=Number(item?.count),left=Number(item?.left),total=Number(item?.total);
+    if(!allowed.has(tid)||!Number.isSafeInteger(count)||count<1||count>1000000||
+       !Number.isSafeInteger(left)||left<0||!Number.isSafeInteger(total)||total<1||left>total)
+      throw new Error("invalid_healing_item");
+    healing.push({tid,count,left,total});
+  }
+  const used=Object.values(wounded).reduce((a,b)=>a+b,0)+healing.reduce((a,b)=>a+b.count,0);
+  if(used>cap)throw new Error("hospital_capacity_exceeded");
+  return {wounded,healing};
 }
 function safePlayerBuildings(state) {
   return {...(state||{}),buildings:Array.isArray(state?.buildings)?state.buildings:[]};
@@ -1329,18 +1351,22 @@ export default {
           [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main"]
         );
         const pending = pendingRows[0]?.delta || {};
-        let commanders;
+        let commanders,hospital=null;
         const serverKeep=Number((pendingRows[0]?.state?.buildings||[]).find(b=>b.type==="keep")?.level)||1;
-        try{commanders=cleanCommanderState(body.commanders,serverKeep,pendingRows[0]?.cmd||{});}
-        catch(error){return json({error:error.message},400,cors);}
+        try{
+          commanders=cleanCommanderState(body.commanders,serverKeep,pendingRows[0]?.cmd||{});
+          if(body.hospital&&typeof body.hospital==="object")hospital=cleanHospitalState(body.hospital,pendingRows[0]?.state||{});
+        }catch(error){return json({error:error.message},400,cors);}
         for (const [kind,deltaRaw] of Object.entries(pending)) if (kind in allowedPower) troops[kind]=Math.max(0,(troops[kind]||0)+Number(deltaRaw||0));
         power = Object.entries(troops).reduce((sum,[kind,count])=>sum+count*allowedPower[kind],0);
         const rows = await sql.query(
-          "UPDATE players p SET state=jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{cmd}',$8::jsonb,true),'{leaderboard}', " +
+          "UPDATE players p SET state=jsonb_set(jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(p.state,'{}'::jsonb),'{cmd}',$8::jsonb,true),"+
+          "'{wounded}',CASE WHEN $9::jsonb IS NULL THEN COALESCE(p.state->'wounded','{}'::jsonb) ELSE $9::jsonb END,true),"+
+          "'{healing}',CASE WHEN $10::jsonb IS NULL THEN COALESCE(p.state->'healing','[]'::jsonb) ELSE $10::jsonb END,true),'{leaderboard}', " +
           "jsonb_build_object('power',$3::bigint,'kills',GREATEST(COALESCE((p.state->'leaderboard'->>'kills')::bigint,0),$4::bigint),'troops',$5::jsonb,'level',$6::int),true),'{pvpPendingDelta}','{}'::jsonb,true),last_active_at=now() " +
           "FROM worlds w WHERE p.world_id=w.id AND p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' AND COALESCE(p.state->'pvpPendingDelta','{}'::jsonb)=$7::jsonb " +
           "RETURNING p.state->'leaderboard' AS leaderboard",
-          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level,JSON.stringify(pending),JSON.stringify(commanders)]
+          [user.id,typeof body.world==="string" && /^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main",power,kills,JSON.stringify(troops),level,JSON.stringify(pending),JSON.stringify(commanders),hospital?JSON.stringify(hospital.wounded):null,hospital?JSON.stringify(hospital.healing):null]
         );
         if (!rows.length) return json({error:"pvp_sync_conflict"},409,cors);
         return json({ok:true,leaderboard:rows[0].leaderboard},200,cors);
