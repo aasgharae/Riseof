@@ -19,3 +19,8 @@ CREATE INDEX IF NOT EXISTS idx_npc_player_marches_target
   ON npc_player_marches(target_player_id,created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_npc_player_marches_npc
   ON npc_player_marches(world_id,npc_id,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS npc_ai_world_state (
+  world_id uuid PRIMARY KEY REFERENCES worlds(id) ON DELETE CASCADE,
+  next_launch_at timestamptz NOT NULL DEFAULT now()
+);
