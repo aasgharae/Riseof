@@ -5,6 +5,7 @@ import { cleanArmy, armyPower, armyCount, resolvePlayerBattle, marchDurationSeco
 import { genGarrison } from "../../combat.js";
 import { makeRng } from "../../js/noise.js";
 import { CMD, cmdFx, battleMods, homeFx } from "../../commanders.js";
+import { WOUNDED_RATIO, hospitalCap } from "../../config.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const START_STATE = {
@@ -71,6 +72,21 @@ function writeArmyState(state, army, trackDelta=false) {
     next.pvpPendingDelta=delta;
   }
   return next;
+}
+function addBattleWounds(state,losses,ratioBonus=0) {
+  const next={...(state||{}),wounded:{...((state||{}).wounded||{})}};
+  const level=Number((next.buildings||[]).find(b=>b.type==="hospital")?.level)||0;
+  const healing=(Array.isArray(next.healing)?next.healing:[]).reduce((sum,item)=>sum+Math.max(0,Number(item.count)||0),0);
+  let room=Math.max(0,hospitalCap(level)-Object.values(next.wounded).reduce((sum,n)=>sum+Math.max(0,Number(n)||0),0)-healing);
+  const ratio=Math.min(.95,WOUNDED_RATIO+Math.max(0,Number(ratioBonus)||0));
+  const wounded={},dead={};
+  for(const [kind,countRaw] of Object.entries(losses||{})) {
+    const count=Math.max(0,Number(countRaw)||0),saved=Math.min(Math.floor(count*ratio),room);
+    room-=saved;
+    if(saved){next.wounded[kind]=(Number(next.wounded[kind])||0)+saved;wounded[kind]=saved;}
+    if(count-saved>0)dead[kind]=count-saved;
+  }
+  return {state:next,wounded,dead};
 }
 function effectiveArmy(state) {
   const raw=state?.leaderboard?.troops||state?.troops||{};
