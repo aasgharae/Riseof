@@ -27,3 +27,8 @@ CREATE TABLE IF NOT EXISTS npc_ai_world_state (
 
 ALTER TABLE npc_ai_world_state
   ADD COLUMN IF NOT EXISTS next_tribe_war_at timestamptz NOT NULL DEFAULT now();
+
+-- A commander can lead only one active march at a time, even under concurrent requests.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_marches_one_active_commander
+  ON marches(attacker_player_id,command_id)
+  WHERE command_id IS NOT NULL AND status IN ('traveling','returning');
