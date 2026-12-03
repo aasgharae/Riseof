@@ -484,7 +484,7 @@ async function settleDueNpcMarches(env) {
   const due=await sql.query(
     "SELECT m.id::text,m.world_id::text,m.attacker_player_id::text,m.target_npc_id,m.army,m.command_id,m.origin_x,m.origin_y,m.target_x,m.target_y,"+
     "p.state,p.display_name FROM marches m JOIN players p ON p.id=m.attacker_player_id "+
-    "WHERE m.status='traveling' AND m.target_npc_id IS NOT NULL AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 30"
+    "WHERE m.status='traveling' AND m.target_npc_id IS NOT NULL AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 3"
   );
   for(const march of due) {
     try {
@@ -579,7 +579,7 @@ async function settleDueNpcRaids(env) {
   const due=await sql.query(
     "SELECT m.id::text,m.world_id::text,m.npc_id,m.target_player_id::text,m.army,n.name AS npc_name,n.garrison,p.state,p.display_name "+
     "FROM npc_player_marches m JOIN npc_settlements n ON n.world_id=m.world_id AND n.id=m.npc_id "+
-    "JOIN players p ON p.id=m.target_player_id WHERE m.status='traveling' AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 20"
+    "JOIN players p ON p.id=m.target_player_id WHERE m.status='traveling' AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 5"
   );
   for(const march of due) {
     try {
@@ -635,7 +635,7 @@ async function launchNpcRaids(env) {
     "WHERE n.world_id=$1::uuid AND n.owner_player_id IS NULL AND p.state ? 'homePos' "+
     "AND COALESCE(NULLIF(n.ai_state->>'nextRaidAt','')::timestamptz,now())<=now() "+
     "AND NOT EXISTS(SELECT 1 FROM npc_player_marches m WHERE m.world_id=n.world_id AND m.npc_id=n.id AND m.status='traveling') "+
-    "ORDER BY n.updated_at,n.id LIMIT 160",
+    "ORDER BY n.updated_at,n.id LIMIT 60",
     [worldId]
   );
   const byNpc=new Map();
@@ -643,9 +643,10 @@ async function launchNpcRaids(env) {
     if(!byNpc.has(row.id))byNpc.set(row.id,[]);
     byNpc.get(row.id).push(row);
   }
-  let launched=0;
+  let launched=0,examined=0;
   for(const [npcId,rows] of byNpc) {
-    if(launched>=1)break;
+    if(launched>=1 || examined>=3)break;
+    examined++;
     const base=rows[0],garrison=cleanArmy(base.garrison||{},{allowSpy:false}),raidArmy={};
     for(const [kind,count] of Object.entries(garrison)){const n=Math.floor(count*.18);if(n>0)raidArmy[kind]=n;}
     if(!armyCount(raidArmy))continue;
@@ -760,7 +761,7 @@ async function launchNpcTribeWars(env) {
 
 async function respawnDueNpcSettlements(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await sql.query("SELECT world_id::text,id,level FROM npc_settlements WHERE owner_player_id IS NULL AND respawn_at<=now() ORDER BY respawn_at LIMIT 30");
+  const due=await sql.query("SELECT world_id::text,id,level FROM npc_settlements WHERE owner_player_id IS NULL AND respawn_at<=now() ORDER BY respawn_at LIMIT 3");
   for(const row of due) {
     const level=Math.min(30,Math.max(1,Number(row.level)||1)+1);
     const suffix=Number(String(row.id).slice(1))||0,rng=makeRng((0x73a91+suffix*3571+level*31)>>>0);
