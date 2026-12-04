@@ -747,6 +747,20 @@ async function launchNpcTribeWars(env) {
   return created.length?1:0;
 }
 
+async function rebuildCapturedNpcSettlements(env) {
+  const sql=neon(env.DATABASE_URL);
+  const rows=await sql.query("SELECT world_id::text,id,rebuild_initial,rebuild_target,rebuild_started_at FROM npc_settlements WHERE owner_player_id IS NOT NULL AND rebuild_started_at IS NOT NULL ORDER BY rebuild_started_at LIMIT 100");
+  for(const row of rows){
+    const started=new Date(row.rebuild_started_at).getTime(),ratio=Math.min(1,Math.max(0,(Date.now()-started)/(6*60*60*1000)));
+    const initial=cleanArmy(row.rebuild_initial||{},{allowSpy:false}),target=cleanArmy(row.rebuild_target||{},{allowSpy:false}),rebuilt={};
+    for(const kind of new Set([...Object.keys(initial),...Object.keys(target)])){
+      const count=Math.max(Number(initial[kind])||0,Math.floor((Number(target[kind])||0)*ratio));if(count>0)rebuilt[kind]=count;
+    }
+    await sql.query("UPDATE npc_settlements SET garrison=$4::jsonb,rebuild_started_at=CASE WHEN $5::boolean THEN NULL ELSE rebuild_started_at END,rebuild_initial=CASE WHEN $5::boolean THEN '{}'::jsonb ELSE rebuild_initial END,rebuild_target=CASE WHEN $5::boolean THEN '{}'::jsonb ELSE rebuild_target END,updated_at=now() WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NOT NULL AND rebuild_started_at=$3::timestamptz",
+      [row.world_id,row.id,row.rebuild_started_at,JSON.stringify(rebuilt),ratio>=1]);
+  }
+}
+
 async function respawnDueNpcSettlements(env) {
   const sql=neon(env.DATABASE_URL);
   const due=await sql.query("SELECT world_id::text,id,level FROM npc_settlements WHERE owner_player_id IS NULL AND respawn_at<=now() ORDER BY respawn_at LIMIT 3");
