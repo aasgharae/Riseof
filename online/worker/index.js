@@ -492,7 +492,7 @@ async function settleDueNpcMarches(env) {
         "SELECT id,name,x,y,level,wall,garrison,loot,owner_player_id::text FROM npc_settlements WHERE world_id=$1::uuid AND id=$2 LIMIT 1",
         [march.world_id,march.target_npc_id]
       );
-      if(!targets.length || targets[0].owner_player_id) {
+      if(!targets.length) {
         const point=targets[0]||{x:march.target_x,y:march.target_y};
         const back=marchDurationSeconds({x:Number(point.x)||0,y:Number(point.y)||0},
           {x:Number(march.origin_x)||0,y:Number(march.origin_y)||0},{speed:.12,minSeconds:45});
@@ -524,12 +524,12 @@ async function settleDueNpcMarches(env) {
         attackerWounded:attackerWounds.wounded,attackerDead:attackerWounds.dead,
         attackerName:march.display_name||"فرمانروا",defenderName:target.name,targetName:target.name};
       const changed=await sql.query(
-        "WITH npc_lock AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$12::uuid AND id=$13 AND owner_player_id IS NULL FOR UPDATE), "+
+        "WITH npc_lock AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$12::uuid AND id=$13 FOR UPDATE), "+
         "player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb AND EXISTS(SELECT 1 FROM npc_lock) RETURNING id), "+
         "resolved AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),result=$6::jsonb,updated_at=now() "+
         "FROM player_changed,npc_lock WHERE marches.id=$7::uuid AND marches.status='traveling' RETURNING marches.id), "+
         "npc_changed AS (UPDATE npc_settlements AS ns SET owner_player_id=CASE WHEN $8::boolean THEN $9::uuid ELSE ns.owner_player_id END,"+
-        "garrison=$10::jsonb,loot=$11::jsonb,updated_at=now() FROM resolved WHERE ns.world_id=$12::uuid AND ns.id=$13 AND ns.owner_player_id IS NULL RETURNING ns.id), "+
+        "garrison=$10::jsonb,loot=$11::jsonb,updated_at=now() FROM resolved WHERE ns.world_id=$12::uuid AND ns.id=$13 RETURNING ns.id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
         "SELECT $12::uuid,$7::uuid,$9::uuid,$13,CASE WHEN $8::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
         "$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$6::jsonb FROM resolved,npc_changed RETURNING id) SELECT id FROM resolved",
@@ -1819,7 +1819,7 @@ export default {
         const targetRows=await sql.query("SELECT id,name,x,y,owner_player_id::text,garrison FROM npc_settlements WHERE world_id=$1::uuid AND id=$2 LIMIT 1",[me.world_id,npcId]);
         if(!targetRows.length)return json({error:"npc_not_found"},404,cors);
         const target=targetRows[0];
-        if(target.owner_player_id)return json({error:target.owner_player_id===me.player_id?"already_owned":"settlement_owned_by_player"},409,cors);
+        if(target.owner_player_id===me.player_id)return json({error:"already_owned"},409,cors);
         const available=effectiveArmy(me.state||{});
         for(const [kind,count] of Object.entries(sent))if(count>(available[kind]||0))
           return json({error:"not_enough_troops",troop:kind,available:available[kind]||0},409,cors);
