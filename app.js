@@ -694,8 +694,8 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
       const won=r.outcome==='attacker_win',mine=r.attacker_player_id===ONLINE.player?.id;
       const title=mine?'حمله‌ی شما به '+(r.defender_name||r.target_npc_id||'هدف'):'دفاع در برابر '+(r.attacker_name||'مهاجم');
       const d=r.details||{};
-      const attackerTable=troopBattleTable('🚩 نیروهای مهاجم',d.attackerSurvivors,r.attacker_wounded||d.attackerWounded,r.attacker_dead||d.attackerDead);
-      const defenderTable=troopBattleTable('🛡 نیروهای مدافع',d.defenderSurvivors,r.defender_wounded||d.defenderWounded,r.defender_dead||d.defenderDead);
+      const attackerTable=troopBattleTable('🚩 نیروهای مهاجم',d.attackerSurvivors,r.attacker_wounded||d.attackerWounded,r.attacker_dead||d.attackerDead||r.attacker_losses);
+      const defenderTable=troopBattleTable('🛡 نیروهای مدافع',d.defenderSurvivors,r.defender_wounded||d.defenderWounded,r.defender_dead||d.defenderDead||r.defender_losses);
       return '<div class="msg sys"><b>'+escSocial(title)+'</b><br><span class="chip">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span>'
         +attackerTable+defenderTable
         +(r.loot&&Object.keys(r.loot).length?'<div class="q">🎁 غنیمت: '+lootList(r.loot)+'</div>':'')
