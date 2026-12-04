@@ -11,7 +11,7 @@ export const scoreOf = (power, kills) => Math.floor((Number(power) || 0) / 100) 
 export async function ensureSeasonRow(sql, world) {
   await sql.query("INSERT INTO seasons(world_id,number,started_at,ends_at) VALUES($1::uuid,$2,$3::timestamptz,$4::timestamptz) ON CONFLICT(world_id,number) DO NOTHING",
     [world.id, world.season_number, world.season_started_at, world.season_ends_at]);
-  return (await sql.query("SELECT id::text,number,ends_at,closed_at FROM seasons WHERE world_id=$1::uuid AND number=$2", [world.id, world.season_number]))[0];
+  return (await sql.query("SELECT id::text,number,ends_at,closed_at,standings_frozen_at,settlement_started_at,settlement_ends_at FROM seasons WHERE world_id=$1::uuid AND number=$2", [world.id, world.season_number]))[0];
 }
 
 export async function closeSeason(sql, worldId, { regarrison, force = false } = {}) {
