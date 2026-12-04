@@ -26,7 +26,6 @@ test("notifications are idempotent through a unique dedupe key", async () => {
 });
 
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
 
 test("dead-lettered NPC tribe marches return troops to their source garrison", () => {
   const worker = fs.readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
