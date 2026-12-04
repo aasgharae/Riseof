@@ -712,7 +712,7 @@ window.refreshServerWarReports=async function(){
     const result=await ONLINE.api.battleReports(50),incoming=Array.isArray(result.reports)?result.reports:[];
     const known=Array.isArray(S.seenOnlineBattleReports)?S.seenOnlineBattleReports:[];
     if(!serverWarReportsLoaded){S.seenOnlineBattleReports=[...new Set([...known,...incoming.map(r=>String(r.id))])].slice(-500);S.unreadOnlineBattleReports=[];}
-    else{const fresh=incoming.filter(r=>!known.includes(String(r.id)));if(fresh.length){S.unreadOnlineBattleReports=[...new Set([...(S.unreadOnlineBattleReports||[]),...fresh.map(r=>String(r.id))])].slice(-100);toast('📨 گزارش نبرد جدید رسید؛ در پیام‌ها ← گزارش‌ها بازش کن.');}}
+    else{const fresh=incoming.filter(r=>!known.includes(String(r.id)));if(fresh.length){S.seenOnlineBattleReports=[...new Set([...known,...fresh.map(r=>String(r.id))])].slice(-500);S.unreadOnlineBattleReports=[...new Set([...(S.unreadOnlineBattleReports||[]),...fresh.map(r=>String(r.id))])].slice(-100);toast('📨 گزارش نبرد جدید رسید؛ در پیام‌ها ← گزارش‌ها بازش کن.');}}
     serverWarReports=incoming;serverWarReportsLoaded=true;save(S);updBadges();
   }catch(error){toast('گزارش‌های آنلاین دریافت نشد: '+(error?.message||'خطای سرور'));}
   finally{serverWarReportsLoading=false;if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();}
