@@ -90,6 +90,17 @@ export async function runSeasons(sql, opts) {
 }
 export async function seasonStandings(sql, worldId, limit = 50) {
   const [w] = await sql.query("SELECT season_number,season_started_at,season_ends_at FROM worlds WHERE id=$1::uuid", [worldId]);
+  if (!w) return { season: null, board: [] };
+  const [frozen] = await sql.query(
+    "SELECT id::text,standings_frozen_at,settlement_started_at,settlement_ends_at FROM seasons WHERE world_id=$1::uuid AND number=$2",
+    [worldId, w.season_number]);
+  if (frozen?.standings_frozen_at) {
+    const rows = await sql.query(
+      "SELECT player_id::text AS player_id,display_name,rank,power,kills,score FROM season_scores WHERE season_id=$1::uuid ORDER BY rank LIMIT $2",
+      [frozen.id, Math.max(1, Math.min(100, Number(limit) || 50))]);
+    return { season: { ...w, settling: true, settlement_started_at: frozen.settlement_started_at, settlement_ends_at: frozen.settlement_ends_at },
+      board: rows.map(r => ({ ...r, rank: Number(r.rank), power: Number(r.power), kills: Number(r.kills), score: Number(r.score) })) };
+  }
   const rows = await sql.query(
     "SELECT id::text AS player_id,display_name,COALESCE((state#>>'{leaderboard,power}')::bigint,0) power,COALESCE((state#>>'{leaderboard,kills}')::bigint,0) kills FROM players WHERE world_id=$1::uuid", [worldId]);
   const board = rows.map(r => ({ ...r, score: scoreOf(r.power, r.kills) })).sort((a, b) => b.score - a.score).slice(0, limit).map((r, i) => ({ rank: i + 1, ...r }));
