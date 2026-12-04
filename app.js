@@ -307,7 +307,7 @@ window.launch=async(targetId)=>{
   if(isBoss&&bossPhase(S)!=='active')return toast('غول هنوز ظاهر نشده');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
   if(allied(S,targetId))return toast('🏳 حمله به هم‌قبیله‌ای ممنوع است');
-  if(tr.serverManaged&&tr.ownerPlayerId)return toast(tr.ownerPlayerId===ONLINE?.player?.id?'این قبیله همین حالا در اختیار توست':'این قبیله قبلاً توسط یک بازیکن تصرف شده');
+  if(tr.serverManaged&&tr.ownerPlayerId===ONLINE?.player?.id)return toast('این قبیله همین حالا در اختیار توست؛ نمی‌توانی به خودت حمله کنی');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
   // Online player/NPC marches are validated by the Worker; local S.marches may be stale.
   const serverMarchTarget=!!tr.isRealPlayer||(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&!!ONLINE?.api?.attackNpc);
