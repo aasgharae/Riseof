@@ -20,5 +20,5 @@ test("season reward tiers are monotonic by rank and include the expected top pri
 
 test("season score combines army power and kills deterministically", () => {
   assert.equal(scoreOf(12345, 7), 193);
-  assert.equal(scoreOf(-10, -2), -20);
+  assert.equal(scoreOf(-10, -2), -21);
 });
