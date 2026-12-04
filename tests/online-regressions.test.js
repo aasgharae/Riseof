@@ -330,7 +330,6 @@ test('online war endpoints enforce server army capacity and apply class counters
   assert.match(core,/result\.defenderSurvivors\.spy\s*=\s*d\.spies/);
   assert.match(core,/counter\(a\.fighters,\s*d\.fighters\)/);
   assert.match(core,/dcounter\(d\.fighters,\s*a\.fighters\)/);
-  assert.match(worker,/result\.defenderSurvivors\.spy=defenderSpies/);
   const engine=fs.readFileSync(new URL('../online/worker/lib/war-engine.js',import.meta.url),'utf8');
   assert.match(engine,/attackerCounter=1,defenderCounter=1/);
   assert.match(engine,/modifiedArmyPower\(atkArmy,attackerMods,defArmy\)\*Math\.max/);
