@@ -354,7 +354,7 @@ export class Renderer{
       if(near){
         drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,Boolean(tr.ownerPlayerId));
         if(this.zoom>=0.45){
-          const owner=tr.ownerPlayerId?' • 👑 '+(tr.ownerDisplayName||'بازیکن'):'';
+          const owner=tr.ownerPlayerId?' • 👑 در تصرف: '+String(tr.ownerDisplayName||'بازیکن').slice(0,12):'';
           const protectedLeft=tr.protectedUntil?Math.max(0,new Date(tr.protectedUntil).getTime()-Date.now()):0;
           const shield=protectedLeft>0?' • 🛡 '+Math.ceil(protectedLeft/60000)+'د':'';
           this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0)+owner+shield,px,py+ppu*1.35*0.72,'#ffd166',ppu);
