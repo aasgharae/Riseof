@@ -576,9 +576,13 @@ async function rescueDeadTimers(env){
   const sql=neon(env.DATABASE_URL);
   await sql.query("UPDATE marches SET status='returning',arrives_at=now()+interval '60 seconds',attempts=0,locked_until=NULL,result=jsonb_build_object('cancelled','engine_error') WHERE status='traveling' AND attempts>=$1",[MAX_ATTEMPTS]);
   await sql.query("UPDATE marches SET attempts=0,locked_until=NULL,arrives_at=now()+interval '60 seconds' WHERE status='returning' AND attempts>=$1",[MAX_ATTEMPTS]);
-  await sql.query("WITH dead AS (UPDATE npc_player_marches SET status='cancelled',locked_until=NULL WHERE status='traveling' AND attempts>=$1 RETURNING world_id,npc_id,army) "+
-    "UPDATE npc_settlements n SET garrison=(SELECT COALESCE(jsonb_object_agg(k,COALESCE((n.garrison->>k)::int,0)+COALESCE((d.army->>k)::int,0)),'{}'::jsonb) FROM dead d, jsonb_object_keys(d.army||n.garrison) k WHERE d.world_id=n.world_id AND d.npc_id=n.id) "+
-    "FROM dead WHERE n.world_id=dead.world_id AND n.id=dead.npc_id",[MAX_ATTEMPTS]);
+  await sql.query(
+    "WITH dead AS (UPDATE npc_player_marches SET status='cancelled',locked_until=NULL WHERE status='traveling' AND attempts>=$1 RETURNING world_id,npc_id,army), " +
+    "totals AS (SELECT d.world_id,d.npc_id,k.key,SUM(COALESCE((d.army->>k.key)::numeric,0)) AS amount FROM dead d CROSS JOIN LATERAL jsonb_object_keys(d.army) AS k(key) GROUP BY d.world_id,d.npc_id,k.key), " +
+    "sums AS (SELECT world_id,npc_id,jsonb_object_agg(key,amount) AS army FROM totals GROUP BY world_id,npc_id) " +
+    "UPDATE npc_settlements n SET garrison=(SELECT COALESCE(jsonb_object_agg(k,to_jsonb(COALESCE((n.garrison->>k)::numeric,0)+COALESCE((s.army->>k)::numeric,0))),'{}'::jsonb) " +
+    "FROM jsonb_object_keys(COALESCE(n.garrison,'{}'::jsonb)||s.army) k),updated_at=now() FROM sums s WHERE n.world_id=s.world_id AND n.id=s.npc_id",
+    [MAX_ATTEMPTS]);
   await sql.query(
     "WITH dead AS (UPDATE npc_marches SET status='cancelled',locked_until=NULL WHERE status='traveling' AND attempts>=$1 RETURNING world_id,from_npc_id,army), " +
     "totals AS (SELECT d.world_id,d.from_npc_id,k.key,SUM(COALESCE((d.army->>k.key)::numeric,0)) AS amount FROM dead d CROSS JOIN LATERAL jsonb_object_keys(d.army) AS k(key) GROUP BY d.world_id,d.from_npc_id,k.key), " +
