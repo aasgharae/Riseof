@@ -24,3 +24,22 @@ test("notifications are idempotent through a unique dedupe key", async () => {
   assert.match(call.query, /ON CONFLICT\(dedupe_key\) DO NOTHING/);
   assert.deepEqual(call.values, ["pvp:march-1:def", "123456789", "Battle report"]);
 });
+
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+
+test("dead-lettered NPC tribe marches return troops to their source garrison", () => {
+  const worker = fs.readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  const rescue = worker.slice(worker.indexOf("async function rescueDeadTimers"), worker.indexOf("async function forEachActiveWorld"));
+  assert.match(rescue, /WITH dead AS \(UPDATE npc_marches SET status='cancelled'/);
+  assert.match(rescue, /SUM\(COALESCE\(\(d\.army->>k\.key\)::numeric,0\)\)/);
+  assert.match(rescue, /UPDATE npc_settlements n SET garrison=/);
+  assert.match(rescue, /n\.id=s\.from_npc_id/);
+});
+
+test("dead-lettered NPC raids aggregate all returning units per settlement", () => {
+  const worker = fs.readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  const rescue = worker.slice(worker.indexOf("async function rescueDeadTimers"), worker.indexOf("async function forEachActiveWorld"));
+  assert.match(rescue, /WITH dead AS \(UPDATE npc_player_marches SET status='cancelled'/);
+  assert.match(rescue, /n\.id=s\.npc_id/);
+});
