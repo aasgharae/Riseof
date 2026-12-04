@@ -702,7 +702,7 @@ async function launchNpcRaids(env) {
 
 async function settleDueNpcTribeWars(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await sql.query("SELECT m.id::text,m.world_id::text,m.from_npc_id,m.to_npc_id,m.army,a.garrison AS from_garrison,b.garrison AS to_garrison,b.wall AS to_wall,b.level AS to_level,b.protected_until "+
+  const due=await sql.query("SELECT m.id::text,m.world_id::text,m.from_npc_id,m.to_npc_id,m.army,a.garrison AS from_garrison,b.garrison AS to_garrison,b.wall AS to_wall,b.level AS to_level,b.protected_until,b.owner_player_id::text AS target_owner_id,b.faction_id AS target_faction_id "+
     "FROM npc_marches m JOIN npc_settlements a ON a.world_id=m.world_id AND a.id=m.from_npc_id JOIN npc_settlements b ON b.world_id=m.world_id AND b.id=m.to_npc_id "+
     "WHERE m.status='traveling' AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 20");
   for(const march of due){
@@ -716,6 +716,16 @@ async function settleDueNpcTribeWars(env) {
         "src AS (UPDATE npc_settlements n SET garrison=$3::jsonb,respawn_at=CASE WHEN $6::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id AS source_id), "+
         "dst AS (UPDATE npc_settlements n SET garrison=$4::jsonb,owner_player_id=CASE WHEN $7::boolean THEN NULL ELSE n.owner_player_id END,respawn_at=CASE WHEN $5::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.to_npc_id RETURNING n.id AS target_id) SELECT done.march_id FROM done",
         [march.id,JSON.stringify({win:result.win,attackerLosses:result.attackerLosses,defenderLosses:result.defenderLosses}),JSON.stringify(from),JSON.stringify(result.defenderSurvivors),respawn,armyCount(from)===0,result.win]);
+      if(result.win&&march.target_owner_id){
+        await sql.query(
+          "WITH majority AS (SELECT n.faction_id,n.owner_player_id FROM npc_settlements n WHERE n.world_id=$1::uuid AND n.owner_player_id IS NOT NULL "+
+          "GROUP BY n.faction_id,n.owner_player_id HAVING count(*)>(SELECT count(*)/2.0 FROM npc_settlements alln WHERE alln.world_id=$1::uuid AND alln.faction_id=n.faction_id)), "+
+          "winner AS (SELECT DISTINCT ON (faction_id) faction_id,owner_player_id FROM majority ORDER BY faction_id), "+
+          "candidate AS (SELECT t.id,w.owner_player_id FROM game_territories t LEFT JOIN winner w ON w.faction_id=t.territory_key WHERE t.world_id=$1::uuid), "+
+          "changed AS (UPDATE game_territories t SET owner_player_id=c.owner_player_id,captured_at=now() FROM candidate c WHERE t.id=c.id AND t.owner_player_id IS DISTINCT FROM c.owner_player_id RETURNING t.id) SELECT count(*)::int AS changed FROM changed",
+          [march.world_id]
+        );
+      }
     }catch(error){console.error("npc_tribe_war_settlement_failed",march.id,error?.message||error);}
   }
 }
