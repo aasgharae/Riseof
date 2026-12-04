@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test game and regression suite
-        run: npm test
       - name: Check JavaScript syntax
         run: node scripts/check-js.mjs
+      - name: Test game and regression suite
+        run: npm test
