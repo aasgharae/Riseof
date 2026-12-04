@@ -24,13 +24,14 @@ import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.
 let ONLINE;
 try {
   ONLINE = await connectRiseOnline();
-  document.getElementById('onlineGate')?.remove();
+  // Keep the loading artwork visible until the game UI and first map frame are ready.
 } catch (error) {
   const gate = document.getElementById('onlineGate');
   if (gate) {
     gate.hidden = false;
     const message = gate.querySelector('[data-online-message]');
-    if (message) message.textContent = error?.message || 'ورود به حساب آنلاین انجام نشد.';
+    if (message) { message.hidden = false; message.textContent = 'ورود به حساب آنلاین انجام نشد: ' + (error?.message || 'خطای اتصال'); }
+    gate?.classList.add('has-error');
   }
   throw error;
 }
@@ -1615,3 +1616,10 @@ setInterval(()=>{
   if(cur&&!$('sheet').hidden&&!['detail','search','board','quests','msgs','clan','clanchat'].includes(cur)&&document.activeElement?.tagName!=='INPUT')renderSheet();},1000);
 (function loop(){R.draw();requestAnimationFrame(loop);})();
 updTop();
+// Fade the splash only after initialization and the first synchronous map draw.
+requestAnimationFrame(()=>{
+  const splash=document.getElementById('onlineGate');
+  if(!splash)return;
+  splash.classList.add('is-hidden');
+  setTimeout(()=>splash.remove(),480);
+});
