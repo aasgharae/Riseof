@@ -67,3 +67,9 @@ CREATE TABLE IF NOT EXISTS player_skins (
 -- one battle report per (march, side) of NPC-vs-player raids too
 CREATE UNIQUE INDEX IF NOT EXISTS idx_reports_npc_raid_once
   ON game_battle_reports((details->>'raidId')) WHERE details ? 'raidId';
+
+-- Day 46 is reserved for reward settlement; rankings freeze at the end of day 45.
+ALTER TABLE seasons
+  ADD COLUMN IF NOT EXISTS settlement_started_at timestamptz,
+  ADD COLUMN IF NOT EXISTS settlement_ends_at timestamptz,
+  ADD COLUMN IF NOT EXISTS standings_frozen_at timestamptz;
