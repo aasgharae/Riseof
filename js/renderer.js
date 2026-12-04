@@ -356,7 +356,8 @@ export class Renderer{
         if(this.zoom>=0.45){
           const owner=tr.ownerPlayerId?' • 👑 در تصرف: '+String(tr.ownerDisplayName||'بازیکن').slice(0,12):'';
           const protectedLeft=tr.protectedUntil?Math.max(0,new Date(tr.protectedUntil).getTime()-Date.now()):0;
-          const shield=protectedLeft>0?' • 🛡 '+Math.ceil(protectedLeft/60000)+'د':'';
+          const protectedMinutes=Math.ceil(protectedLeft/60000);
+          const shield=protectedLeft>0?' • 🛡 '+(protectedMinutes>=60?Math.ceil(protectedMinutes/60)+'س':protectedMinutes+'د'):'';
           this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0)+owner+shield,px,py+ppu*1.35*0.72,'#ffd166',ppu);
         }
       }else{
