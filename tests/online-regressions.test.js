@@ -150,7 +150,9 @@ test('player attacks create persistent server marches instead of resolving insta
   assert.match(worker,/api\/game\/marches/);
   assert.match(worker,/INSERT INTO marches/);
   assert.match(worker,/settleDueMarches\(env\)/);
-  assert.match(worker,/resolveClash\(\{/);\n  const core=fs.readFileSync(new URL("../online/worker/lib/engine/core.js",import.meta.url),"utf8");\n  assert.match(core,/resolvePlayerBattle\(a\.fighters,d\.fighters/);
+  assert.match(worker,/resolveClash\(\{/);
+  const core=fs.readFileSync(new URL("../online/worker/lib/engine/core.js",import.meta.url),"utf8");
+  assert.match(core,/resolvePlayerBattle\(a\.fighters,d\.fighters/);
   assert.match(app,/ONLINE\.api\.createMarch\(/);
   assert.match(app,/if\(m\.serverManaged\)/);
 });
@@ -282,7 +284,8 @@ test('server persists validated commander progression and applies commander batt
   assert.match(worker,/function cleanCommanderState/);
   assert.match(worker,/commander_token_limit/);
   assert.match(worker,/state=jsonb_set\(jsonb_set\(jsonb_set/);
-  assert.match(worker,/cmdFx\(attState,march\.command_id\)/);\n  assert.match(worker,/battleMods\(attackerFx\)/);
+  assert.match(worker,/cmdFx\(attState,march\.command_id\)/);
+  assert.match(worker,/battleMods\(attackerFx\)/);
   assert.match(worker,/homeBattleFx\(sql,defender\.id,defState,"home"\)/);
   assert.match(worker,/command_id,sent_army/);
   const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
@@ -322,7 +325,9 @@ test('online war endpoints enforce server army capacity and apply class counters
   assert.match(worker,/playerArmyLimit\(me\.state,commandId\)/);
   assert.match(worker,/army_capacity_exceeded/);
   assert.match(worker,/commanderSpeed/);
-  const core=fs.readFileSync(new URL("../online/worker/lib/engine/core.js",import.meta.url),"utf8");\n  assert.match(core,/function splitSpies/);\n  assert.match(core,/result\.defenderSurvivors\.spy=d\.spies/);
+  const core=fs.readFileSync(new URL("../online/worker/lib/engine/core.js",import.meta.url),"utf8");
+  assert.match(core,/function splitSpies/);
+  assert.match(core,/result\.defenderSurvivors\.spy=d\.spies/);
   assert.match(worker,/counterMult\(march\.army\|\|\{\},defBattleArmy\)/);
   assert.match(worker,/result\.defenderSurvivors\.spy=defenderSpies/);
   const engine=fs.readFileSync(new URL('../online/worker/lib/war-engine.js',import.meta.url),'utf8');
@@ -358,7 +363,8 @@ test('war fixes: dispatch keeps pending delta, NPC attacks share the PvP limits,
   assert.doesNotMatch(worker,/>=8\)return json\(\{error:"march_limit_reached"\}/);
   assert.match(worker,/playerMarchLimit\(me\.state\)\)return json\(\{error:"march_limit_reached"\}/);
   assert.match(worker,/marginFactor\(result\.attackerPower\/Math\.max\(1,result\.defenderPower\)\)/);
-  assert.match(worker,/lootFor\(true,target\.loot,share,attackerFx\.loot\)/);\n  assert.match(worker,/carryLimit\(loot,armyCount\(result\.attackerSurvivors\)/);
+  assert.match(worker,/lootFor\(true,target\.loot,share,attackerFx\.loot\)/);
+  assert.match(worker,/carryLimit\(loot,armyCount\(result\.attackerSurvivors\)/);
   assert.match(worker,/AND NOT \(m\.status='traveling' AND m\.target_npc_id IS NOT NULL\)/);
   assert.match(worker,/endpoint_retired_use_marches/);
 });
@@ -382,7 +388,9 @@ test('player progress is imported once, restored from server snapshots, and sync
   assert.match(api,/syncPlayerState/);
 });
 test('march settlement retries expired marches after concurrent player-state updates',()=>{
-  assert.match(worker,/async function casLost/);\n  assert.match(worker,/attempts=GREATEST\(0,attempts-1\)/);\n  assert.match(worker,/if\(!returned\.length\) await casLost\(sql,"marches",march\.id\)/);
+  assert.match(worker,/async function casLost/);
+  assert.match(worker,/attempts=GREATEST\(0,attempts-1\)/);
+  assert.match(worker,/if\(!returned\.length\) await casLost\(sql,"marches",march\.id\)/);
 });
 
 test('legacy save migration does not let an empty client overwrite an existing local save and resource sync applies deltas',()=>{
