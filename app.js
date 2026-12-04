@@ -696,7 +696,7 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
       const title=mine?'حمله شما به '+(r.defender_name||r.details?.targetName||'هدف'):'دفاع در برابر '+(r.attacker_name||r.details?.attackerName||'مهاجم');
       const result=npc?(won?'🏰 سکونتگاه تصرف شد':'🛡 تصرف ناموفق بود'):(won?'⚔ پیروزی مهاجم':'🛡 دفاع موفق');
       const unread=(S.unreadOnlineBattleReports||[]).includes(String(r.id));
-      return '<div class="msg sys" style="cursor:pointer" onclick="openReport(\\'online:'+escSocial(String(r.id))+'\\')"><b>'+(unread?'🟡 ':'📜 ')+escSocial(title)+'</b><br><span class="chip">'+result+'</span><span class="chip">جزئیات کامل ›</span><br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(r.created_at)+'</span></div>';
+      return '<div class="msg sys" style="cursor:pointer" onclick="openReport(\'online:'+escSocial(String(r.id))+'\')"><b>'+(unread?'🟡 ':'📜 ')+escSocial(title)+'</b><br><span class="chip">'+result+'</span><span class="chip">جزئیات کامل ›</span><br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(r.created_at)+'</span></div>';
     }).join('');
     h+='</div>';
   }else if(ONLINE?.api?.battleReports){
