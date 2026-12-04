@@ -692,7 +692,7 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
   if(serverWarReports.length){
     h+='<div class="card hero"><div class="bhead"><b>📨 گزارش‌های نبرد آنلاین</b><button class="btn sm ghost" onclick="refreshServerWarReports()">↻ تازه‌سازی</button></div>';
     h+=serverWarReports.map(r=>{
-      const mine=r.attacker_player_id===ONLINE?.player?.id,npc=!!r.target_npc_id,won=r.outcome==='attacker_win';
+      const mine=r.attacker_player_id===ONLINE?.player?.id,npc=!!r.target_npc_id&&!!r.attacker_player_id,won=r.outcome==='attacker_win';
       const title=mine?'حمله شما به '+(r.defender_name||r.details?.targetName||'هدف'):'دفاع در برابر '+(r.attacker_name||r.details?.attackerName||'مهاجم');
       const result=npc?(won?'🏰 سکونتگاه تصرف شد':'🛡 تصرف ناموفق بود'):(won?'⚔ پیروزی مهاجم':'🛡 دفاع موفق');
       const unread=(S.unreadOnlineBattleReports||[]).includes(String(r.id));
@@ -718,7 +718,7 @@ window.refreshServerWarReports=async function(){
   finally{serverWarReportsLoading=false;if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();}
 };
 function renderServerBattleReportDetail(r){
-  const d=r.details||{},mine=r.attacker_player_id===ONLINE?.player?.id,npc=!!r.target_npc_id,won=r.outcome==='attacker_win';
+  const d=r.details||{},mine=r.attacker_player_id===ONLINE?.player?.id,npc=!!r.target_npc_id&&!!r.attacker_player_id,won=r.outcome==='attacker_win';
   const attacker=r.attacker_name||d.attackerName||'فرمانروا',defender=r.defender_name||d.defenderName||d.targetName||(npc?'سکونتگاه قبیله‌ای':'فرمانروا');
   const row=(a,b)=>'<div class="q"><span>'+a+'</span><b>'+b+'</b></div>';
   const atkSurv=d.attackerSurvivors||{},defSurv=d.defenderSurvivors||{};
@@ -729,7 +729,7 @@ function renderServerBattleReportDetail(r){
   let h='<button class="btn sm ghost" onclick="closeReport()">‹ بازگشت به گزارش‌ها</button>'
    +'<div class="card hero"><div class="bhead"><b>⚔ '+(mine?'گزارش حمله':'گزارش دفاع')+'</b><span class="lvl">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span></div>'
    +row('🕒 زمان نبرد',fmtT(r.created_at))+row('🚩 مهاجم',escSocial(attacker))+row('🛡 مدافع / هدف',escSocial(defender))
-   +row('🎯 نوع هدف',npc?'سکونتگاه قبیله‌ای / NPC':'قلعه بازیکن')+row('📌 نتیجه نهایی',result)
+   +row('🎯 نوع هدف',npc?'سکونتگاه قبیله‌ای / NPC':(r.target_npc_id?'حمله قبیله به قلعه بازیکن':'قلعه بازیکن'))+row('📌 نتیجه نهایی',result)
    +row('⚖️ قدرت مهاجم',fmt(d.attackerPower||0))+row('⚖️ قدرت مدافع',fmt(d.defenderPower||0))+'</div>';
   const addArmies=(...armies)=>{const out={};for(const army of armies)for(const [k,v] of Object.entries(army||{}))out[k]=(out[k]||0)+(Number(v)||0);return out;};
   const atkSent=r.attacker_sent||addArmies(atkSurv,atkW,atkD),defSent=addArmies(defSurv,defW,defD);
