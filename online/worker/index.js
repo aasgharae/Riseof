@@ -543,7 +543,8 @@ async function settleDueNpcMarches(env) {
          "garrison=$10::jsonb,loot=$11::jsonb,protected_until=CASE WHEN $8::boolean THEN now()+interval '6 hours' ELSE npc_settlements.protected_until END,"+
          "rebuild_started_at=CASE WHEN $8::boolean THEN now() ELSE npc_settlements.rebuild_started_at END,rebuild_initial=CASE WHEN $8::boolean THEN $10::jsonb ELSE npc_settlements.rebuild_initial END,"+
          "rebuild_target=CASE WHEN $8::boolean THEN $19::jsonb ELSE npc_settlements.rebuild_target END,respawn_at=CASE WHEN $8::boolean THEN NULL ELSE npc_settlements.respawn_at END,updated_at=now() "+
-         "FROM resolved WHERE npc_settlements.world_id=$12::uuid AND npc_settlements.id=$13 RETURNING npc_settlements.id), "+report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
+         "FROM resolved WHERE npc_settlements.world_id=$12::uuid AND npc_settlements.id=$13 RETURNING npc_settlements.id), "+
+         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
         "SELECT $12::uuid,$7::uuid,$9::uuid,$13,CASE WHEN $8::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
         "$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$6::jsonb FROM resolved,npc_changed RETURNING id) SELECT id FROM resolved",
         [march.attacker_player_id,JSON.stringify(nextState),JSON.stringify(attackerState),
