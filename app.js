@@ -663,6 +663,7 @@ let repId=null,repFilter='battle';
 const repKey=e=>e.id||String(e.t);
 const fmtT=t=>new Date(t).toLocaleString('fa-IR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const troopList=a=>{const e=Object.entries(a||{}).filter(([k,v])=>v>0&&TROOPS[k]);return e.length?e.map(([k,v])=>TROOPS[k].icon+' '+TROOPS[k].name+' <b>'+fmt(v)+'</b>').join('<br>'):'—';};
+const troopBattleTable=(label,survivors,wounded,dead)=>{const keys=Object.keys(TROOPS).filter(k=>(Number(survivors?.[k])||0)+(Number(wounded?.[k])||0)+(Number(dead?.[k])||0)>0);if(!keys.length)return '<div class="q">نیرویی ثبت نشده.</div>';const cell='padding:7px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;font-size:11px';const head=keys.map(k=>'<th style="'+cell+';font-weight:700">'+TROOPS[k].icon+' '+TROOPS[k].name+'</th>').join('');const line=(name,data)=>'<tr><th style="'+cell+';text-align:right">'+name+'</th>'+keys.map(k=>'<td style="'+cell+';font-variant-numeric:tabular-nums">'+fmt(Math.max(0,Number(data?.[k])||0))+'</td>').join('')+'</tr>';return '<div class="card" style="margin-top:10px"><b>'+label+'</b><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;min-width:max-content;border-collapse:collapse"><thead><tr><th style="'+cell+';text-align:right">وضعیت</th>'+head+'</tr></thead><tbody>'+line('🩹 مجروحین',wounded)+line('☠️ تلفات',dead)+line('🛡 باقی‌مانده',survivors)+'</tbody></table></div></div>';};
 const lootList=l=>{const e=Object.entries(l||{}).filter(([k,v])=>v>0&&ICO[k]);return e.length?e.map(([k,v])=>ICO[k]+' '+fmt(v)).join(' • '):'—';};
 window.setRepFilter=k=>{repFilter=k;repId=null;msgsTab='reports';renderSheet();};
 window.openReport=id=>{repId=id;msgsTab='report';renderSheet();};
@@ -691,14 +692,12 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
     h+=serverWarReports.length?serverWarReports.map(r=>{
       const won=r.outcome==='attacker_win',mine=r.attacker_player_id===ONLINE.player?.id;
       const title=mine?'حمله‌ی شما به '+(r.defender_name||r.target_npc_id||'هدف'):'دفاع در برابر '+(r.attacker_name||'مهاجم');
-      const sent=troopList(r.attacker_sent),lossA=troopList(r.attacker_losses),lossD=troopList(r.defender_losses),d=r.details||{};
+      const d=r.details||{};
+      const attackerTable=troopBattleTable('🚩 نیروهای مهاجم',d.attackerSurvivors,r.attacker_wounded||d.attackerWounded,r.attacker_dead||d.attackerDead);
+      const defenderTable=troopBattleTable('🛡 نیروهای مدافع',d.defenderSurvivors,r.defender_wounded||d.defenderWounded,r.defender_dead||d.defenderDead);
       return '<div class="msg sys"><b>'+escSocial(title)+'</b><br><span class="chip">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span>'
-        +'<div class="q">🚩 اعزام: '+sent+'<br>🩸 تلفات مهاجم: '+lossA+'<br>🛡 تلفات مدافع: '+lossD
-        +(d.attackerWounded&&Object.keys(d.attackerWounded).length?'<br>🩹 مجروح مهاجم: '+troopList(d.attackerWounded):'')
-        +(d.defenderWounded&&Object.keys(d.defenderWounded).length?'<br>🩹 مجروح مدافع: '+troopList(d.defenderWounded):'')
-        +(d.attackerDead&&Object.keys(d.attackerDead).length?'<br>☠️ کشته مهاجم: '+troopList(d.attackerDead):'')
-        +(d.defenderDead&&Object.keys(d.defenderDead).length?'<br>☠️ کشته مدافع: '+troopList(d.defenderDead):'')
-        +(r.loot&&Object.keys(r.loot).length?'<br>🎁 غنیمت: '+lootList(r.loot):'')+'</div>'
+        +attackerTable+defenderTable
+        +(r.loot&&Object.keys(r.loot).length?'<div class="q">🎁 غنیمت: '+lootList(r.loot)+'</div>':'')
         +'<span style="font-size:10.5px;color:var(--dim)">'+fmtT(r.created_at)+'</span></div>';
     }).join(''):'<div class="q">'+(serverWarReportsLoaded?'هنوز نبرد آنلاین ثبت نشده.':'در حال دریافت گزارش‌ها…')+'</div>';
     h+='</div>';
