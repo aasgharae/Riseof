@@ -152,7 +152,7 @@ test('player attacks create persistent server marches instead of resolving insta
   assert.match(worker,/settleDueMarches\(env\)/);
   assert.match(worker,/resolveClash\(\{/);
   const core=fs.readFileSync(new URL("../online/worker/lib/engine/core.js",import.meta.url),"utf8");
-  assert.match(core,/resolvePlayerBattle\(a\.fighters,d\.fighters/);
+  assert.match(core,/resolvePlayerBattle\(a\.fighters,\s*d\.fighters/);
   assert.match(app,/ONLINE\.api\.createMarch\(/);
   assert.match(app,/if\(m\.serverManaged\)/);
 });
@@ -327,7 +327,7 @@ test('online war endpoints enforce server army capacity and apply class counters
   assert.match(worker,/commanderSpeed/);
   const core=fs.readFileSync(new URL("../online/worker/lib/engine/core.js",import.meta.url),"utf8");
   assert.match(core,/function splitSpies/);
-  assert.match(core,/result\.defenderSurvivors\.spy=d\.spies/);
+  assert.match(core,/result\.defenderSurvivors\.spy\s*=\s*d\.spies/);
   assert.match(worker,/counterMult\(march\.army\|\|\{\},defBattleArmy\)/);
   assert.match(worker,/result\.defenderSurvivors\.spy=defenderSpies/);
   const engine=fs.readFileSync(new URL('../online/worker/lib/war-engine.js',import.meta.url),'utf8');
@@ -364,7 +364,7 @@ test('war fixes: dispatch keeps pending delta, NPC attacks share the PvP limits,
   assert.match(worker,/playerMarchLimit\(me\.state\)\)return json\(\{error:"march_limit_reached"\}/);
   assert.match(worker,/marginFactor\(result\.attackerPower\/Math\.max\(1,result\.defenderPower\)\)/);
   assert.match(worker,/lootFor\(true,target\.loot,share,attackerFx\.loot\)/);
-  assert.match(worker,/carryLimit\(loot,armyCount\(result\.attackerSurvivors\)/);
+  assert.match(worker,/carryLimit\(lootFor\(true,target\.loot,share,attackerFx\.loot\),armyCount\(result\.attackerSurvivors\)/);
   assert.match(worker,/AND NOT \(m\.status='traveling' AND m\.target_npc_id IS NOT NULL\)/);
   assert.match(worker,/endpoint_retired_use_marches/);
 });
