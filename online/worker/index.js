@@ -1,4 +1,11 @@
-import { neon } from "@neondatabase/serverless";
+import { neon as neonReal } from "@neondatabase/serverless";
+import { resolveClash, captureOutcome, lootFor, isProtected, MAX_ATTEMPTS, RES } from "./lib/engine/core.js";
+import { claimDue, releaseLease, notify, flushOutbox } from "./lib/engine/queue.js";
+import { runSeasons, seasonStandings } from "./lib/engine/season.js";
+import { pickRaidTarget, pickWarTarget, regrow, seasonDay, dist } from "./lib/engine/npc-ai.js";
+let sqlFactory = neonReal;
+export function __setSqlFactory(factory) { sqlFactory = factory || neonReal; }
+const neon = (url) => sqlFactory(url);
 import { validateTelegramInitData } from "./lib/telegram-auth.js";
 import { createSession, verifySession } from "./lib/session.js";
 import { cleanArmy, armyPower, armyCount, resolvePlayerBattle, marchDurationSeconds } from "./lib/war-engine.js";
@@ -380,14 +387,19 @@ function cleanLegacyPlayerState(input,current={},mergeExisting=true) {
     stateVersion:1
   };
 }
+// ---- Central settlement pipeline -------------------------------------------------------
+// Every timer (PvP march, player->NPC march, NPC->player raid, NPC->NPC war) is: claim with a lease,
+// resolve through resolveClash(), apply with one atomic compare-and-swap statement, enqueue notices.
+// Times are anchored to the real arrival moment (arrives_at), never to when the cron happened to run.
+const RETURN_SPEED=.12;
+function backSeconds(from,to){return marchDurationSeconds({x:Number(from.x)||0,y:Number(from.y)||0},{x:Number(to.x)||0,y:Number(to.y)||0},{speed:RETURN_SPEED,minSeconds:45});}
+async function casLost(sql,table,id){await sql.query(`UPDATE ${table} SET locked_until=NULL,attempts=GREATEST(0,attempts-1) WHERE id=$1::uuid`,[id]);}
+async function ownerTelegram(sql,playerId){const r=await sql.query("SELECT u.telegram_id::text AS tg FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid",[playerId]);return r[0]?.tg||null;}
+async function safeNotify(sql,tg,text,key){try{await notify(sql,tg,text,key);}catch(error){console.error("notify_enqueue_failed",key,error?.message||error);}}
+
 async function settleDueMarches(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await sql.query(
-    "SELECT m.id::text,m.world_id::text,m.attacker_player_id::text,m.target_player_id::text,m.target_npc_id,"+
-    "m.army,m.sent_army,m.status,m.command_id,m.origin_x,m.origin_y,m.target_x,m.target_y,m.return_to_x,m.return_to_y,m.result "+
-    "FROM marches m WHERE m.status IN ('traveling','returning') AND m.arrives_at<=now() AND NOT (m.status='traveling' AND m.target_npc_id IS NOT NULL) "+
-    "ORDER BY m.arrives_at LIMIT 40"
-  );
+  const due=await claimDue(sql,"marches",{where:"status IN ('traveling','returning') AND arrives_at<=now() AND NOT (status='traveling' AND target_npc_id IS NOT NULL)",limit:30});
   for(const march of due) {
     try {
       if(march.status==="returning") {
@@ -398,47 +410,28 @@ async function settleDueMarches(env) {
         const next=writeArmyState({...old,pvpPendingDelta:{}},army,true);
         const returned=await sql.query(
           "WITH changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
-          "done AS (UPDATE marches SET status='resolved',resolved_at=now(),updated_at=now() FROM changed "+
+          "done AS (UPDATE marches SET status='resolved',resolved_at=now(),updated_at=now(),locked_until=NULL FROM changed "+
           "WHERE marches.id=$4::uuid AND marches.status='returning' RETURNING marches.id) SELECT id FROM done",
-          [march.attacker_player_id,JSON.stringify(next),JSON.stringify(old),march.id]
-        );
-        if(!returned.length) {
-          // Another request changed the player's state while the march was settling.
-          // Keep the march recoverable and retry after the next scheduled pass.
-          await sql.query("UPDATE marches SET arrives_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND status='returning'",[march.id]);
-        }
+          [march.attacker_player_id,JSON.stringify(next),JSON.stringify(old),march.id]);
+        if(!returned.length) await casLost(sql,"marches",march.id);
         continue;
       }
-      if(!march.target_player_id) continue; // NPC marches are settled by the NPC world engine.
-      const sides=await sql.query(
-        "SELECT id::text,state,display_name FROM players WHERE id IN ($1::uuid,$2::uuid)",
-        [march.attacker_player_id,march.target_player_id]
-      );
+      if(!march.target_player_id) { await releaseLease(sql,"marches",march.id,"no_target"); continue; }
+      const sides=await sql.query("SELECT id::text,state,display_name FROM players WHERE id IN ($1::uuid,$2::uuid)",[march.attacker_player_id,march.target_player_id]);
       const attacker=sides.find(p=>p.id===march.attacker_player_id),defender=sides.find(p=>p.id===march.target_player_id);
-      if(!attacker||!defender) { await sql.query("UPDATE marches SET status='cancelled',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]); continue; }
+      if(!attacker||!defender) { await sql.query("UPDATE marches SET status='cancelled',updated_at=now(),locked_until=NULL WHERE id=$1::uuid AND status='traveling'",[march.id]); continue; }
       const defState=defender.state||{},attState=attacker.state||{},defArmy=effectiveArmy(defState);
-      // Spies are reconnaissance units, not combat troops. Keep them in the
-      // defender's garrison untouched, but exclude them from battle validation,
-      // power, counters, and casualty calculations.
-      const defBattleArmy={...defArmy};
-      const defenderSpies=Number(defBattleArmy.spy)||0;
-      delete defBattleArmy.spy;
       const wall=(Array.isArray(defState.buildings)?defState.buildings:[]).find(b=>b.type==="wall");
-      const attackerFx=cmdFx(attState,march.command_id),attackerMods=battleMods(attackerFx);
+      const attackerFx=cmdFx(attState,march.command_id);
       const defenderHome=await homeBattleFx(sql,defender.id,defState,"home"),defenderLossBonus=await homeBattleFx(sql,defender.id,defState,"loss");
-      const defenderMods={home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)};
-      const result=resolvePlayerBattle(march.army||{},defBattleArmy,{wallLevel:Number(wall?.level)||0,attackerMods,defenderMods,
-        attackerCounter:counterMult(march.army||{},defBattleArmy),defenderCounter:counterMult(defBattleArmy,march.army||{})});
-      if(defenderSpies>0) result.defenderSurvivors.spy=defenderSpies;
+      const result=resolveClash({
+        attacker:{army:march.army||{},mods:battleMods(attackerFx),counter:counterMult},
+        defender:{army:defArmy,wall:Number(wall?.level)||0,mods:{home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)},counter:counterMult}});
       const attackerWounds=addBattleWounds(attState,result.attackerLosses,attackerFx.heal||0);
       const defenderWounds=addBattleWounds(defState,result.defenderLosses,await homeBattleFx(sql,defender.id,defState,"heal"));
       const defNext=writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors,true);
       const attNext=attackerWounds.state;
-      const returnSeconds=marchDurationSeconds(
-        {x:Number(march.target_x)||0,y:Number(march.target_y)||0},
-        {x:Number(march.return_to_x??march.origin_x)||0,y:Number(march.return_to_y??march.origin_y)||0},
-        {speed:.12,minSeconds:45}
-      );
+      const returnSeconds=backSeconds({x:march.target_x,y:march.target_y},{x:march.return_to_x??march.origin_x,y:march.return_to_y??march.origin_y});
       const details={attackerPower:result.attackerPower,defenderPower:result.defenderPower,
         attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
         attackerWounded:attackerWounds.wounded,attackerDead:attackerWounds.dead,
@@ -449,8 +442,8 @@ async function settleDueMarches(env) {
         "(id=$1::uuid AND state=$3::jsonb) OR (id=$9::uuid AND state=$15::jsonb) FOR UPDATE), "+
         "changed_players AS (UPDATE players p SET state=CASE WHEN p.id=$9::uuid THEN $14::jsonb ELSE $2::jsonb END,last_active_at=now() "+
         "FROM locked_players l WHERE p.id=l.id AND (SELECT count(*) FROM locked_players)=2 RETURNING p.id), "+
-        "march_update AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),"+
-        "result=$6::jsonb,updated_at=now() FROM changed_players WHERE marches.id=$7::uuid AND marches.status='traveling' "+
+        "march_update AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=marches.arrives_at+($5::int*interval '1 second'),"+
+        "result=$6::jsonb,updated_at=now(),locked_until=NULL FROM changed_players WHERE marches.id=$7::uuid AND marches.status='traveling' "+
         "AND (SELECT count(*) FROM changed_players)=2 RETURNING marches.id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,defender_player_id,outcome,attacker_sent,attacker_losses,defender_losses,details) "+
         "SELECT $8::uuid,$7::uuid,$9::uuid,$1::uuid,$10,$11::jsonb,$12::jsonb,$13::jsonb,$6::jsonb FROM march_update RETURNING id) "+
@@ -458,188 +451,146 @@ async function settleDueMarches(env) {
         [defender.id,JSON.stringify(defNext),JSON.stringify(defState),JSON.stringify(result.attackerSurvivors),returnSeconds,
          JSON.stringify(details),march.id,march.world_id,march.attacker_player_id,result.win?"attacker_win":"defender_win",
          JSON.stringify(march.army||{}),JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),
-         JSON.stringify(attNext),JSON.stringify(attState)]
-      );
-      if(!settled.length) {
-        // Optimistic state comparison lost a race; do not leave an expired march
-        // permanently stuck in `traveling`. Re-evaluate it on the next cron pass.
-        await sql.query("UPDATE marches SET arrives_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]);
-        continue;
-      }
-      if(env.BOT_TOKEN) {
-        const owner=await sql.query("SELECT u.telegram_id FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid",[defender.id]);
-        if(owner[0]?.telegram_id) await telegramApi("sendMessage",env,{chat_id:owner[0].telegram_id,
-          text:"⚔️ گزارش نبرد RISE\n\n👤 مهاجم: "+(attacker.display_name||"فرمانروا")+
-          "\n🛡 نتیجه: "+(result.win?"دفاع شکست خورد":"دفاع موفق بود")+
-          "\n☠️ تلفات مدافع: "+armyCount(result.defenderLosses)+
-          "\n🩹 تلفات مهاجم: "+armyCount(result.attackerLosses)+
-          "\n\nنیروهای زنده مهاجم در حال بازگشت هستند."});
-      }
-    } catch(error) { console.error("march_settlement_failed",march.id,error?.message||error); }
+         JSON.stringify(attNext),JSON.stringify(attState)]);
+      if(!settled.length) { await casLost(sql,"marches",march.id); continue; }
+      // Battle is committed. Notices only go to the outbox; a Telegram outage can never touch the fight.
+      const tgDef=await ownerTelegram(sql,defender.id),tgAtt=await ownerTelegram(sql,attacker.id);
+      await safeNotify(sql,tgDef,"⚔️ گزارش نبرد RISE\n\n👤 مهاجم: "+(attacker.display_name||"فرمانروا")+"\n🛡 نتیجه: "+(result.win?"دفاع شکست خورد":"دفاع موفق بود")+"\n☠️ تلفات مدافع: "+armyCount(result.defenderLosses)+"\n🩹 تلفات مهاجم: "+armyCount(result.attackerLosses),"pvp:"+march.id+":def");
+      await safeNotify(sql,tgAtt,"⚔️ لشکرت به قلعه "+(defender.display_name||"فرمانروا")+" رسید.\n"+(result.win?"🏆 پیروز شدی":"💀 شکست خوردی")+"\nنیروهای زنده در راه بازگشت‌اند.","pvp:"+march.id+":att");
+    } catch(error) { console.error("march_settlement_failed",march.id,error?.message||error); await releaseLease(sql,"marches",march.id,error?.message||error); }
   }
+}
+
+async function sendHome(sql,march,from,army,result){
+  const secs=backSeconds(from,{x:march.origin_x,y:march.origin_y});
+  await sql.query("UPDATE marches SET status='returning',army=$2::jsonb,arrives_at=arrives_at+($3::int*interval '1 second'),result=$4::jsonb,updated_at=now(),locked_until=NULL WHERE id=$1::uuid AND status='traveling'",
+    [march.id,JSON.stringify(army),secs,JSON.stringify(result)]);
 }
 
 async function settleDueNpcMarches(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await sql.query(
-    "SELECT m.id::text,m.world_id::text,m.attacker_player_id::text,m.target_npc_id,m.army,m.command_id,m.origin_x,m.origin_y,m.target_x,m.target_y,"+
-    "p.state,p.display_name FROM marches m JOIN players p ON p.id=m.attacker_player_id "+
-    "WHERE m.status='traveling' AND m.target_npc_id IS NOT NULL AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 3"
-  );
+  const due=await claimDue(sql,"marches",{where:"status='traveling' AND target_npc_id IS NOT NULL AND arrives_at<=now()",limit:15});
   for(const march of due) {
     try {
-      const targets=await sql.query(
-        "SELECT id,name,x,y,level,wall,garrison,loot,owner_player_id::text,protected_until FROM npc_settlements WHERE world_id=$1::uuid AND id=$2 LIMIT 1",
-        [march.world_id,march.target_npc_id]
-      );
-      if(!targets.length) {
-        const point=targets[0]||{x:march.target_x,y:march.target_y};
-        const back=marchDurationSeconds({x:Number(point.x)||0,y:Number(point.y)||0},
-          {x:Number(march.origin_x)||0,y:Number(march.origin_y)||0},{speed:.12,minSeconds:45});
-        await sql.query("UPDATE marches SET status='returning',arrives_at=now()+($2::int*interval '1 second'),"+
-          "result=jsonb_build_object('cancelled','npc_unavailable_or_captured'),updated_at=now() WHERE id=$1::uuid AND status='traveling'",
-          [march.id,back]);
-        continue;
-      }
-      const target=targets[0],attackerState=march.state||{};
-      if(target.protected_until && new Date(target.protected_until).getTime()>Date.now()){
-        const back=marchDurationSeconds({x:Number(target.x)||0,y:Number(target.y)||0},{x:Number(march.origin_x)||0,y:Number(march.origin_y)||0},{speed:.12,minSeconds:45});
-        await sql.query("UPDATE marches SET status='returning',army=$2::jsonb,arrives_at=now()+($3::int*interval '1 second'),result=jsonb_build_object('cancelled','npc_protected'),updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id,JSON.stringify(march.army||{}),back]);
-        continue;
-      }
+      const pl=await sql.query("SELECT state,display_name FROM players WHERE id=$1::uuid",[march.attacker_player_id]);
+      if(!pl.length){await sql.query("UPDATE marches SET status='cancelled',locked_until=NULL WHERE id=$1::uuid",[march.id]);continue;}
+      const attackerState=pl[0].state||{},attackerName=pl[0].display_name||"فرمانروا";
+      const targets=await sql.query("SELECT id,name,x,y,level,wall,garrison,loot,owner_player_id::text,protected_until FROM npc_settlements WHERE world_id=$1::uuid AND id=$2 LIMIT 1",[march.world_id,march.target_npc_id]);
+      const target=targets[0];
+      const pos=target?{x:target.x,y:target.y}:{x:march.target_x,y:march.target_y};
+      if(!target){await sendHome(sql,march,pos,march.army||{},{cancelled:"npc_unavailable"});continue;}
+      if(target.owner_player_id===march.attacker_player_id){await sendHome(sql,march,pos,march.army||{},{cancelled:"already_owned"});continue;}
+      if(isProtected(target.protected_until)){await sendHome(sql,march,pos,march.army||{},{cancelled:"npc_protected"});continue;}
       const sent=cleanArmy(march.army||{},{allowSpy:false});
-      const attackerFx=cmdFx(attackerState,march.command_id),attackerMods=battleMods(attackerFx);
+      const attackerFx=cmdFx(attackerState,march.command_id);
       const npcDef=cleanArmy(target.garrison||{},{allowSpy:false});
-      const result=resolvePlayerBattle(sent,npcDef,{wallLevel:Number(target.wall)||0,attackerMods,
-        attackerCounter:counterMult(sent,npcDef),defenderCounter:counterMult(npcDef,sent)});
+      const result=resolveClash({attacker:{army:sent,mods:battleMods(attackerFx),counter:counterMult},defender:{army:npcDef,wall:Number(target.wall)||0,counter:counterMult}});
+      const cap=captureOutcome({win:result.win,target,attackerPlayerId:march.attacker_player_id});
       let loot={};
-      if(result.win) {
-        const share=0.35+0.65*marginFactor(result.attackerPower/Math.max(1,result.defenderPower)),want={};
-        for(const key of ["food","wood","stone","iron"]) want[key]=Math.floor((Number(target.loot?.[key])||0)*share*(1+(Number(attackerFx.loot)||0)));
-        loot=carryLimit(want,armyCount(result.attackerSurvivors),Number(attackerFx.loot)||0).loot;
+      if(result.win){
+        const share=0.35+0.65*marginFactor(result.attackerPower/Math.max(1,result.defenderPower));
+        loot=carryLimit(lootFor(true,target.loot,share,attackerFx.loot),armyCount(result.attackerSurvivors),Number(attackerFx.loot)||0).loot;
       }
-      const attackerWounds=addBattleWounds(attackerState,result.attackerLosses,attackerFx.heal||0);
-      const resources={...(attackerWounds.state.resources||{})};
+      const wounds=addBattleWounds(attackerState,result.attackerLosses,attackerFx.heal||0);
+      const resources={...(wounds.state.resources||{})};
       for(const [key,value] of Object.entries(loot)) resources[key]=(Number(resources[key])||0)+value;
-      const nextState={...attackerWounds.state,resources};
-      const returnSeconds=marchDurationSeconds({x:Number(target.x),y:Number(target.y)},
-        {x:Number(march.origin_x),y:Number(march.origin_y)},{speed:.12,minSeconds:45});
-      const details={attackerPower:result.attackerPower,defenderPower:result.defenderPower,
-        attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
-        attackerWounded:attackerWounds.wounded,attackerDead:attackerWounds.dead,
-        attackerName:march.display_name||"فرمانروا",defenderName:target.name,targetName:target.name};
-      const capturedLevel=result.win?Math.min(30,Math.max(1,Number(target.level)||1)+1):Number(target.level)||1;
+      const nextState={...wounds.state,resources};
+      const returnSeconds=backSeconds(pos,{x:march.origin_x,y:march.origin_y});
+      const details={attackerPower:result.attackerPower,defenderPower:result.defenderPower,attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
+        attackerWounded:wounds.wounded,attackerDead:wounds.dead,attackerName,defenderName:target.name,targetName:target.name,captured:cap.captured};
       let rebuildTarget={};
-      if(result.win){const suffix=Number(String(target.id).replace(/^t/,""))||0;const rng=makeRng((0x73a91+suffix*3571+capturedLevel*31)>>>0);
-        const standard=genGarrison(capturedLevel,rng);
-        rebuildTarget=Object.fromEntries(Object.entries(standard).map(([kind,count])=>[kind,Math.floor((Number(count)||0)*.7)]).filter(([,count])=>count>0));}
+      if(cap.captured){const suffix=Number(String(target.id).replace(/^t/,""))||0;const rng=makeRng((0x73a91+suffix*3571+cap.level*31)>>>0);
+        rebuildTarget=Object.fromEntries(Object.entries(genGarrison(cap.level,rng)).map(([k,c])=>[k,Math.floor((Number(c)||0)*.7)]).filter(([,c])=>c>0));}
+      const leftLoot=result.win?Object.fromEntries(RES.map(k=>[k,Math.max(0,(Number(target.loot?.[k])||0)-(loot[k]||0))])):target.loot||{};
       const changed=await sql.query(
-        "WITH npc_lock AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$12::uuid AND id=$13 FOR UPDATE), "+
+        "WITH npc_lock AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$12::uuid AND id=$13 AND garrison=$20::jsonb FOR UPDATE), "+
         "player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb AND EXISTS(SELECT 1 FROM npc_lock) RETURNING id), "+
-        "resolved AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),result=$6::jsonb,updated_at=now() "+
+        "resolved AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=marches.arrives_at+($5::int*interval '1 second'),result=$6::jsonb,updated_at=now(),locked_until=NULL "+
         "FROM player_changed,npc_lock WHERE marches.id=$7::uuid AND marches.status='traveling' RETURNING marches.id), "+
         "npc_changed AS (UPDATE npc_settlements SET owner_player_id=CASE WHEN $8::boolean THEN $9::uuid ELSE npc_settlements.owner_player_id END,"+
-         "level=CASE WHEN $8::boolean THEN $18::int ELSE npc_settlements.level END,wall=CASE WHEN $8::boolean THEN floor($18::int/4.0)::int ELSE npc_settlements.wall END,"+
-         "garrison=$10::jsonb,loot=$11::jsonb,protected_until=CASE WHEN $8::boolean THEN now()+interval '6 hours' ELSE npc_settlements.protected_until END,"+
-         "rebuild_started_at=CASE WHEN $8::boolean THEN now() ELSE npc_settlements.rebuild_started_at END,rebuild_initial=CASE WHEN $8::boolean THEN $10::jsonb ELSE npc_settlements.rebuild_initial END,"+
-         "rebuild_target=CASE WHEN $8::boolean THEN $19::jsonb ELSE npc_settlements.rebuild_target END,respawn_at=CASE WHEN $8::boolean THEN NULL ELSE npc_settlements.respawn_at END,updated_at=now() "+
-         "FROM resolved WHERE npc_settlements.world_id=$12::uuid AND npc_settlements.id=$13 RETURNING npc_settlements.id), "+
-         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
-        "SELECT $12::uuid,$7::uuid,$9::uuid,$13,CASE WHEN $8::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
-        "$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$6::jsonb FROM resolved,npc_changed RETURNING id) SELECT id FROM resolved",
-        [march.attacker_player_id,JSON.stringify(nextState),JSON.stringify(attackerState),
-         JSON.stringify(result.attackerSurvivors),returnSeconds,JSON.stringify(details),march.id,
-         result.win,march.attacker_player_id,JSON.stringify(result.defenderSurvivors),
-         JSON.stringify(result.win?Object.fromEntries(["food","wood","stone","iron"].map(k=>[k,Math.max(0,(Number(target.loot?.[k])||0)-(loot[k]||0))])):target.loot||{}),
-         march.world_id,march.target_npc_id,JSON.stringify(sent),JSON.stringify(result.attackerLosses),
-         JSON.stringify(result.defenderLosses),JSON.stringify(loot),capturedLevel,JSON.stringify(rebuildTarget)]
-      );
-      if(!changed.length) {
-        // A concurrent player update invalidated the state snapshot. Retry the
-        // battle from fresh state on the next scheduled pass instead of stranding it.
-        await sql.query("UPDATE marches SET arrives_at=now()+interval '30 seconds',updated_at=now() WHERE id=$1::uuid AND status='traveling'",[march.id]);
-        continue;
-      }
-      if(result.win) {
-        const territoryChanges=await sql.query(
-          "WITH majority AS (SELECT n.faction_id,n.owner_player_id FROM npc_settlements n "+
-          "WHERE n.world_id=$1::uuid AND n.owner_player_id IS NOT NULL GROUP BY n.faction_id,n.owner_player_id "+
+        "level=CASE WHEN $8::boolean THEN $18::int ELSE npc_settlements.level END,wall=CASE WHEN $8::boolean THEN floor($18::int/4.0)::int ELSE npc_settlements.wall END,"+
+        "garrison=$10::jsonb,loot=$11::jsonb,protected_until=CASE WHEN $8::boolean THEN now()+interval '6 hours' ELSE npc_settlements.protected_until END,"+
+        "rebuild_started_at=CASE WHEN $8::boolean THEN now() ELSE npc_settlements.rebuild_started_at END,rebuild_initial=CASE WHEN $8::boolean THEN $10::jsonb ELSE npc_settlements.rebuild_initial END,"+
+        "rebuild_target=CASE WHEN $8::boolean THEN $19::jsonb ELSE npc_settlements.rebuild_target END,respawn_at=CASE WHEN $8::boolean THEN NULL ELSE npc_settlements.respawn_at END,"+
+        "ai_state=jsonb_set(COALESCE(npc_settlements.ai_state,'{}'::jsonb),'{grudge}',jsonb_build_object('playerId',$9::uuid::text,'at',now()::text),true),updated_at=now() "+
+        "FROM resolved WHERE npc_settlements.world_id=$12::uuid AND npc_settlements.id=$13 RETURNING npc_settlements.id), "+
+        "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
+        "SELECT $12::uuid,$7::uuid,$9::uuid,$13,CASE WHEN $8::boolean THEN 'attacker_win' ELSE 'defender_win' END,$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$6::jsonb FROM resolved,npc_changed RETURNING id) SELECT id FROM resolved",
+        [march.attacker_player_id,JSON.stringify(nextState),JSON.stringify(attackerState),JSON.stringify(result.attackerSurvivors),returnSeconds,JSON.stringify(details),march.id,
+         cap.captured,march.attacker_player_id,JSON.stringify(result.defenderSurvivors),JSON.stringify(leftLoot),march.world_id,march.target_npc_id,
+         JSON.stringify(sent),JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),JSON.stringify(loot),cap.level,JSON.stringify(rebuildTarget),JSON.stringify(target.garrison||{})]);
+      if(!changed.length){await casLost(sql,"marches",march.id);continue;}
+      if(cap.captured){
+        const tc=await sql.query(
+          "WITH majority AS (SELECT n.faction_id,n.owner_player_id FROM npc_settlements n WHERE n.world_id=$1::uuid AND n.owner_player_id IS NOT NULL GROUP BY n.faction_id,n.owner_player_id "+
           "HAVING count(*)>(SELECT count(*)/2.0 FROM npc_settlements alln WHERE alln.world_id=$1::uuid AND alln.faction_id=n.faction_id)), "+
           "winner AS (SELECT DISTINCT ON (faction_id) faction_id,owner_player_id FROM majority ORDER BY faction_id), "+
-          "candidate AS (SELECT t.id,t.territory_key,w.owner_player_id FROM game_territories t LEFT JOIN winner w ON w.faction_id=t.territory_key WHERE t.world_id=$1::uuid), "+
-          "changed AS (UPDATE game_territories t SET owner_player_id=c.owner_player_id,captured_at=now() FROM candidate c "+
-          "WHERE t.id=c.id AND t.owner_player_id IS DISTINCT FROM c.owner_player_id RETURNING t.territory_key,t.owner_player_id::text) "+
-          "SELECT * FROM changed",[march.world_id]);
-        if(territoryChanges.some(t=>t.owner_player_id===march.attacker_player_id)) {
-          await sql.query(
-            "UPDATE players SET state=jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(state,'{}'::jsonb),"+
-            "'{resources,food}',to_jsonb(COALESCE((state#>>'{resources,food}')::numeric,0)+10000),true),"+
-            "'{resources,wood}',to_jsonb(COALESCE((state#>>'{resources,wood}')::numeric,0)+10000),true),"+
-            "'{resources,stone}',to_jsonb(COALESCE((state#>>'{resources,stone}')::numeric,0)+7000),true),"+
-            "'{resources,iron}',to_jsonb(COALESCE((state#>>'{resources,iron}')::numeric,0)+5000),true) WHERE id=$1::uuid",
-            [march.attacker_player_id]);
-          await sql.query(
-            "UPDATE game_battle_reports SET loot=jsonb_build_object('food',COALESCE((loot->>'food')::numeric,0)+10000,'wood',COALESCE((loot->>'wood')::numeric,0)+10000,"+
-            "'stone',COALESCE((loot->>'stone')::numeric,0)+7000,'iron',COALESCE((loot->>'iron')::numeric,0)+5000),"+
-            "details=COALESCE(details,'{}'::jsonb)||'{\"territoryBonus\":true}'::jsonb WHERE march_id=$1::uuid",[march.id]);
+          "candidate AS (SELECT t.id,w.owner_player_id FROM game_territories t LEFT JOIN winner w ON w.faction_id=t.territory_key WHERE t.world_id=$1::uuid), "+
+          "changed AS (UPDATE game_territories t SET owner_player_id=c.owner_player_id,captured_at=now() FROM candidate c WHERE t.id=c.id AND t.owner_player_id IS DISTINCT FROM c.owner_player_id RETURNING t.owner_player_id::text) SELECT * FROM changed",[march.world_id]);
+        if(tc.some(t=>t.owner_player_id===march.attacker_player_id)){
+          // single credit path: bonus goes straight into the server state; the report's loot column is informational only
+          await sql.query("UPDATE players SET state=jsonb_set(jsonb_set(jsonb_set(jsonb_set(COALESCE(state,'{}'::jsonb),'{resources,food}',to_jsonb(COALESCE((state#>>'{resources,food}')::numeric,0)+10000),true),'{resources,wood}',to_jsonb(COALESCE((state#>>'{resources,wood}')::numeric,0)+10000),true),'{resources,stone}',to_jsonb(COALESCE((state#>>'{resources,stone}')::numeric,0)+7000),true),'{resources,iron}',to_jsonb(COALESCE((state#>>'{resources,iron}')::numeric,0)+5000),true) WHERE id=$1::uuid",[march.attacker_player_id]);
+          await sql.query("UPDATE game_battle_reports SET details=COALESCE(details,'{}'::jsonb)||'{\"territoryBonus\":true}'::jsonb WHERE march_id=$1::uuid",[march.id]);
         }
       }
-    } catch(error) { console.error("npc_march_settlement_failed",march.id,error?.message||error); }
+      await safeNotify(sql,await ownerTelegram(sql,march.attacker_player_id),"🏰 نبرد "+target.name+": "+(result.win?(cap.captured?"قلعه را تصرف کردی!":"پیروز شدی"):"شکست خوردی"),"npc:"+march.id+":att");
+    } catch(error) { console.error("npc_march_settlement_failed",march.id,error?.message||error); await releaseLease(sql,"marches",march.id,error?.message||error); }
   }
 }
 
 async function settleDueNpcRaids(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await sql.query(
-    "SELECT m.id::text,m.world_id::text,m.npc_id,m.target_player_id::text,m.army,n.name AS npc_name,n.garrison,p.state,p.display_name "+
-    "FROM npc_player_marches m JOIN npc_settlements n ON n.world_id=m.world_id AND n.id=m.npc_id "+
-    "JOIN players p ON p.id=m.target_player_id WHERE m.status='traveling' AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 5"
-  );
-  for(const march of due) {
+  const due=await claimDue(sql,"npc_player_marches",{where:"status='traveling' AND arrives_at<=now()",limit:10});
+  for(const m of due) {
     try {
-      const defenderState=march.state||{},defArmy=effectiveArmy(defenderState);
+      const rows=await sql.query("SELECT n.name AS npc_name,n.garrison,p.state,p.display_name FROM npc_settlements n JOIN players p ON p.id=$3::uuid WHERE n.world_id=$1::uuid AND n.id=$2",[m.world_id,m.npc_id,m.target_player_id]);
+      if(!rows.length){await sql.query("UPDATE npc_player_marches SET status='cancelled',locked_until=NULL WHERE id=$1::uuid",[m.id]);continue;}
+      const march={...m,...rows[0]},defenderState=march.state||{},defArmy=effectiveArmy(defenderState);
       const wall=(Array.isArray(defenderState.buildings)?defenderState.buildings:[]).find(b=>b.type==="wall");
       const defenderHome=await homeBattleFx(sql,march.target_player_id,defenderState,"home"),defenderLossBonus=await homeBattleFx(sql,march.target_player_id,defenderState,"loss");
-      const defenderMods={home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)};
       const npcArmy=cleanArmy(march.army||{},{allowSpy:false});
-      const result=resolvePlayerBattle(npcArmy,defArmy,{wallLevel:Number(wall?.level)||0,defenderMods,
-        attackerCounter:counterMult(npcArmy,defArmy),defenderCounter:counterMult(defArmy,npcArmy)});
+      const result=resolveClash({attacker:{army:npcArmy,counter:counterMult},defender:{army:defArmy,wall:Number(wall?.level)||0,mods:{home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)},counter:counterMult}});
       const defenderWounds=addBattleWounds(defenderState,result.defenderLosses,await homeBattleFx(sql,march.target_player_id,defenderState,"heal"));
       const nextState=writeArmyState(defenderWounds.state,result.defenderSurvivors,true);
       const returned={...(march.garrison||{})};
       for(const [kind,count] of Object.entries(result.attackerSurvivors))returned[kind]=(Number(returned[kind])||0)+count;
-      const details={attackerName:march.npc_name||"قبیله مهاجم",defenderName:march.display_name||"فرمانروا",
-        attackerPower:result.attackerPower,defenderPower:result.defenderPower,
-        attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
-        defenderWounded:defenderWounds.wounded,defenderDead:defenderWounds.dead};
+      const details={raidId:march.id,attackerName:march.npc_name||"قبیله مهاجم",defenderName:march.display_name||"فرمانروا",attackerPower:result.attackerPower,defenderPower:result.defenderPower,
+        attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,defenderWounded:defenderWounds.wounded,defenderDead:defenderWounds.dead};
       const changed=await sql.query(
-        "WITH player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb RETURNING id), "+
-        "march_done AS (UPDATE npc_player_marches SET status='resolved',result=$4::jsonb FROM player_changed "+
-        "WHERE npc_player_marches.id=$5::uuid AND npc_player_marches.status='traveling' RETURNING npc_player_marches.id), "+
+        "WITH npc_ok AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$7::uuid AND id=$8 AND garrison=$14::jsonb FOR UPDATE), "+
+        "player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb AND EXISTS(SELECT 1 FROM npc_ok) RETURNING id), "+
+        "march_done AS (UPDATE npc_player_marches SET status='resolved',result=$4::jsonb,locked_until=NULL FROM player_changed WHERE npc_player_marches.id=$5::uuid AND npc_player_marches.status='traveling' RETURNING npc_player_marches.id), "+
         "npc_done AS (UPDATE npc_settlements SET garrison=$6::jsonb,updated_at=now() FROM march_done WHERE npc_settlements.world_id=$7::uuid AND npc_settlements.id=$8 RETURNING npc_settlements.id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,target_npc_id,defender_player_id,outcome,attacker_sent,attacker_losses,defender_losses,details) "+
-        "SELECT $7::uuid,$8,$1::uuid,CASE WHEN $9::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
-        "$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb FROM march_done,npc_done RETURNING id) SELECT id FROM march_done",
+        "SELECT $7::uuid,$8,$1::uuid,CASE WHEN $9::boolean THEN 'attacker_win' ELSE 'defender_win' END,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb FROM march_done,npc_done RETURNING id) SELECT id FROM march_done",
         [march.target_player_id,JSON.stringify(nextState),JSON.stringify(defenderState),JSON.stringify({attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors}),
-         march.id,JSON.stringify(returned),march.world_id,march.npc_id,result.win,JSON.stringify(march.army||{}),
-         JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),JSON.stringify(details)]
-      );
-      if(changed.length&&env.BOT_TOKEN) {
-        const owner=await sql.query("SELECT u.telegram_id FROM players p JOIN users u ON u.id=p.user_id WHERE p.id=$1::uuid",[march.target_player_id]);
-        if(owner[0]?.telegram_id) await telegramApi("sendMessage",env,{chat_id:owner[0].telegram_id,
-          text:"⚔️ قبیله "+(march.npc_name||"مهاجم")+" به قلعه‌ات حمله کرد.\n"+
-            (result.win?"🛡 دفاع شکست خورد.":"🏰 دفاع موفق بود.")+
-            "\n☠️ تلفات نیروهای تو: "+armyCount(result.defenderLosses)});
-      }
-    } catch(error) { console.error("npc_raid_settlement_failed",march.id,error?.message||error); }
+         march.id,JSON.stringify(returned),march.world_id,march.npc_id,result.win,JSON.stringify(march.army||{}),JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),JSON.stringify(details),JSON.stringify(march.garrison||{})]);
+      if(!changed.length){await casLost(sql,"npc_player_marches",march.id);continue;}
+      await safeNotify(sql,await ownerTelegram(sql,march.target_player_id),"⚔️ قبیله "+(march.npc_name||"مهاجم")+" به قلعه‌ات حمله کرد.\n"+(result.win?"🛡 دفاع شکست خورد.":"🏰 دفاع موفق بود.")+"\n☠️ تلفات نیروهای تو: "+armyCount(result.defenderLosses),"raid:"+march.id);
+    } catch(error) { console.error("npc_raid_settlement_failed",m.id,error?.message||error); await releaseLease(sql,"npc_player_marches",m.id,error?.message||error); }
   }
 }
 
-async function launchNpcRaids(env) {
+// Poison-pill rescue: a timer that failed MAX_ATTEMPTS times is returned to its owner, never retried forever.
+async function rescueDeadTimers(env){
   const sql=neon(env.DATABASE_URL);
-  const worlds=await sql.query("SELECT id::text FROM worlds WHERE slug='main' AND status='active' LIMIT 1");
-  if(!worlds.length)return 0;
-  const worldId=worlds[0].id;
+  await sql.query("UPDATE marches SET status='returning',arrives_at=now()+interval '60 seconds',attempts=0,locked_until=NULL,result=jsonb_build_object('cancelled','engine_error') WHERE status='traveling' AND attempts>=$1",[MAX_ATTEMPTS]);
+  await sql.query("UPDATE marches SET attempts=0,locked_until=NULL,arrives_at=now()+interval '60 seconds' WHERE status='returning' AND attempts>=$1",[MAX_ATTEMPTS]);
+  await sql.query("WITH dead AS (UPDATE npc_player_marches SET status='cancelled',locked_until=NULL WHERE status='traveling' AND attempts>=$1 RETURNING world_id,npc_id,army) "+
+    "UPDATE npc_settlements n SET garrison=(SELECT COALESCE(jsonb_object_agg(k,COALESCE((n.garrison->>k)::int,0)+COALESCE((d.army->>k)::int,0)),'{}'::jsonb) FROM dead d, jsonb_object_keys(d.army||n.garrison) k WHERE d.world_id=n.world_id AND d.npc_id=n.id) "+
+    "FROM dead WHERE n.world_id=dead.world_id AND n.id=dead.npc_id",[MAX_ATTEMPTS]);
+  await sql.query("UPDATE npc_marches SET status='cancelled',locked_until=NULL WHERE status='traveling' AND attempts>=$1",[MAX_ATTEMPTS]);
+}
+
+async function forEachActiveWorld(env,fn){
+  const sql=neon(env.DATABASE_URL),worlds=await sql.query("SELECT id::text FROM worlds WHERE status='active' ORDER BY created_at");
+  let n=0;for(const w of worlds){try{n+=Number(await fn(env,w.id))||0;}catch(error){console.error("world_step_failed",w.id,error?.message||error);}}
+  return n;
+}
+const launchNpcRaids=env=>forEachActiveWorld(env,launchNpcRaidsInWorld);
+const launchNpcTribeWars=env=>forEachActiveWorld(env,launchNpcTribeWarsInWorld);
+async function launchNpcRaidsInWorld(env,worldId) {
+  const sql=neon(env.DATABASE_URL);
   await sql.query("INSERT INTO npc_ai_world_state(world_id,next_launch_at) VALUES($1::uuid,now()) ON CONFLICT(world_id) DO NOTHING",[worldId]);
   const gate=await sql.query("UPDATE npc_ai_world_state SET next_launch_at=now()+interval '10 minutes' WHERE world_id=$1::uuid AND next_launch_at<=now() RETURNING world_id",[worldId]);
   if(!gate.length)return 0;
@@ -671,13 +622,13 @@ async function launchNpcRaids(env) {
       const distance=Math.hypot(home.x-Number(base.x),home.y-Number(base.y));
       const power=armyPower(effectiveArmy(row.player_state||{}));
       return{row,home,distance,power};
-    }).filter(x=>x&&x.distance>=8&&x.distance<=110&&x.power>0&&raidPower>=x.power*.55&&raidPower<=x.power*1.8)
-      .sort((a,b)=>a.distance-b.distance);
-    if(!targets.length) {
+    }).filter(Boolean).map(x=>({...x,playerId:x.row.player_id}));
+    const pick=pickRaidTarget({npc:base,raidPower,players:targets});
+    if(!pick) {
       await sql.query("UPDATE npc_settlements SET ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextRaidAt}',to_jsonb((now()+interval '20 minutes')::text),true) WHERE world_id=$1::uuid AND id=$2",[base.world_id,npcId]);
       continue;
     }
-    const target=targets[0],seconds=marchDurationSeconds({x:Number(base.x),y:Number(base.y)},target.home,{speed:.08,minSeconds:60});
+    const target=pick.target,seconds=marchDurationSeconds({x:Number(base.x),y:Number(base.y)},target.home,{speed:.08,minSeconds:60});
     const remaining={...garrison};
     for(const [kind,count] of Object.entries(raidArmy))remaining[kind]=Math.max(0,(remaining[kind]||0)-count);
     const created=await sql.query(
@@ -703,37 +654,42 @@ async function launchNpcRaids(env) {
 
 async function settleDueNpcTribeWars(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await sql.query("SELECT m.id::text,m.world_id::text,m.from_npc_id,m.to_npc_id,m.army,a.garrison AS from_garrison,b.garrison AS to_garrison,b.wall AS to_wall,b.level AS to_level,b.protected_until,b.owner_player_id::text AS target_owner_id,b.faction_id AS target_faction_id "+
-    "FROM npc_marches m JOIN npc_settlements a ON a.world_id=m.world_id AND a.id=m.from_npc_id JOIN npc_settlements b ON b.world_id=m.world_id AND b.id=m.to_npc_id "+
-    "WHERE m.status='traveling' AND m.arrives_at<=now() ORDER BY m.arrives_at LIMIT 20");
-  for(const march of due){
+  const due=await claimDue(sql,"npc_marches",{where:"status='traveling' AND arrives_at<=now()",limit:20});
+  for(const m of due){
     try{
-      if(march.protected_until&&new Date(march.protected_until).getTime()>Date.now())continue;
-      const sent=cleanArmy(march.army||{},{allowSpy:false}),def=cleanArmy(march.to_garrison||{},{allowSpy:false});
-      const result=resolvePlayerBattle(sent,def,{wallLevel:Number(march.to_wall)||0,attackerCounter:counterMult(sent,def),defenderCounter:counterMult(def,sent)});
-      const from={...(march.from_garrison||{})};for(const [kind,count] of Object.entries(result.attackerSurvivors))from[kind]=(Number(from[kind])||0)+count;
-      const respawn=armyCount(result.defenderSurvivors)===0;
-      await sql.query("WITH done AS (UPDATE npc_marches SET status='resolved',result=$2::jsonb WHERE npc_marches.id=$1::uuid AND npc_marches.status='traveling' RETURNING npc_marches.id AS march_id,npc_marches.world_id,npc_marches.from_npc_id,npc_marches.to_npc_id), "+
-        "src AS (UPDATE npc_settlements n SET garrison=$3::jsonb,respawn_at=CASE WHEN $6::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id AS source_id), "+
-        "dst AS (UPDATE npc_settlements n SET garrison=$4::jsonb,owner_player_id=CASE WHEN $7::boolean THEN NULL ELSE n.owner_player_id END,respawn_at=CASE WHEN $5::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.to_npc_id RETURNING n.id AS target_id) SELECT done.march_id FROM done",
-        [march.id,JSON.stringify({win:result.win,attackerLosses:result.attackerLosses,defenderLosses:result.defenderLosses}),JSON.stringify(from),JSON.stringify(result.defenderSurvivors),respawn,armyCount(from)===0,result.win]);
-      if(result.win&&march.target_owner_id){
-        await sql.query(
-          "WITH majority AS (SELECT n.faction_id,n.owner_player_id FROM npc_settlements n WHERE n.world_id=$1::uuid AND n.owner_player_id IS NOT NULL "+
-          "GROUP BY n.faction_id,n.owner_player_id HAVING count(*)>(SELECT count(*)/2.0 FROM npc_settlements alln WHERE alln.world_id=$1::uuid AND alln.faction_id=n.faction_id)), "+
-          "winner AS (SELECT DISTINCT ON (faction_id) faction_id,owner_player_id FROM majority ORDER BY faction_id), "+
-          "candidate AS (SELECT t.id,w.owner_player_id FROM game_territories t LEFT JOIN winner w ON w.faction_id=t.territory_key WHERE t.world_id=$1::uuid), "+
-          "changed AS (UPDATE game_territories t SET owner_player_id=c.owner_player_id,captured_at=now() FROM candidate c WHERE t.id=c.id AND t.owner_player_id IS DISTINCT FROM c.owner_player_id RETURNING t.id) SELECT count(*)::int AS changed FROM changed",
-          [march.world_id]
-        );
+      const rows=await sql.query("SELECT a.garrison AS fg,a.name AS fname,a.faction_id AS ffaction,b.garrison AS tg,b.name AS tname,b.wall,b.protected_until,b.owner_player_id::text AS owner FROM npc_settlements a JOIN npc_settlements b ON b.world_id=a.world_id WHERE a.world_id=$1::uuid AND a.id=$2 AND b.id=$3",[m.world_id,m.from_npc_id,m.to_npc_id]);
+      if(!rows.length){await sql.query("UPDATE npc_marches SET status='cancelled',locked_until=NULL WHERE id=$1::uuid",[m.id]);continue;}
+      const r=rows[0],sent=cleanArmy(m.army||{},{allowSpy:false}),def=cleanArmy(r.tg||{},{allowSpy:false});
+      let result,from={...(r.fg||{})},toGarrison=r.tg||{},win=false,respawn=false,summary;
+      if(isProtected(r.protected_until)){ // target became protected while marching: army walks home, nothing is fought
+        for(const [k,c] of Object.entries(sent))from[k]=(Number(from[k])||0)+c;
+        summary={cancelled:"target_protected"};
+      } else {
+        result=resolveClash({attacker:{army:sent,counter:counterMult},defender:{army:def,wall:Number(r.wall)||0,counter:counterMult}});
+        for(const [k,c] of Object.entries(result.attackerSurvivors))from[k]=(Number(from[k])||0)+c;
+        toGarrison=result.defenderSurvivors;win=result.win;respawn=armyCount(toGarrison)===0;
+        summary={win,attackerLosses:result.attackerLosses,defenderLosses:result.defenderLosses};
       }
-    }catch(error){console.error("npc_tribe_war_settlement_failed",march.id,error?.message||error);}
+      const done=await sql.query(
+        "WITH locked AS MATERIALIZED (SELECT id FROM npc_settlements WHERE world_id=$1::uuid AND ((id=$2 AND garrison=$3::jsonb) OR (id=$4 AND garrison=$5::jsonb)) FOR UPDATE), "+
+        "done AS (UPDATE npc_marches SET status='resolved',result=$6::jsonb,locked_until=NULL WHERE id=$7::uuid AND status='traveling' AND (SELECT count(*) FROM locked)=2 RETURNING world_id,from_npc_id,to_npc_id), "+
+        "src AS (UPDATE npc_settlements n SET garrison=$8::jsonb,respawn_at=CASE WHEN $9::boolean THEN now()+interval '30 minutes' ELSE NULL END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.from_npc_id RETURNING n.id), "+
+        "dst AS (UPDATE npc_settlements n SET garrison=$10::jsonb,owner_player_id=CASE WHEN $11::boolean THEN NULL ELSE n.owner_player_id END,respawn_at=CASE WHEN $12::boolean THEN now()+interval '30 minutes' ELSE NULL END,"+
+        "ai_state=CASE WHEN $11::boolean THEN jsonb_set(COALESCE(n.ai_state,'{}'::jsonb),'{occupiedBy}',to_jsonb($13::text),true) ELSE n.ai_state END,updated_at=now() FROM done d WHERE n.world_id=d.world_id AND n.id=d.to_npc_id RETURNING n.id) SELECT id FROM locked LIMIT 1",
+        [m.world_id,m.from_npc_id,JSON.stringify(r.fg||{}),m.to_npc_id,JSON.stringify(r.tg||{}),JSON.stringify(summary),m.id,JSON.stringify(from),armyCount(from)===0,JSON.stringify(toGarrison),win,respawn,r.ffaction]);
+      if(!done.length){await casLost(sql,"npc_marches",m.id);continue;}
+      const still=await sql.query("SELECT status FROM npc_marches WHERE id=$1::uuid",[m.id]);
+      if(still[0]?.status!=="resolved"){await casLost(sql,"npc_marches",m.id);continue;}
+      if(win&&r.owner){
+        await sql.query("WITH majority AS (SELECT n.faction_id,n.owner_player_id FROM npc_settlements n WHERE n.world_id=$1::uuid AND n.owner_player_id IS NOT NULL GROUP BY n.faction_id,n.owner_player_id HAVING count(*)>(SELECT count(*)/2.0 FROM npc_settlements alln WHERE alln.world_id=$1::uuid AND alln.faction_id=n.faction_id)), winner AS (SELECT DISTINCT ON (faction_id) faction_id,owner_player_id FROM majority ORDER BY faction_id), candidate AS (SELECT t.id,w.owner_player_id FROM game_territories t LEFT JOIN winner w ON w.faction_id=t.territory_key WHERE t.world_id=$1::uuid) UPDATE game_territories t SET owner_player_id=c.owner_player_id,captured_at=now() FROM candidate c WHERE t.id=c.id AND t.owner_player_id IS DISTINCT FROM c.owner_player_id",[m.world_id]);
+        await safeNotify(sql,await ownerTelegram(sql,r.owner),"🚩 قبیله "+(r.fname||"رقیب")+" قلعه "+(r.tname||"تو")+" را از دستت گرفت.","npcwar:"+m.id+":owner");
+      }
+    }catch(error){console.error("npc_tribe_war_settlement_failed",m.id,error?.message||error);await releaseLease(sql,"npc_marches",m.id,error?.message||error);}
   }
 }
 
-async function launchNpcTribeWars(env) {
-  const sql=neon(env.DATABASE_URL),worlds=await sql.query("SELECT id::text FROM worlds WHERE slug='main' AND status='active' LIMIT 1");
-  if(!worlds.length)return 0;const worldId=worlds[0].id;
+async function launchNpcTribeWarsInWorld(env,worldId) {
+  const sql=neon(env.DATABASE_URL);
   await sql.query("INSERT INTO npc_ai_world_state(world_id,next_launch_at,next_tribe_war_at) VALUES($1::uuid,now(),now()) ON CONFLICT(world_id) DO NOTHING",[worldId]);
   const gate=await sql.query("UPDATE npc_ai_world_state SET next_tribe_war_at=now()+interval '5 minutes' WHERE world_id=$1::uuid AND next_tribe_war_at<=now() RETURNING world_id",[worldId]);
   if(!gate.length)return 0;
@@ -749,10 +705,11 @@ async function launchNpcTribeWars(env) {
   const source=sources[Math.floor(Math.random()*sources.length)],sourceGarrison=cleanArmy(source.garrison||{},{allowSpy:false}),army={};
   for(const [kind,count] of Object.entries(sourceGarrison)){const n=Math.floor(count*.7);if(n>0)army[kind]=n;}
   if(!armyCount(army))return 0;const sourcePower=armyPower(army);
-  const candidates=targets.filter(t=>t.id!==source.id&&t.faction_id!==source.faction_id).map(t=>({...t,distance:Math.hypot(Number(t.x)-Number(source.x),Number(t.y)-Number(source.y)),power:armyPower(t.garrison||{})+Math.max(0,Number(t.wall)||0)*15}))
-    .filter(t=>t.distance>=4&&t.distance<=70&&t.power<=sourcePower*1.3).sort((a,b)=>a.distance-b.distance);
-  if(!candidates.length){await sql.query("UPDATE npc_settlements SET ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextWarAt}',to_jsonb((now()+interval '20 minutes')::text),true) WHERE world_id=$1::uuid AND id=$2",[worldId,source.id]);return 0;}
-  const target=candidates[0],remaining={...sourceGarrison};for(const [kind,count] of Object.entries(army))remaining[kind]=Math.max(0,(remaining[kind]||0)-count);
+  const world=(await sql.query("SELECT season_number,season_started_at FROM worlds WHERE id=$1::uuid",[worldId]))[0]||{};
+  const cands=targets.filter(t=>t.id!==source.id).map(t=>({...t,distance:dist(t,source),power:armyPower(t.garrison||{})+Math.max(0,Number(t.wall)||0)*15}));
+  const picked=pickWarTarget({source,candidates:cands,sourcePower,seasonNumber:world.season_number||1,day:seasonDay(world.season_started_at||Date.now())});
+  if(!picked){await sql.query("UPDATE npc_settlements SET ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextWarAt}',to_jsonb((now()+interval '20 minutes')::text),true) WHERE world_id=$1::uuid AND id=$2",[worldId,source.id]);return 0;}
+  const target=picked,remaining={...sourceGarrison};for(const [kind,count] of Object.entries(army))remaining[kind]=Math.max(0,(remaining[kind]||0)-count);
   const seconds=marchDurationSeconds({x:Number(source.x),y:Number(source.y)},{x:Number(target.x),y:Number(target.y)},{speed:.05,minSeconds:8});
   const created=await sql.query("WITH npc AS (UPDATE npc_settlements SET garrison=$3::jsonb,ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{nextWarAt}',to_jsonb((now()+interval '20 minutes')::text),true),updated_at=now() WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NULL RETURNING id), "+
     "march AS (INSERT INTO npc_marches(world_id,from_npc_id,to_npc_id,army,origin_x,origin_y,target_x,target_y,launched_at,arrives_at,status) SELECT $1::uuid,$2,$4,$5::jsonb,$6::float8,$7::float8,$8::float8,$9::float8,now(),now()+($10::int*interval '1 second'),'traveling' FROM npc RETURNING id::text) SELECT id FROM march",
@@ -789,9 +746,34 @@ async function respawnDueNpcSettlements(env) {
   }
 }
 
+async function regrowFreeNpcs(env){
+  const sql=neon(env.DATABASE_URL);
+  const rows=await sql.query("SELECT n.world_id::text,n.id,n.level,n.garrison,COALESCE(NULLIF(n.ai_state->>'regrowAt','')::timestamptz,n.updated_at) AS last,w.season_started_at FROM npc_settlements n JOIN worlds w ON w.id=n.world_id "+
+    "WHERE n.owner_player_id IS NULL AND n.respawn_at IS NULL AND w.status='active' AND COALESCE(NULLIF(n.ai_state->>'regrowAt','')::timestamptz,n.updated_at)<now()-interval '15 minutes' "+
+    "AND NOT EXISTS(SELECT 1 FROM npc_player_marches m WHERE m.world_id=n.world_id AND m.npc_id=n.id AND m.status='traveling') ORDER BY 5 LIMIT 80",[]);
+  for(const r of rows){
+    const idx=Number(String(r.id).replace(/^t/,""))||0,level=Number(r.level)||1,base=genGarrison(level,makeRng((0x51f15e+idx*7919+level*17)>>>0));
+    const hours=Math.min(12,(Date.now()-new Date(r.last).getTime())/3600e3),next=regrow(r.garrison||{},base,hours,seasonDay(r.season_started_at));
+    await sql.query("UPDATE npc_settlements SET garrison=$3::jsonb,ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{regrowAt}',to_jsonb(now()::text),true) WHERE world_id=$1::uuid AND id=$2 AND garrison=$4::jsonb",[r.world_id,r.id,JSON.stringify(next),JSON.stringify(r.garrison||{})]);
+  }
+}
+function regarrison(id,level){
+  const idx=Number(String(id).replace(/^t/,""))||0,rng=makeRng((0x51f15e+idx*7919+level*17)>>>0),lv=Math.pow(level,1.45);
+  return{garrison:genGarrison(level,rng),loot:{food:Math.floor(220*lv*(.8+rng()*.5)),wood:Math.floor(180*lv*(.8+rng()*.5)),stone:Math.floor(140*lv*(.8+rng()*.5)),iron:Math.floor(90*lv*(.8+rng()*.5))}};
+}
+let lastTickAt=0;
+export async function runEngineTick(env){
+  // One ordered pipeline. Overlapping ticks are safe: every timer is leased and every apply is a CAS.
+  lastTickAt=Date.now();
+  const sql=neon(env.DATABASE_URL);
+  const steps=[settleDueMarches,runNpcWarEngine,rescueDeadTimers,
+    async e=>{await runSeasons(neon(e.DATABASE_URL),{regarrison});},
+    async e=>{if(e.BOT_TOKEN)await flushOutbox(neon(e.DATABASE_URL),(tg,text)=>telegramApi("sendMessage",e,{chat_id:tg,text}));}];
+  for(const step of steps){try{await step(env);}catch(error){console.error("engine_step_failed",step.name,error?.message||error);}}
+}
 async function runNpcWarEngine(env) {
   // Each step is isolated so one failing step cannot block the others (e.g. player raids).
-  const steps=[settleDueNpcMarches,settleDueNpcTribeWars,settleDueNpcRaids,rebuildCapturedNpcSettlements,respawnDueNpcSettlements,launchNpcTribeWars,launchNpcRaids];
+  const steps=[settleDueNpcMarches,settleDueNpcTribeWars,settleDueNpcRaids,rebuildCapturedNpcSettlements,respawnDueNpcSettlements,regrowFreeNpcs,launchNpcTribeWars,launchNpcRaids];
   for(const step of steps) {
     try { await step(env); }
     catch(error) { console.error("npc_engine_step_failed",step.name,error?.message||error); }
@@ -1204,10 +1186,9 @@ async function archivePendingChatMessages(env) {
 export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
-    ctx.waitUntil(settleDueMarches(env).catch(error => console.error("war_cron_failed", error?.message || error)));
-    ctx.waitUntil(runNpcWarEngine(env).catch(error => console.error("npc_ai_cron_failed", error?.message || error)));
+    ctx.waitUntil(runEngineTick(env).catch(error => console.error("engine_cron_failed", error?.message || error)));
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/setup-webhook" && request.method === "GET") {
       const page = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>راه‌اندازی ربات RISE</title><body style="font-family:sans-serif;max-width:520px;margin:40px auto;padding:20px;line-height:2"><h2>اتصال ربات RISE</h2><p>مقدار Secret با نام TELEGRAM_WEBHOOK_SECRET را از Cloudflare وارد کن. توکن ربات لازم نیست؛ روی سرور می‌ماند.</p><input id="secret" type="password" autocomplete="off" placeholder="TELEGRAM_WEBHOOK_SECRET" style="box-sizing:border-box;width:100%;padding:12px"><button id="go" style="margin-top:12px;padding:12px 20px">ثبت اتصال</button><pre id="out" style="white-space:pre-wrap"></pre><script>document.getElementById('go').onclick=async()=>{const b=document.getElementById('go'),o=document.getElementById('out');b.disabled=true;o.textContent='در حال اتصال...';try{const r=await fetch('/setup-webhook',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({secret:document.getElementById('secret').value})});const j=await r.json();o.textContent=j.ok?'اتصال با موفقیت ثبت شد. حالا در تلگرام /start را برای ربات بفرست.':('خطا: '+(j.error||'نامشخص'));}catch(e){o.textContent='خطا در ارتباط؛ دوباره تلاش کن.';}b.disabled=false;};</script></body></html>`;
@@ -1441,14 +1422,15 @@ export default {
           [user.id]
         );
         const loot={food:0,wood:0,stone:0,iron:0};
-        for(const row of claimed){
-          for(const key of Object.keys(loot))loot[key]+=Math.max(0,Math.floor(Number(row.loot?.[key])||0));
-        }
+        // Loot is credited server-side, atomically, in the battle statement itself. Returning it here as well
+        // made every NPC win pay twice (server credit + client claim). Claims are now bookkeeping only.
         return json({loot,claimedReportIds:claimed.map(row=>row.report_id),claimedCount:claimed.length,serverTime:new Date().toISOString()},200,cors);
       }
       if (url.pathname === "/api/game/marches" && request.method === "GET") {
         const user=await requireUser(request,env);
         if(!user)return json({error:"unauthorized"},401,cors);
+        // opportunistic tick: arrivals resolve within seconds instead of waiting for the next cron minute
+        if(ctx&&Date.now()-lastTickAt>15000)ctx.waitUntil(runEngineTick(env).catch(error=>console.error("engine_tick_failed",error?.message||error)));
         const sql=neon(env.DATABASE_URL);
         const rows=await sql.query(
           "SELECT m.id::text,m.attacker_player_id::text,m.target_player_id::text,m.target_npc_id,m.army,m.status,"+
@@ -1857,6 +1839,21 @@ export default {
         );
         if(!rows.length)return json({error:"march_conflict_retry"},409,cors);
         return json({ok:true,march:{...rows[0],target_npc_id:npcId,army:sent,origin,destination,seconds_left:seconds}},201,cors);
+      }
+      if (url.pathname === "/api/game/season" && request.method === "GET") {
+        const user=await requireUser(request,env);if(!user)return json({error:"unauthorized"},401,cors);
+        const sql=neon(env.DATABASE_URL),slug=/^[a-z0-9-]{1,32}$/.test(url.searchParams.get("world")||"")?url.searchParams.get("world"):"main";
+        const me=await sql.query("SELECT p.id::text AS pid,w.id::text AS wid FROM players p JOIN worlds w ON w.id=p.world_id WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active'",[user.id,slug]);
+        if(!me.length)return json({error:"player_not_found_in_world"},404,cors);
+        const st=await seasonStandings(sql,me[0].wid,50),mine=st.board.find(r=>r.player_id===me[0].pid)||null;
+        const skins=await sql.query("SELECT skin_id,kind,season_number FROM player_skins WHERE player_id=$1::uuid ORDER BY granted_at DESC",[me[0].pid]);
+        return json({...st,me:mine,skins,serverTime:new Date().toISOString()},200,cors);
+      }
+      if (url.pathname === "/api/game/honors" && request.method === "GET") {
+        const user=await requireUser(request,env);if(!user)return json({error:"unauthorized"},401,cors);
+        const sql=neon(env.DATABASE_URL),slug=/^[a-z0-9-]{1,32}$/.test(url.searchParams.get("world")||"")?url.searchParams.get("world"):"main";
+        const rows=await sql.query("SELECT s.number AS season,h.title,h.rank,p.display_name,h.created_at FROM season_honors h JOIN seasons s ON s.id=h.season_id JOIN worlds w ON w.id=s.world_id JOIN players p ON p.id=h.player_id WHERE w.slug=$1 ORDER BY s.number DESC,h.rank LIMIT 100",[slug]);
+        return json({honors:rows},200,cors);
       }
       if (url.pathname === "/api/game/map" && request.method === "GET") {
         const user = await requireUser(request, env);
