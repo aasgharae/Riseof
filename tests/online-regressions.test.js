@@ -328,7 +328,7 @@ test('online war endpoints enforce server army capacity and apply class counters
   const core=fs.readFileSync(new URL("../online/worker/lib/engine/core.js",import.meta.url),"utf8");
   assert.match(core,/function splitSpies/);
   assert.match(core,/result\.defenderSurvivors\.spy\s*=\s*d\.spies/);
-  assert.match(worker,/counterMult\(march\.army\|\|\{\},defBattleArmy\)/);
+  assert.match(core,/counter\(a\.fighters,\s*d\.fighters\)/);\n  assert.match(core,/dcounter\(d\.fighters,\s*a\.fighters\)/);
   assert.match(worker,/result\.defenderSurvivors\.spy=defenderSpies/);
   const engine=fs.readFileSync(new URL('../online/worker/lib/war-engine.js',import.meta.url),'utf8');
   assert.match(engine,/attackerCounter=1,defenderCounter=1/);
@@ -365,7 +365,7 @@ test('war fixes: dispatch keeps pending delta, NPC attacks share the PvP limits,
   assert.match(worker,/marginFactor\(result\.attackerPower\/Math\.max\(1,result\.defenderPower\)\)/);
   assert.match(worker,/lootFor\(true,target\.loot,share,attackerFx\.loot\)/);
   assert.match(worker,/carryLimit\(lootFor\(true,target\.loot,share,attackerFx\.loot\),armyCount\(result\.attackerSurvivors\)/);
-  assert.match(worker,/AND NOT \(m\.status='traveling' AND m\.target_npc_id IS NOT NULL\)/);
+  assert.match(worker,/NOT \(status='traveling' AND target_npc_id IS NOT NULL\)/);
   assert.match(worker,/endpoint_retired_use_marches/);
 });
 test('client claims server loot once and only counts own marches against the queue limit',()=>{
