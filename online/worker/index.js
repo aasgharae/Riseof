@@ -449,12 +449,12 @@ async function settleDueMarches(env) {
         "(id=$1::uuid AND state=$3::jsonb) OR (id=$9::uuid AND state=$15::jsonb) FOR UPDATE), "+
         "changed_players AS (UPDATE players p SET state=CASE WHEN p.id=$9::uuid THEN $14::jsonb ELSE $2::jsonb END,last_active_at=now() "+
         "FROM locked_players l WHERE p.id=l.id AND (SELECT count(*) FROM locked_players)=2 RETURNING p.id), "+
-        "returning AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),"+
+        "march_update AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),"+
         "result=$6::jsonb,updated_at=now() FROM changed_players WHERE marches.id=$7::uuid AND marches.status='traveling' "+
         "AND (SELECT count(*) FROM changed_players)=2 RETURNING marches.id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,defender_player_id,outcome,attacker_sent,attacker_losses,defender_losses,details) "+
-        "SELECT $8::uuid,$7::uuid,$9::uuid,$1::uuid,$10,$11::jsonb,$12::jsonb,$13::jsonb,$6::jsonb FROM returning RETURNING id) "+
-        "SELECT id FROM returning",
+        "SELECT $8::uuid,$7::uuid,$9::uuid,$1::uuid,$10,$11::jsonb,$12::jsonb,$13::jsonb,$6::jsonb FROM march_update RETURNING id) "+
+        "SELECT id FROM march_update",
         [defender.id,JSON.stringify(defNext),JSON.stringify(defState),JSON.stringify(result.attackerSurvivors),returnSeconds,
          JSON.stringify(details),march.id,march.world_id,march.attacker_player_id,result.win?"attacker_win":"defender_win",
          JSON.stringify(march.army||{}),JSON.stringify(result.attackerLosses),JSON.stringify(result.defenderLosses),
@@ -528,8 +528,8 @@ async function settleDueNpcMarches(env) {
         "player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb AND EXISTS(SELECT 1 FROM npc_lock) RETURNING id), "+
         "resolved AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),result=$6::jsonb,updated_at=now() "+
         "FROM player_changed,npc_lock WHERE marches.id=$7::uuid AND marches.status='traveling' RETURNING marches.id), "+
-        "npc_changed AS (UPDATE npc_settlements SET owner_player_id=CASE WHEN $8::boolean THEN $9::uuid ELSE owner_player_id END,"+
-        "garrison=$10::jsonb,loot=$11::jsonb,updated_at=now() FROM resolved WHERE world_id=$12::uuid AND id=$13 AND owner_player_id IS NULL RETURNING id), "+
+        "npc_changed AS (UPDATE npc_settlements AS ns SET owner_player_id=CASE WHEN $8::boolean THEN $9::uuid ELSE ns.owner_player_id END,"+
+        "garrison=$10::jsonb,loot=$11::jsonb,updated_at=now() FROM resolved WHERE ns.world_id=$12::uuid AND ns.id=$13 AND ns.owner_player_id IS NULL RETURNING ns.id), "+
         "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
         "SELECT $12::uuid,$7::uuid,$9::uuid,$13,CASE WHEN $8::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
         "$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$6::jsonb FROM resolved,npc_changed RETURNING id) SELECT id FROM resolved",
