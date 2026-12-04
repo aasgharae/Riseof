@@ -538,12 +538,12 @@ async function settleDueNpcMarches(env) {
         "player_changed AS (UPDATE players SET state=$2::jsonb,last_active_at=now() WHERE id=$1::uuid AND state=$3::jsonb AND EXISTS(SELECT 1 FROM npc_lock) RETURNING id), "+
         "resolved AS (UPDATE marches SET status='returning',army=$4::jsonb,arrives_at=now()+($5::int*interval '1 second'),result=$6::jsonb,updated_at=now() "+
         "FROM player_changed,npc_lock WHERE marches.id=$7::uuid AND marches.status='traveling' RETURNING marches.id), "+
-        "npc_changed AS (UPDATE npc_settlements AS ns SET owner_player_id=CASE WHEN $8::boolean THEN $9::uuid ELSE ns.owner_player_id END,"+
-        "level=CASE WHEN $8::boolean THEN $18::int ELSE ns.level END,wall=CASE WHEN $8::boolean THEN floor($18::int/4.0)::int ELSE ns.wall END,"+
-         "garrison=$10::jsonb,loot=$11::jsonb,protected_until=CASE WHEN $8::boolean THEN now()+interval '6 hours' ELSE ns.protected_until END,"+
-         "rebuild_started_at=CASE WHEN $8::boolean THEN now() ELSE ns.rebuild_started_at END,rebuild_initial=CASE WHEN $8::boolean THEN $10::jsonb ELSE ns.rebuild_initial END,"+
-         "rebuild_target=CASE WHEN $8::boolean THEN $19::jsonb ELSE ns.rebuild_target END,respawn_at=CASE WHEN $8::boolean THEN NULL ELSE ns.respawn_at END,updated_at=now() FROM resolved WHERE ns.world_id=$12::uuid AND ns.id=$13 RETURNING ns.id), "+
-        "report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
+        "npc_changed AS (UPDATE npc_settlements SET owner_player_id=CASE WHEN $8::boolean THEN $9::uuid ELSE npc_settlements.owner_player_id END,"+
+         "level=CASE WHEN $8::boolean THEN $18::int ELSE npc_settlements.level END,wall=CASE WHEN $8::boolean THEN floor($18::int/4.0)::int ELSE npc_settlements.wall END,"+
+         "garrison=$10::jsonb,loot=$11::jsonb,protected_until=CASE WHEN $8::boolean THEN now()+interval '6 hours' ELSE npc_settlements.protected_until END,"+
+         "rebuild_started_at=CASE WHEN $8::boolean THEN now() ELSE npc_settlements.rebuild_started_at END,rebuild_initial=CASE WHEN $8::boolean THEN $10::jsonb ELSE npc_settlements.rebuild_initial END,"+
+         "rebuild_target=CASE WHEN $8::boolean THEN $19::jsonb ELSE npc_settlements.rebuild_target END,respawn_at=CASE WHEN $8::boolean THEN NULL ELSE npc_settlements.respawn_at END,updated_at=now() "+
+         "FROM resolved WHERE npc_settlements.world_id=$12::uuid AND npc_settlements.id=$13 RETURNING npc_settlements.id), "+report AS (INSERT INTO game_battle_reports(world_id,march_id,attacker_player_id,target_npc_id,outcome,attacker_sent,attacker_losses,defender_losses,loot,details) "+
         "SELECT $12::uuid,$7::uuid,$9::uuid,$13,CASE WHEN $8::boolean THEN 'attacker_win' ELSE 'defender_win' END,"+
         "$14::jsonb,$15::jsonb,$16::jsonb,$17::jsonb,$6::jsonb FROM resolved,npc_changed RETURNING id) SELECT id FROM resolved",
         [march.attacker_player_id,JSON.stringify(nextState),JSON.stringify(attackerState),
@@ -728,10 +728,12 @@ async function launchNpcTribeWars(env) {
   if(!gate.length)return 0;
   const sources=await sql.query("SELECT id,name,faction_id,x,y,level,wall,garrison,ai_state FROM npc_settlements WHERE world_id=$1::uuid AND owner_player_id IS NULL "+
     "AND COALESCE(NULLIF(ai_state->>'nextWarAt','')::timestamptz,now())<=now() "+
-    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND (m.from_npc_id=npc_settlements.id OR m.to_npc_id=npc_settlements.id) AND m.status='traveling') ORDER BY updated_at,id LIMIT 600",[worldId]);
+    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND m.from_npc_id=npc_settlements.id AND m.status='traveling') "+
+    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND m.to_npc_id=npc_settlements.id AND m.status='traveling') ORDER BY updated_at,id LIMIT 600",[worldId]);
   const targets=await sql.query("SELECT id,name,faction_id,x,y,level,wall,garrison,owner_player_id::text,protected_until FROM npc_settlements "+
     "WHERE world_id=$1::uuid AND (protected_until IS NULL OR protected_until<=now()) "+
-    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND (m.from_npc_id=npc_settlements.id OR m.to_npc_id=npc_settlements.id) AND m.status='traveling') ORDER BY updated_at,id LIMIT 600",[worldId]);
+    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND m.from_npc_id=npc_settlements.id AND m.status='traveling') "+
+    "AND NOT EXISTS(SELECT 1 FROM npc_marches m WHERE m.world_id=$1::uuid AND m.to_npc_id=npc_settlements.id AND m.status='traveling') ORDER BY updated_at,id LIMIT 600",[worldId]);
   if(!sources.length||targets.length<2)return 0;
   const source=sources[Math.floor(Math.random()*sources.length)],sourceGarrison=cleanArmy(source.garrison||{},{allowSpy:false}),army={};
   for(const [kind,count] of Object.entries(sourceGarrison)){const n=Math.floor(count*.7);if(n>0)army[kind]=n;}
