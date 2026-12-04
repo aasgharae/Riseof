@@ -353,7 +353,12 @@ export class Renderer{
       if(px<-120||px>W+120||py<-120||py>H+120)continue;
       if(near){
         drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,Boolean(tr.ownerPlayerId));
-        if(this.zoom>=0.45)this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0)+(tr.ownerPlayerId?' • 👑 تصرف‌شده':''),px,py+ppu*1.35*0.72,'#ffd166',ppu);
+        if(this.zoom>=0.45){
+          const owner=tr.ownerPlayerId?' • 👑 '+(tr.ownerDisplayName||'بازیکن'):'';
+          const protectedLeft=tr.protectedUntil?Math.max(0,new Date(tr.protectedUntil).getTime()-Date.now()):0;
+          const shield=protectedLeft>0?' • 🛡 '+Math.ceil(protectedLeft/60000)+'د':'';
+          this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0)+owner+shield,px,py+ppu*1.35*0.72,'#ffd166',ppu);
+        }
       }else{
         c.fillStyle=tr.color||'#a03a3a';c.strokeStyle='rgba(0,0,0,.65)';c.lineWidth=1.5;
         c.beginPath();c.arc(px,py,Math.max(4,ppu*0.85),0,7);c.fill();c.stroke();
