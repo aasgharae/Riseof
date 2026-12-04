@@ -725,13 +725,22 @@ function renderServerBattleReportDetail(r){
   const atkW=d.attackerWounded||{},atkD=d.attackerDead||r.attacker_losses||{};
   const defW=d.defenderWounded||{},defD=d.defenderDead||r.defender_losses||{};
   const total=o=>Object.values(o||{}).reduce((a,n)=>a+(Number(n)||0),0);
-  const result=npc?(won?'🏰 سکونتگاه تصرف شد':'🛡 سکونتگاه تصرف نشد؛ مالک قبلی حفظ شد'):(won?'⚔ مهاجم پیروز شد':'🛡 مدافع حمله را دفع کرد');
+  const result=npc?(won?'🏰 سکونتگاه تصرف شد':'🛡 سکونتگاه تصرف نشد؛ مالکیت تغییر نکرد'):(won?'⚔ مهاجم پیروز شد':'🛡 مدافع حمله را دفع کرد');
   let h='<button class="btn sm ghost" onclick="closeReport()">‹ بازگشت به گزارش‌ها</button>'
    +'<div class="card hero"><div class="bhead"><b>⚔ '+(mine?'گزارش حمله':'گزارش دفاع')+'</b><span class="lvl">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span></div>'
    +row('🕒 زمان نبرد',fmtT(r.created_at))+row('🚩 مهاجم',escSocial(attacker))+row('🛡 مدافع / هدف',escSocial(defender))
    +row('🎯 نوع هدف',npc?'سکونتگاه قبیله‌ای / NPC':'قلعه بازیکن')+row('📌 نتیجه نهایی',result)
    +row('⚖️ قدرت مهاجم',fmt(d.attackerPower||0))+row('⚖️ قدرت مدافع',fmt(d.defenderPower||0))+'</div>';
-  h+=troopBattleTable('🚩 نیروهای مهاجم',atkSurv,atkW,atkD)+troopBattleTable('🛡 نیروهای مدافع',defSurv,defW,defD);
+  const addArmies=(...armies)=>{const out={};for(const army of armies)for(const [k,v] of Object.entries(army||{}))out[k]=(out[k]||0)+(Number(v)||0);return out;};
+  const atkSent=r.attacker_sent||addArmies(atkSurv,atkW,atkD),defSent=addArmies(defSurv,defW,defD);
+  const fullTable=(label,sent,surv,wounded,dead)=>{
+    const keys=Object.keys(TROOPS).filter(k=>[sent,surv,wounded,dead].some(a=>(Number(a?.[k])||0)>0));
+    if(!keys.length)return '<div class="card">اطلاعات نیرو ثبت نشده.</div>';
+    const cell='padding:7px 5px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;font-size:10.5px';
+    const rows=keys.map(k=>'<tr><th style="'+cell+';text-align:right">'+TROOPS[k].icon+' '+TROOPS[k].name+'</th><td style="'+cell+'">'+fmt(sent?.[k]||0)+'</td><td style="'+cell+'">'+fmt(wounded?.[k]||0)+'</td><td style="'+cell+'">'+fmt(dead?.[k]||0)+'</td><td style="'+cell+'">'+fmt(surv?.[k]||0)+'</td></tr>').join('');
+    return '<div class="card" style="margin-top:10px"><b>'+label+'</b><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;min-width:340px;border-collapse:collapse"><thead><tr><th style="'+cell+';text-align:right">سرباز</th><th style="'+cell+'">🚩 اعزام</th><th style="'+cell+'">🩹 مجروح</th><th style="'+cell+'">☠️ کشته</th><th style="'+cell+'">🛡 زنده</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+  };
+  h+=fullTable('🚩 نیروهای مهاجم',atkSent,atkSurv,atkW,atkD)+fullTable('🛡 نیروهای مدافع',defSent,defSurv,defW,defD);
   h+='<div class="card"><b>📋 جمع‌بندی نبرد</b>'+row('نیروی اعزامی مهاجم',troopList(r.attacker_sent||{}))+row('تلفات مهاجم',fmt(total(atkD)))+row('مجروحان مهاجم',fmt(total(atkW)))+row('نیروی باقی‌مانده مهاجم',fmt(total(atkSurv)))+row('تلفات مدافع',fmt(total(defD)))+row('مجروحان مدافع',fmt(total(defW)))+'</div>';
   if(r.loot&&Object.keys(r.loot).length)h+='<div class="card"><b>🎁 غنیمت و منابع</b><div class="q">'+lootList(r.loot)+'</div></div>';
   h+='<div class="card"><b>📍 سرنوشت حمله</b><div class="q">'+(mine?'نیروهای زنده مهاجم پس از نبرد به قلعه مبدأ بازمی‌گردند.':'نتیجه نبرد و تلفات نیروهای شما در گزارش ثبت شده است.')+'</div></div>';
