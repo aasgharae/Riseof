@@ -731,8 +731,8 @@ function renderReportDetail(e){const d=e.d||{};
    +(d.wall!=null?row('🧱 سطح دیوار '+(d.type==='raid'?'ما':'دشمن'),'Lv'+d.wall):'')+'</div>';
   if(d.type==='boss')h+='<div class="card"><div class="bhead">🗿 ضربه</div>'+row('💥 امتیاز ضربه',fmt(d.damage))+row('🎯 ضریب نقطه‌ضعف','×'+(d.mult||1).toFixed(2))+(d.rank?row('🏆 رتبه شما بعد از ضربه','#'+d.rank):'')+'</div>';
   const ours=d.ours||{};
-  h+=localTroopBattleTable('🏳️ نیروهای ما',ours.sent,ours.lost,ours.survivors,ours.wounded,ours.dead);
-  if(d.enemy)h+=localTroopBattleTable(d.type==='raid'?'🔥 لشکر مهاجم':'🏴 دشمن',d.enemy.army,d.enemy.lost,d.enemy.survivors,0,d.enemy.kills);
+  h+=localTroopBattleTable('🏳️ نیروهای ما',ours.sent,ours.lost,ours.survivors||takeLosses(ours.sent||{},ours.lost||{}),ours.wounded,ours.dead);
+  if(d.enemy)h+=localTroopBattleTable(d.type==='raid'?'🔥 لشکر مهاجم':'🏴 دشمن',d.enemy.army,d.enemy.lost,d.enemy.survivors||takeLosses(d.enemy.army||{},d.enemy.lost||{}),0,d.enemy.kills);
   if(d.loot)h+='<div class="card"><div class="bhead">'+(d.type==='raid'&&!d.win?'💔 غارت‌شده از تو':'🎁 غنیمت')+'</div><div class="q">'+lootList(d.loot)+'</div>'+(d.emblem?'<div class="q">🎖 نشان ارتقای فرمانده پیدا شد!</div>':'')+'</div>';
   if(d.notes&&d.notes.length)h+='<div class="card">'+d.notes.map(n=>'<div class="q">'+n+'</div>').join('')+'</div>';
   return h;}
