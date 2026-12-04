@@ -23,13 +23,23 @@ export async function closeSeason(sql, worldId, { regarrison, force = false } = 
   const lease = await sql.query("UPDATE seasons SET closing_until=now()+interval '3 minutes' WHERE id=$1::uuid AND closed_at IS NULL AND (closing_until IS NULL OR closing_until<now()) RETURNING id::text", [season.id]);
   if (!lease.length) return { already: true };
   const sid = season.id;
-  // 1) freeze standings (idempotent: only the first insert wins, later resumes keep the frozen ranks)
-  await sql.query(
-    "INSERT INTO season_scores(season_id,player_id,display_name,rank,power,kills,score) " +
-    "SELECT $1::uuid,id,display_name,row_number() OVER (ORDER BY sc DESC,id),pw,kl,sc FROM (SELECT id,display_name," +
-    "COALESCE((state#>>'{leaderboard,power}')::bigint,0) pw,COALESCE((state#>>'{leaderboard,kills}')::bigint,0) kl," +
-    "COALESCE((state#>>'{leaderboard,power}')::bigint,0)/100+COALESCE((state#>>'{leaderboard,kills}')::bigint,0)*10 sc " +
-    "FROM players WHERE world_id=$2::uuid) q WHERE NOT EXISTS(SELECT 1 FROM season_scores WHERE season_id=$1::uuid) ON CONFLICT DO NOTHING", [sid, worldId]);
+  // 1) Freeze the final competitive standings exactly once at the 45-day boundary.
+  // The snapshot and frozen marker are one SQL statement, so a crash cannot admit late joiners.
+  if (!season.standings_frozen_at) {
+    await sql.query(
+      "WITH frozen AS (UPDATE seasons SET standings_frozen_at=COALESCE(standings_frozen_at,now())," +
+      "settlement_started_at=COALESCE(settlement_started_at,now())," +
+      "settlement_ends_at=COALESCE(settlement_ends_at,ends_at+interval '1 day') " +
+      "WHERE id=$1::uuid AND standings_frozen_at IS NULL RETURNING id) " +
+      "INSERT INTO season_scores(season_id,player_id,display_name,rank,power,kills,score) " +
+      "SELECT frozen.id,q.id,q.display_name,row_number() OVER (ORDER BY q.sc DESC,q.id),q.pw,q.kl,q.sc " +
+      "FROM frozen CROSS JOIN (SELECT id,display_name," +
+      "COALESCE((state#>>'{leaderboard,power}')::bigint,0) pw," +
+      "COALESCE((state#>>'{leaderboard,kills}')::bigint,0) kl," +
+      "COALESCE((state#>>'{leaderboard,power}')::bigint,0)/100+" +
+      "COALESCE((state#>>'{leaderboard,kills}')::bigint,0)*10 sc " +
+      "FROM players WHERE world_id=$2::uuid) q ON CONFLICT DO NOTHING", [sid, worldId]);
+  }
   // 2) pay each player in ONE statement: marker + wallet + ledger commit together or not at all
   const unpaid = await sql.query("SELECT player_id::text,rank FROM season_scores WHERE season_id=$1::uuid AND reward_paid_at IS NULL ORDER BY rank", [sid]);
   for (const r of unpaid) {
@@ -43,6 +53,11 @@ export async function closeSeason(sql, worldId, { regarrison, force = false } = 
       "k AS (INSERT INTO player_skins(player_id,skin_id,season_number) SELECT player_id,$4,$8 FROM mark WHERE $4::text IS NOT NULL ON CONFLICT DO NOTHING RETURNING skin_id) " +
       "SELECT (SELECT count(*) FROM l) AS paid",
       [sid, r.player_id, gold, skinId, "season:" + sid, title, r.rank, season.number]);
+  }
+  const remaining = await sql.query("SELECT count(*)::int AS n FROM season_scores WHERE season_id=$1::uuid AND reward_paid_at IS NULL", [sid]);
+  if (Number(remaining[0]?.n) > 0) {
+    await sql.query("UPDATE seasons SET closing_until=NULL WHERE id=$1::uuid AND closed_at IS NULL", [sid]);
+    return { settling: season.number, unpaid: Number(remaining[0].n) };
   }
   // 3) optional world reset (idempotent), then the single atomic flip: close this season + start the next one
   const flag = await sql.query("SELECT value FROM system_settings WHERE key='season_soft_reset' LIMIT 1");
