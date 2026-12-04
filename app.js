@@ -203,7 +203,7 @@ function updBadges(){
   const inc=S.incoming||[];if(ab){ab.hidden=!inc.length;ab.textContent=inc.length;}
   const mb=document.querySelector('#dock [data-act=msgs] .badge');
   if(mb){const rd=S.msgRead||{rep:0,sys:0};
-    const u=totalUnread(S)+unreadClan(S)+(S.log||[]).filter(l=>l.t>rd.rep).length+(S.sysMsgs||[]).filter(m=>m.t>rd.sys).length;
+    const u=totalUnread(S)+unreadClan(S)+(S.log||[]).filter(l=>l.t>rd.rep).length+(S.sysMsgs||[]).filter(m=>m.t>rd.sys).length+(S.unreadOnlineBattleReports||[]).length;
     mb.hidden=!u;mb.textContent=u>9?'9+':u;}
   if(al){if(inc.length){const r=inc.reduce((a,b)=>a.left<b.left?a:b);al.hidden=false;
     al.textContent='⚠️ حمله '+r.name+' — '+formatDuration(r.left)+' تا رسیدن • ⚔'+fmt(r.power)+' در برابر دفاع شما ⚔'+fmt(armyPower(S.troops));}else al.hidden=true;}}
@@ -667,11 +667,12 @@ const troopBattleTable=(label,survivors,wounded,dead)=>{const keys=Object.keys(T
 const localTroopBattleTable=(label,sent,lost,survivors,woundedTotal,deadTotal)=>{const keys=Object.keys(TROOPS).filter(k=>(Number(sent?.[k])||0)+(Number(lost?.[k])||0)+(Number(survivors?.[k])||0)>0);if(!keys.length)return '<div class="q">اطلاعات نیرو ثبت نشده.</div>';const cell='padding:7px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;font-size:11px';const rows=keys.map(k=>'<tr><th style="'+cell+';text-align:right">'+TROOPS[k].icon+' '+TROOPS[k].name+'</th><td style="'+cell+'">'+fmt(Number(sent?.[k])||0)+'</td><td style="'+cell+'">'+fmt(Number(lost?.[k])||0)+'</td><td style="'+cell+'">'+fmt(Number(survivors?.[k])||0)+'</td></tr>').join('');return '<div class="card"><div class="bhead"><b>'+label+'</b><span class="chip">🩹 مجروح کل: '+fmt(woundedTotal||0)+' • ☠️ کشته کل: '+fmt(deadTotal||0)+'</span></div><div style="overflow-x:auto;margin-top:8px"><table style="width:100%;min-width:300px;border-collapse:collapse"><thead><tr><th style="'+cell+';text-align:right">سرباز</th><th style="'+cell+'">🚩 اعزام</th><th style="'+cell+'">☠️ تلفات</th><th style="'+cell+'">🛡 باقی‌مانده</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';};
 const lootList=l=>{const e=Object.entries(l||{}).filter(([k,v])=>v>0&&ICO[k]);return e.length?e.map(([k,v])=>ICO[k]+' '+fmt(v)).join(' • '):'—';};
 window.setRepFilter=k=>{repFilter=k;repId=null;msgsTab='reports';renderSheet();};
-window.openReport=id=>{repId=id;msgsTab='report';renderSheet();};
+window.openReport=id=>{repId=id;if(String(id).startsWith('online:')){const rid=String(id).slice(7);S.seenOnlineBattleReports=Array.isArray(S.seenOnlineBattleReports)?S.seenOnlineBattleReports:[];if(!S.seenOnlineBattleReports.includes(rid))S.seenOnlineBattleReports.push(rid);S.unreadOnlineBattleReports=(S.unreadOnlineBattleReports||[]).filter(x=>x!==rid);save(S);updBadges();}msgsTab='report';renderSheet();};
 window.closeReport=()=>{repId=null;msgsTab='reports';renderSheet();};
 let serverWarReports=[],serverWarReportsLoaded=false,serverWarReportsLoading=false,serverTerritories=[],serverNpcSyncAt=0;
 function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
-  if(msgsTab==='report'){const e=(S.log||[]).find(x=>repKey(x)===repId);
+  if(msgsTab==='report'){if(String(repId).startsWith('online:')){const r=serverWarReports.find(x=>String(x.id)===String(repId).slice(7));if(r){B.innerHTML=h+renderServerBattleReportDetail(r);return;}msgsTab='reports';}
+    const e=(S.log||[]).find(x=>repKey(x)===repId);
     if(!e){msgsTab='reports';}
     else{B.innerHTML=h+renderReportDetail(e);return;}}
   const fl='<div class="seg">'+[['battle','⚔ نبردها'],['all','📋 همه رویدادها']].map(([k,l])=>'<button class="'+(repFilter===k?'on':'')+'" onclick="setRepFilter(\''+k+'\')">'+l+'</button>').join('')+'</div>';
@@ -688,20 +689,18 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
   }
   h+=(L.length?L.map(e=>'<div class="msg sys rep-'+e.kind+'"'+(e.d?' style="cursor:pointer" onclick="openReport(\''+repKey(e)+'\')"':'')+'>'+e.text+(e.d?' <span class="chip">جزئیات ›</span>':'')
     +'<br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(e.t)+'</span></div>').join(''):'<div class="card">هنوز گزارش محلی ثبت نشده.</div>');
-  if(ONLINE?.api?.battleReports){
-    h+='<div class="card hero"><div class="bhead"><b>🌐 گزارش‌های نبرد آنلاین</b><button class="btn sm ghost" onclick="refreshServerWarReports()">↻ تازه‌سازی</button></div>';
-    h+=serverWarReports.length?serverWarReports.map(r=>{
-      const won=r.outcome==='attacker_win',mine=r.attacker_player_id===ONLINE.player?.id;
-      const title=mine?'حمله‌ی شما به '+(r.defender_name||r.target_npc_id||'هدف'):'دفاع در برابر '+(r.attacker_name||'مهاجم');
-      const d=r.details||{};
-      const attackerTable=troopBattleTable('🚩 نیروهای مهاجم',d.attackerSurvivors,r.attacker_wounded||d.attackerWounded,r.attacker_dead||d.attackerDead||r.attacker_losses);
-      const defenderTable=troopBattleTable('🛡 نیروهای مدافع',d.defenderSurvivors,r.defender_wounded||d.defenderWounded,r.defender_dead||d.defenderDead||r.defender_losses);
-      return '<div class="msg sys"><b>'+escSocial(title)+'</b><br><span class="chip">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span>'
-        +attackerTable+defenderTable
-        +(r.loot&&Object.keys(r.loot).length?'<div class="q">🎁 غنیمت: '+lootList(r.loot)+'</div>':'')
-        +'<span style="font-size:10.5px;color:var(--dim)">'+fmtT(r.created_at)+'</span></div>';
-    }).join(''):'<div class="q">'+(serverWarReportsLoaded?'هنوز نبرد آنلاین ثبت نشده.':'در حال دریافت گزارش‌ها…')+'</div>';
+  if(serverWarReports.length){
+    h+='<div class="card hero"><div class="bhead"><b>📨 گزارش‌های نبرد آنلاین</b><button class="btn sm ghost" onclick="refreshServerWarReports()">↻ تازه‌سازی</button></div>';
+    h+=serverWarReports.map(r=>{
+      const mine=r.attacker_player_id===ONLINE?.player?.id,npc=!!r.target_npc_id,won=r.outcome==='attacker_win';
+      const title=mine?'حمله شما به '+(r.defender_name||r.details?.targetName||'هدف'):'دفاع در برابر '+(r.attacker_name||r.details?.attackerName||'مهاجم');
+      const result=npc?(won?'🏰 سکونتگاه تصرف شد':'🛡 تصرف ناموفق بود'):(won?'⚔ پیروزی مهاجم':'🛡 دفاع موفق');
+      const unread=(S.unreadOnlineBattleReports||[]).includes(String(r.id));
+      return '<div class="msg sys" style="cursor:pointer" onclick="openReport(\\'online:'+escSocial(String(r.id))+'\\')"><b>'+(unread?'🟡 ':'📜 ')+escSocial(title)+'</b><br><span class="chip">'+result+'</span><span class="chip">جزئیات کامل ›</span><br><span style="font-size:10.5px;color:var(--dim)">'+fmtT(r.created_at)+'</span></div>';
+    }).join('');
     h+='</div>';
+  }else if(ONLINE?.api?.battleReports){
+    h+='<div class="card"><div class="bhead"><b>📨 گزارش‌های نبرد آنلاین</b><button class="btn sm ghost" onclick="refreshServerWarReports()">↻ تازه‌سازی</button></div><div class="q">'+(serverWarReportsLoaded?'هنوز نبرد آنلاینی ثبت نشده.':'در حال دریافت گزارش‌ها…')+'</div></div>';
   }
   B.innerHTML=h;
   if(ONLINE?.api?.battleReports&&!serverWarReportsLoaded&&!serverWarReportsLoading)refreshServerWarReports();
@@ -709,10 +708,35 @@ function renderReports(){const B=$('sheetBody');let h=msgTabsHtml();
 window.refreshServerWarReports=async function(){
   if(!ONLINE?.api?.battleReports||serverWarReportsLoading)return;
   serverWarReportsLoading=true;
-  try{const result=await ONLINE.api.battleReports(30);serverWarReports=Array.isArray(result.reports)?result.reports:[];serverWarReportsLoaded=true;}
-  catch(error){toast('گزارش‌های آنلاین دریافت نشد: '+(error?.message||'خطای سرور'));}
+  try{
+    const result=await ONLINE.api.battleReports(50),incoming=Array.isArray(result.reports)?result.reports:[];
+    const known=Array.isArray(S.seenOnlineBattleReports)?S.seenOnlineBattleReports:[];
+    if(!serverWarReportsLoaded){S.seenOnlineBattleReports=[...new Set([...known,...incoming.map(r=>String(r.id))])].slice(-500);S.unreadOnlineBattleReports=[];}
+    else{const fresh=incoming.filter(r=>!known.includes(String(r.id)));if(fresh.length){S.unreadOnlineBattleReports=[...new Set([...(S.unreadOnlineBattleReports||[]),...fresh.map(r=>String(r.id))])].slice(-100);toast('📨 گزارش نبرد جدید رسید؛ در پیام‌ها ← گزارش‌ها بازش کن.');}}
+    serverWarReports=incoming;serverWarReportsLoaded=true;save(S);updBadges();
+  }catch(error){toast('گزارش‌های آنلاین دریافت نشد: '+(error?.message||'خطای سرور'));}
   finally{serverWarReportsLoading=false;if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();}
 };
+function renderServerBattleReportDetail(r){
+  const d=r.details||{},mine=r.attacker_player_id===ONLINE?.player?.id,npc=!!r.target_npc_id,won=r.outcome==='attacker_win';
+  const attacker=r.attacker_name||d.attackerName||'فرمانروا',defender=r.defender_name||d.defenderName||d.targetName||(npc?'سکونتگاه قبیله‌ای':'فرمانروا');
+  const row=(a,b)=>'<div class="q"><span>'+a+'</span><b>'+b+'</b></div>';
+  const atkSurv=d.attackerSurvivors||{},defSurv=d.defenderSurvivors||{};
+  const atkW=d.attackerWounded||{},atkD=d.attackerDead||r.attacker_losses||{};
+  const defW=d.defenderWounded||{},defD=d.defenderDead||r.defender_losses||{};
+  const total=o=>Object.values(o||{}).reduce((a,n)=>a+(Number(n)||0),0);
+  const result=npc?(won?'🏰 سکونتگاه تصرف شد':'🛡 سکونتگاه تصرف نشد؛ مالک قبلی حفظ شد'):(won?'⚔ مهاجم پیروز شد':'🛡 مدافع حمله را دفع کرد');
+  let h='<button class="btn sm ghost" onclick="closeReport()">‹ بازگشت به گزارش‌ها</button>'
+   +'<div class="card hero"><div class="bhead"><b>⚔ '+(mine?'گزارش حمله':'گزارش دفاع')+'</b><span class="lvl">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span></div>'
+   +row('🕒 زمان نبرد',fmtT(r.created_at))+row('🚩 مهاجم',escSocial(attacker))+row('🛡 مدافع / هدف',escSocial(defender))
+   +row('🎯 نوع هدف',npc?'سکونتگاه قبیله‌ای / NPC':'قلعه بازیکن')+row('📌 نتیجه نهایی',result)
+   +row('⚖️ قدرت مهاجم',fmt(d.attackerPower||0))+row('⚖️ قدرت مدافع',fmt(d.defenderPower||0))+'</div>';
+  h+=troopBattleTable('🚩 نیروهای مهاجم',atkSurv,atkW,atkD)+troopBattleTable('🛡 نیروهای مدافع',defSurv,defW,defD);
+  h+='<div class="card"><b>📋 جمع‌بندی نبرد</b>'+row('نیروی اعزامی مهاجم',troopList(r.attacker_sent||{}))+row('تلفات مهاجم',fmt(total(atkD)))+row('مجروحان مهاجم',fmt(total(atkW)))+row('نیروی باقی‌مانده مهاجم',fmt(total(atkSurv)))+row('تلفات مدافع',fmt(total(defD)))+row('مجروحان مدافع',fmt(total(defW)))+'</div>';
+  if(r.loot&&Object.keys(r.loot).length)h+='<div class="card"><b>🎁 غنیمت و منابع</b><div class="q">'+lootList(r.loot)+'</div></div>';
+  h+='<div class="card"><b>📍 سرنوشت حمله</b><div class="q">'+(mine?'نیروهای زنده مهاجم پس از نبرد به قلعه مبدأ بازمی‌گردند.':'نتیجه نبرد و تلفات نیروهای شما در گزارش ثبت شده است.')+'</div></div>';
+  return h;
+}
 function renderReportDetail(e){const d=e.d||{};
   const title={attack:'🏰 حمله به قلعه',site:'💎 غارت گنج/غار',raid:'🔥 حمله دشمن به قلعه‌ی تو',boss:'🗿 ضربه به غول آخر فصل',ambush:'⛺ کمین کمپ'}[d.type]||'⚔ نبرد';
   const res=d.type==='boss'?'<span style="color:var(--gold)">💥 '+fmt(d.damage)+' امتیاز</span>':d.win?'<span style="color:var(--green)">✅ پیروزی</span>':'<span style="color:var(--red)">❌ شکست</span>';
@@ -1515,6 +1539,7 @@ async function refreshOnlineMap(){
 refreshOnlineMap();
 setInterval(refreshOnlineMap,15000);
 setInterval(pollOnlineSocialChats,7000);
+setInterval(()=>{if(ONLINE?.api?.battleReports)refreshServerWarReports();},15000);
 
 // ================= tick =================
 let tickN=0;
