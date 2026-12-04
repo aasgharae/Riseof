@@ -1509,7 +1509,8 @@ async function refreshOnlineMap(){
           tribe.x=Number(saved.x);tribe.y=Number(saved.y);tribe.level=Number(saved.level)||tribe.level;
           tribe.wall=Number(saved.wall)||0;tribe.garrison=saved.garrison||tribe.garrison;
           tribe.power=armyPower(tribe.garrison);tribe.loot=saved.loot||{};
-          tribe.ownerPlayerId=saved.owner_player_id||null;tribe.serverManaged=true;
+          tribe.ownerPlayerId=saved.owner_player_id||null;tribe.ownerDisplayName=saved.owner_display_name||null;
+          tribe.protectedUntil=saved.protected_until||null;tribe.serverManaged=true;
         }
         save(S);
       }
