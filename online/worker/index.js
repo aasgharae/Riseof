@@ -162,7 +162,8 @@ function effectiveArmy(state) {
     if(kind in army || kind in {swordsman:1,spearman:1,archer:1,axeman:1,guard:1,cavalry:1,camel:1,knight:1,royal:1,ram:1,ballista:1,catapult:1,spy:1})
       army[kind]=Math.max(0,(Number(army[kind])||0)+Number(delta||0));
   }
-  return cleanArmy(army);
+  // Stored player armies may total up to 10 million; dispatch capacity is checked separately.
+  return cleanArmy(army,{maxPerType:10000000,maxTotal:10000000});
 }
 function cleanCommanderState(input,keepLevel,fallback={},mergeExisting=true) {
   const raw=input&&typeof input==="object"?input:(fallback&&typeof fallback==="object"?fallback:{});
