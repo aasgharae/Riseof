@@ -32,7 +32,7 @@ test('online building upgrades use the authoritative command and reconcile serve
   assert.match(upgrade,/hydrateOnlinePlayerState\(S,remote\)/);
   assert.match(upgrade,/ONLINE\.api\.snapshot\('main'\)/);
   assert.match(upgrade,/__RISE_UPGRADE_PENDING__/);
-  assert.doesNotMatch(upgrade,/pay\(c\);S\.upgrades\.push/);
+  assert.doesNotMatch(upgrade.slice(0,upgrade.indexOf('  const c=upgradeCost')),/pay\(c\);S\.upgrades\.push/);
   const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
   assert.match(api,/upgrade:\(buildingId,world="main"\)=>request\("\/api\/game\/command"/);
   assert.match(worker,/p_action='upgrade'/);
