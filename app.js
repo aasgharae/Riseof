@@ -53,6 +53,11 @@ if(ONLINE?.api?.seasonWinners){
     S.seasonHallOfFame=[...grouped.values()].sort((a,b)=>b.season-a.season);
   }).catch(()=>{});
 }
+if(ONLINE?.api?.seasonAchievements){
+  ONLINE.api.seasonAchievements().then(({achievements=[]}={})=>{
+    S.accountAchievements=achievements;
+  }).catch(()=>{});
+}
 function onlineLegacyStatePayload(state){
   return{
     resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,camps:state.camps,
@@ -1264,7 +1269,7 @@ function renderProfile(){
       +'<label class="q">معرفی کوتاه</label><textarea class="profile-input" id="profileBio" maxlength="160" rows="3" placeholder="درباره قلمرو و سبک بازی خودت">'+safeHtml(prof.bio||'')+'</textarea>'
       +'<button class="btn wide" onclick="saveProfile()">💾 ذخیره پروفایل</button></div>';
     if(featured.length)h+='<div class="card"><b>🏅 افتخارات برجسته</b>'+featured.map(a=>'<div class="q">'+a.ic+' '+a.name+'</div>').join('')+'</div>';
-    h+='<div class="card"><div class="bhead"><b>🏁 کارنامه فصل‌ها</b><span class="lvl">۴۵ روزه</span></div><div class="statgrid"><div class="stat">🏆 قهرمانی<b>'+(S.stats?.seasonWins||0)+'</b></div><div class="stat">🌟 تاپ ۱۰<b>'+(S.stats?.seasonTop10||0)+'</b></div><div class="stat">📅 حضور<b>'+(S.stats?.seasonParticipations||0)+'</b></div></div>'+(S.pastSeasons?.length?S.pastSeasons.map(x=>'<div class="q">فصل '+x.season+' • '+(x.rank?'رتبه #'+x.rank+' از '+x.total:'بدون رتبه')+' • '+safeHtml(x.label)+'</div>').join(''):'<div class="q">هنوز فصلی به پایان نرسیده است.</div>')+'</div>';
+    h+='<div class="card"><div class="bhead"><b>🏁 کارنامه فصل‌ها</b><span class="lvl">۴۵ روزه</span></div><div class="statgrid"><div class="stat">🏆 قهرمانی<b>'+(S.stats?.seasonWins||0)+'</b></div><div class="stat">🌟 تاپ ۱۰<b>'+(S.stats?.seasonTop10||0)+'</b></div><div class="stat">📅 حضور<b>'+(S.stats?.seasonParticipations||0)+'</b></div></div>'+(S.pastSeasons?.length?S.pastSeasons.map(x=>'<div class="q">فصل '+x.season+' • '+(x.rank?'رتبه #'+x.rank+' از '+x.total:'بدون رتبه')+' • '+safeHtml(x.label)+'</div>').join(''):'<div class="q">هنوز فصلی به پایان نرسیده است.</div>')+(S.accountAchievements?.length?'<div class="q"><b>🏅 افتخارات دائمی</b></div>'+S.accountAchievements.map(a=>'<div class="q">🏆 '+safeHtml(a.title)+' • فصل '+a.season+' • رتبه #'+a.rank+'</div>').join(''):'')+'</div>';
     h+='<button class="btn wide ghost" onclick="qTab=\'ach\';openSheet(\'quests\')">🏅 مشاهده همه دستاوردها</button>';
   }else{
     h+='<div class="card"><b>📜 معرفی</b><div class="q">'+safeHtml(prof.bio||(p?'این بازیکن هنوز توضیحی برای پروفایلش ثبت نکرده.':'این قلعه متعلق به یکی از فرمانروایان NPC جهان بازی است.'))+'</div></div>';
