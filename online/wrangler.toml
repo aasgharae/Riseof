@@ -11,7 +11,7 @@ TELEGRAM_WEBAPP_URL = "https://aasgharae.github.io/Riseof/"
 # DATABASE_URL, BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, SESSION_SECRET
 
 [triggers]
-crons = ["*/1 * * * *"]
+crons = ["*/1 * * * *", "*/5 * * * *"]
 
 [observability.logs]
 enabled = true
