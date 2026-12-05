@@ -19,7 +19,8 @@ export function createRiseApi(baseUrl) {
       sessionStorage.setItem(TOKEN_KEY,result.token);
       return result;
     },
-    me:()=>request("/api/me"),\n    adminOverview:()=>request("/api/admin/overview"),\n    adminAction:(action,payload={})=>request("/api/admin/action",{method:"POST",body:JSON.stringify({action,...payload})}),
+    me:()=>request("/api/me"),
+    adminOverview:()=>request("/api/admin/overview"),\n    adminAction:(action,payload={})=>request("/api/admin/action",{method:"POST",body:JSON.stringify({action,...payload})}),
     worlds:()=>request("/api/worlds"),
     snapshot:(world="main")=>request("/api/game/snapshot?world="+encodeURIComponent(world)),
     importLegacyState:(state,world="main")=>request("/api/game/state/import",{method:"POST",body:JSON.stringify({world,state})}),
