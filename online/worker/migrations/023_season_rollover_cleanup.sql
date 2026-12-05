@@ -141,6 +141,7 @@ BEGIN
   -- Remove season-only battle history, movement, and idempotency receipts.
   DELETE FROM game_battle_reports WHERE world_id=p_world_id;
   GET DIAGNOSTICS v_reports = ROW_COUNT;
+  DELETE FROM notification_outbox;
   DELETE FROM marches WHERE world_id=p_world_id;
   DELETE FROM npc_player_marches WHERE world_id=p_world_id;
   DELETE FROM npc_marches WHERE world_id=p_world_id;
