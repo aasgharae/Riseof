@@ -52,7 +52,8 @@ test("displayed package prices exactly match server-side prices", () => {
   for (const [resource, packs] of Object.entries(prices)) {
     for (const [amount, price] of packs) {
       assert.match(app, new RegExp("key:'"+resource+"'.*?amount:"+amount+",price:"+price));
-      assert.match(migration, new RegExp("WHEN '"+resource+"' THEN CASE p_amount WHEN "+amount+" THEN "+price));
+      const serverPriceLine = migration.split("\n").find(line => line.includes("WHEN '"+resource+"' THEN"));
+      assert.ok(serverPriceLine?.includes("WHEN "+amount+" THEN "+price), "server price mismatch: "+resource+" "+amount);
     }
   }
 });
