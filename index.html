@@ -42,14 +42,16 @@
   try{tg&&tg.ready&&tg.ready();tg&&tg.expand&&tg.expand();}catch(e){}
   function showBootError(message){
     const node=document.querySelector('[data-online-message]');
-    if(node&&node.textContent.includes('در حال اتصال')) node.textContent=message;
+    if(node){node.hidden=false;node.textContent='خطای راه‌اندازی بازی: '+message;}
+    const gate=document.getElementById('onlineGate');
+    if(gate)gate.classList.add('has-error');
   }
   window.addEventListener('error',function(e){
-    if(e&&e.message) showBootError('بارگذاری فایل‌های بازی ناموفق بود؛ اتصال یا فایل‌های بازی را بررسی کن.');
+    if(e&&e.message) showBootError(e.message);
   });
   window.addEventListener('unhandledrejection',function(e){
     const reason=e&&e.reason;
-    showBootError('راه‌اندازی بازی ناموفق بود: '+(reason&&reason.message?reason.message:'خطای ناشناخته'));
+    showBootError(reason&&reason.message?reason.message:String(reason||'خطای ناشناخته'));
   });
 })();
-</script><script type="module" src="app.js?v=boot-diagnostics-20261206d"></script></body></html>
+</script><script type="module" src="app.js?v=boot-error-visible-20261206e"></script></body></html>
