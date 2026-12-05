@@ -26,12 +26,20 @@ CREATE TABLE IF NOT EXISTS account_achievements (
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
   achievement_key text NOT NULL,
   title text NOT NULL,
+  display_name text NOT NULL,
   rank integer NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(user_id, season_id, achievement_key)
 );
 CREATE INDEX IF NOT EXISTS idx_account_achievements_user
   ON account_achievements(user_id, created_at DESC);
+
+-- Preserve special honors from seasons that ended before this migration.
+INSERT INTO account_achievements(user_id,season_id,achievement_key,title,display_name,rank,created_at)
+SELECT p.user_id,h.season_id,'season-honor:'||h.title,h.title,p.display_name,h.rank,h.created_at
+FROM season_honors h
+JOIN players p ON p.id=h.player_id
+ON CONFLICT DO NOTHING;
 
 CREATE OR REPLACE FUNCTION rise_finalize_season(
   p_world_id uuid,
@@ -92,13 +100,14 @@ BEGIN
   GET DIAGNOSTICS v_winners = ROW_COUNT;
 
   -- Copy special season honors to the permanent account achievement ledger.
-  INSERT INTO account_achievements(user_id,season_id,achievement_key,title,rank,created_at)
-  SELECT p.user_id,h.season_id,'season-honor:'||h.title,h.title,h.rank,h.created_at
+  INSERT INTO account_achievements(user_id,season_id,achievement_key,title,display_name,rank,created_at)
+  SELECT p.user_id,h.season_id,'season-honor:'||h.title,h.title,p.display_name,h.rank,h.created_at
   FROM season_honors h
   JOIN players p ON p.id=h.player_id
   WHERE h.season_id=p_season_id
   ON CONFLICT DO NOTHING;
   GET DIAGNOSTICS v_achievements = ROW_COUNT;
+  DELETE FROM season_honors WHERE season_id=p_season_id;
 
   -- Remove all season-scoped social and communication data.
   DELETE FROM chat_messages WHERE world_id=p_world_id;
