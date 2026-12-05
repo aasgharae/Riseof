@@ -1460,6 +1460,7 @@ async function syncOnlineProgress(){
 async function syncHospitalOnline(){
   return syncOnlineProgress();
 }
+setInterval(()=>{if(ONLINE?.api)syncOnlineProgress();},30000);
 function reconcileOnlineArmy(serverTroops){
   if(!serverTroops||typeof serverTroops!=='object')return;
   const local=onlineOwnedArmy(),ids=new Set([...Object.keys(local),...Object.keys(serverTroops)]);

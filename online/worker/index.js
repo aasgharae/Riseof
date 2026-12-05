@@ -1306,6 +1306,7 @@ export default {
         const expected=Number(body.expectedStateVersion);
         if(!Number.isSafeInteger(expected)||expected<1)return json({error:"invalid_state_version"},400,cors);
         const sql=neon(env.DATABASE_URL);
+        await sql.query("SELECT rise_settle_resources($1::uuid,$2::text)",[user.id,world]);
         const rows=await sql.query(
           "SELECT p.id::text AS player_id,p.state FROM players p JOIN worlds w ON w.id=p.world_id "+
           "WHERE p.user_id=$1::uuid AND w.slug=$2 AND w.status='active' LIMIT 1",
