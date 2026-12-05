@@ -35,7 +35,7 @@ try {
   }
   throw error;
 }
-window.__RISE_PLAYER_ID__ = ONLINE.player.id;
+window.__RISE_PLAYER_ID__ = ONLINE.player.id;\nONLINE.api.adminOverview().then(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=false;}).catch(()=>{});
 setPlayerStorageId(ONLINE.player.id);
 let S=load();const $=id=>document.getElementById(id);
 if(ONLINE?.api?.seasonWinners){
@@ -246,7 +246,7 @@ function updBadges(){
   const en=$('res-energy');if(en&&S.energy)en.innerHTML='<img src="assets/ui/energy.svg" alt="">'+S.energy.v+'/'+ENERGY.max;
   const qb=document.querySelector('#dock [data-act=quests] .badge'),ab=document.querySelector('#dock [data-act=attack] .badge'),al=$('alertBar');
   const n=countClaimable(S);if(qb){qb.hidden=!n;qb.textContent=n;}
-  const inc=S.incoming||[];if(ab){ab.hidden=!inc.length;ab.textContent=inc.length;}
+  const inc=S.incoming||[];notifyNewIncoming(inc.length);if(ab){ab.hidden=!inc.length;ab.textContent=inc.length;}
   const mb=document.querySelector('#dock [data-act=msgs] .badge');
   if(mb){const rd=S.msgRead||{rep:0,sys:0};
     const u=totalUnread(S)+unreadClan(S)+(S.log||[]).filter(l=>l.t>rd.rep).length+(S.sysMsgs||[]).filter(m=>m.t>rd.sys).length+(S.unreadOnlineBattleReports||[]).length;
@@ -1257,19 +1257,101 @@ function safeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 
 const RISE_SETTINGS_KEY='rise_settings_v1_'+String(ONLINE?.user?.id||ONLINE?.player?.id||'guest');
 function readRiseSettings(){const defaults={sound:true,vibration:true,notifications:true,mapQuality:'high'};try{return {...defaults,...JSON.parse(localStorage.getItem(RISE_SETTINGS_KEY)||'{}')};}catch{return defaults;}}
+function applyRiseSettings(v){
+  R._res=v.mapQuality==='low'?2:4;
+  R._bakeTerrain();
+  if(window.__RISE_MAP_RENDERER__)window.__RISE_MAP_RENDERER__.resolution=R._res;
+}
 function renderSettings(){
  const B=$('sheetBody');if(!B)return;const v=readRiseSettings();
- B.innerHTML='<div class="card hero"><div class="bhead">⚙️ <b>تنظیمات بازی</b></div><div class="q">این گزینه‌ها فعلاً روی همین دستگاه ذخیره می‌شوند.</div>'
- +[['sound','🔊 صدای بازی','صداهای رابط بازی'],['vibration','📳 لرزش','بازخورد لمسی'],['notifications','🔔 اعلان‌ها','اعلان‌های داخل بازی']].map(([k,l,d])=>'<label class="setting-row"><span><b>'+l+'</b><small>'+d+'</small></span><input type="checkbox" '+(v[k]?'checked':'')+' onchange="setRiseSetting(\''+k+'\',this.checked)"></label>').join('')
- +'<div class="q">کیفیت نقشه</div><div class="seg"><button class="'+(v.mapQuality==='low'?'on':'')+'" onclick="setRiseSetting(\'mapQuality\',\'low\')">سبک</button><button class="'+(v.mapQuality==='high'?'on':'')+'" onclick="setRiseSetting(\'mapQuality\',\'high\')">بالا</button></div><div class="q">زبان: فارسی</div><button class="btn sm ghost" onclick="resetRiseSettings()">بازگردانی تنظیمات اولیه</button></div>';
+ const notif=typeof Notification==='undefined'?'اعلان سیستمی در این مرورگر پشتیبانی نمی‌شود':(Notification.permission==='granted'?'مجوز اعلان فعال است':Notification.permission==='denied'?'مجوز اعلان در مرورگر مسدود است':'برای اعلان بیرون از بازی، هنگام فعال‌سازی اجازه بده');
+ B.innerHTML='<div class="card hero"><div class="bhead">⚙️ <b>تنظیمات بازی</b></div><div class="q">تنظیمات روی همین دستگاه ذخیره می‌شوند و بلافاصله اعمال می‌شوند.</div>'
+ +[['sound','🔊 صدای رابط','صدای کوتاه هنگام لمس دکمه‌ها'],['vibration','📳 لرزش','بازخورد لمسی کوتاه روی دستگاه‌های پشتیبانی‌شده'],['notifications','🔔 اعلان حمله','اعلان حمله هنگام خارج بودن از بازی']].map(([k,l,d])=>'<label class="setting-row"><span><b>'+l+'</b><small>'+d+'</small></span><input type="checkbox" '+(v[k]?'checked':'')+' onchange="setRiseSetting(\''+k+'\',this.checked)"></label>').join('')
+ +'<div class="q">کیفیت نقشه</div><div class="seg"><button class="'+(v.mapQuality==='low'?'on':'')+'" onclick="setRiseSetting(\'mapQuality\',\'low\')">سبک‌تر</button><button class="'+(v.mapQuality==='high'?'on':'')+'" onclick="setRiseSetting(\'mapQuality\',\'high\')">جزئیات بالا</button></div><div class="q">'+safeHtml(notif)+'</div><button class="btn sm ghost" onclick="resetRiseSettings()">بازگردانی تنظیمات اولیه</button></div>';
 }
-window.setRiseSetting=(key,value)=>{if(!['sound','vibration','notifications','mapQuality'].includes(key))return;const v=readRiseSettings();v[key]=value;localStorage.setItem(RISE_SETTINGS_KEY,JSON.stringify(v));toast('تنظیمات ذخیره شد');};
-window.resetRiseSettings=()=>{localStorage.removeItem(RISE_SETTINGS_KEY);renderSettings();toast('تنظیمات اولیه بازگردانی شد');};
+window.setRiseSetting=async(key,value)=>{
+  if(!['sound','vibration','notifications','mapQuality'].includes(key))return;
+  const v=readRiseSettings();v[key]=value;
+  if(key==='notifications'&&value&&typeof Notification!=='undefined'&&Notification.permission==='default'){
+    try{await Notification.requestPermission();}catch{}
+  }
+  localStorage.setItem(RISE_SETTINGS_KEY,JSON.stringify(v));applyRiseSettings(v);renderSettings();toast('تنظیمات ذخیره و اعمال شد');
+};
+window.resetRiseSettings=()=>{localStorage.removeItem(RISE_SETTINGS_KEY);const v=readRiseSettings();applyRiseSettings(v);renderSettings();toast('تنظیمات اولیه بازگردانی شد');};
+let riseAudioContext=null,lastIncomingAlertCount=(S.incoming||[]).length;
+document.addEventListener('click',event=>{
+  const target=event.target?.closest?.('button,.map-action');if(!target)return;
+  const settings=readRiseSettings();
+  if(settings.vibration&&navigator.vibrate)try{navigator.vibrate(10);}catch{}
+  if(settings.sound){
+    try{
+      const Audio=window.AudioContext||window.webkitAudioContext;
+      if(Audio){riseAudioContext=riseAudioContext||new Audio();if(riseAudioContext.state==='suspended')riseAudioContext.resume();
+        const osc=riseAudioContext.createOscillator(),gain=riseAudioContext.createGain();
+        osc.type='sine';osc.frequency.value=640;gain.gain.setValueAtTime(0.025,riseAudioContext.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001,riseAudioContext.currentTime+0.035);
+        osc.connect(gain);gain.connect(riseAudioContext.destination);osc.start();osc.stop(riseAudioContext.currentTime+0.04);}
+    }catch{}
+  }
+},true);
+function notifyNewIncoming(count){
+  if(count<=lastIncomingAlertCount)return;
+  lastIncomingAlertCount=count;
+  const v=readRiseSettings();
+  if(!v.notifications||!document.hidden||typeof Notification==='undefined'||Notification.permission!=='granted')return;
+  try{new Notification('هشدار حمله در RISE',{body:'یک لشکر به سمت قلعه شما در حرکت است.',tag:'rise-incoming'});}catch{}
+}
 function renderAdminHub(){
- const B=$('sheetBody');if(!B)return;const uid=String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'');
- if(uid!=='237446410'){B.innerHTML='<div class="card">⛔ این بخش فقط برای مالک بازی است.</div>';return;}
- B.innerHTML='<div class="card hero"><div class="bhead">🛡 <b>مرکز مدیریت RISE</b></div><div class="q">این بخش راهنمای دستورات امن سمت سرور است؛ هیچ تغییر مدیریتی در دیتابیس از داخل مرورگر انجام نمی‌شود.</div><div class="q"><b>دستورات ربات در گفتگوی خصوصی:</b><br><code>/helpadmin</code> راهنما<br><code>/player PLAYER_ID</code> اطلاعات بازیکن<br><code>/gold 1000 PLAYER_ID</code> افزودن سکه<br><code>/resource wood 5000 PLAYER_ID</code> افزودن منبع<br><code>/ban PLAYER_ID</code> مسدودسازی<br><code>/unban PLAYER_ID</code> رفع مسدودی<br><code>/audit 10</code> گزارش عملیات</div><div class="q">پایان فصل و عملیات حساس فقط از مسیرهای کنترل‌شده سمت سرور انجام می‌شوند.</div><button class="btn" onclick="window.open(\'https://t.me/rise_of_clans_bot\',\'_blank\')">رفتن به ربات مدیریت</button></div>';
+ const B=$('sheetBody');if(!B)return;
+ B.innerHTML='<div class="card">در حال دریافت اطلاعات امن مدیریت…</div>';
+ ONLINE.api.adminOverview().then(data=>{
+   window.__RISE_ADMIN_DATA__=data;
+   const players=data.players||[],audit=data.audit||[];
+   const playerCards=players.map(p=>{
+     const id=String(p.player_id||''),name=safeHtml(p.display_name||'فرمانروا'),res=p.resources||{};
+     const banned=!!p.is_banned;
+     return '<div class="admrow"><div class="trow"><b>'+name+'</b><span class="tpow">'+(banned?'⛔ مسدود':'فعال')+'</span></div>'
+       +'<div class="q">شناسه: <code>'+safeHtml(id)+'</code> • تلگرام: '+safeHtml(p.telegram_id||'—')+' • سکه: '+fmt(Number(p.gold)||0)+'</div>'
+       +'<div class="q">🌾 '+fmt(Number(res.food)||0)+' • 🪵 '+fmt(Number(res.wood)||0)+' • 🪨 '+fmt(Number(res.stone)||0)+' • ⛓ '+fmt(Number(res.iron)||0)+' • ⚔ '+fmt(Number(p.leaderboard?.power)||0)+'</div>'
+       +'<div class="row"><input id="adm-amount-'+id+'" class="qin" type="number" min="1" max="1000000000" value="1000" aria-label="مقدار هدیه">'
+       +'<select id="adm-resource-'+id+'" class="qin"><option value="gold">🪙 سکه</option><option value="food">🌾 غذا</option><option value="wood">🪵 چوب</option><option value="stone">🪨 سنگ</option><option value="iron">⛓ آهن</option></select>'
+       +'<button class="btn sm gold" onclick="adminGrant(\''+id+'\')">هدیه</button>'
+       +(banned?'<button class="btn sm" onclick="adminPlayerAction(\'unban_player\',\''+id+'\')">رفع مسدودی</button>':'<button class="btn sm ghost" onclick="adminPlayerAction(\'ban_player\',\''+id+'\')">مسدودسازی</button>')
+       +'</div></div>';
+   }).join('');
+   const auditHtml=audit.map(x=>'<div class="logrow"><b>'+safeHtml(x.action)+'</b><span>'+safeHtml(x.display_name||x.details?.telegram_id||'—')+'</span><time>'+new Date(x.created_at).toLocaleString('fa-IR')+'</time></div>').join('')||'<div class="q">هنوز عملیاتی ثبت نشده است.</div>';
+   const adminTools=data.owner?'<div class="card"><b>مدیریت دسترسی مدیرها</b><div class="row"><input id="adminTelegramId" class="qin" inputmode="numeric" placeholder="شناسه تلگرام مدیر"><button class="btn sm" onclick="adminManageAccess(\'add_admin\')">افزودن مدیر</button><button class="btn sm ghost" onclick="adminManageAccess(\'remove_admin\')">حذف مدیر</button></div><div class="q">تغییر مدیرها فقط در اختیار مالک بازی است.</div></div>':'';
+   B.innerHTML='<div class="card hero"><div class="bhead">🛡 <b>مرکز مدیریت RISE</b></div><div class="q">اتصال زنده به سرور • '+players.length+' بازیکنِ اخیر (حداکثر ۱۰۰ مورد)</div><button class="btn sm ghost" onclick="adminRefresh()">↻ تازه‌سازی</button></div>'
+     +adminTools+'<div class="card"><b>بازیکنان</b><input id="adminSearch" class="sinput" placeholder="جستجو با نام، شناسه بازیکن یا تلگرام" oninput="adminFilterPlayers()"><div id="adminPlayers">'+playerCards+'</div></div>'
+     +'<div class="card"><b>گزارش عملیات مدیریتی</b>'+auditHtml+'</div>';
+ }).catch(error=>{
+   B.innerHTML='<div class="card danger">⛔ دریافت پنل مدیریت ناموفق بود: '+safeHtml(error.message||'دسترسی ندارید')+'</div><button class="btn sm ghost" onclick="adminRefresh()">تلاش دوباره</button>';
+ });
 }
+window.adminRefresh=()=>renderAdminHub();
+window.adminFilterPlayers=()=>{
+ const q=String($('adminSearch')?.value||'').trim().toLowerCase();
+ document.querySelectorAll('#adminPlayers .admrow').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));
+};
+window.adminGrant=async id=>{
+ const amount=Number($('adm-amount-'+id)?.value),resource=$('adm-resource-'+id)?.value||'gold';
+ if(!Number.isSafeInteger(amount)||amount<1||amount>1000000000)return toast('مقدار باید بین ۱ تا یک میلیارد باشد');
+ if(!confirm('هدیه '+fmt(amount)+' واحد '+resource+' به این بازیکن ثبت شود؟'))return;
+ try{await ONLINE.api.adminAction(resource==='gold'?'grant_gold':'grant_resource',{playerId:id,amount,resource});toast('هدیه با موفقیت در سرور ثبت شد');renderAdminHub();}
+ catch(e){toast('خطا: '+(e.message||'عملیات انجام نشد'));}
+};
+window.adminPlayerAction=async(action,id)=>{
+ if(!confirm(action==='ban_player'?'این بازیکن مسدود شود؟':'مسدودیت این بازیکن برداشته شود؟'))return;
+ try{await ONLINE.api.adminAction(action,{playerId:id});toast('وضعیت بازیکن به‌روزرسانی شد');renderAdminHub();}
+ catch(e){toast('خطا: '+(e.message||'عملیات انجام نشد'));}
+};
+window.adminManageAccess=async action=>{
+ const telegramId=String($('adminTelegramId')?.value||'').trim();
+ if(!/^\d{5,20}$/.test(telegramId))return toast('شناسه تلگرام معتبر وارد کن');
+ if(!confirm(action==='add_admin'?'این شناسه مدیر شود؟':'دسترسی این مدیر حذف شود؟'))return;
+ try{await ONLINE.api.adminAction(action,{telegramId});toast('دسترسی مدیر به‌روزرسانی شد');renderAdminHub();}
+ catch(e){toast('خطا: '+(e.message||'عملیات انجام نشد'));}
+};
 function renderProfile(){
   const B=$('sheetBody');if(!B)return;
   const self=!profileTargetTribeId&&!profileTargetId;
