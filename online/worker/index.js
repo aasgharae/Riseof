@@ -1930,6 +1930,7 @@ export default {
           return json({ error: "valid_request_id_required" }, 400, cors);
         }
         const sql = neon(env.DATABASE_URL);
+        await sql.query("SELECT rise_settle_resources($1::uuid,$2::text)",[user.id,world]);
         const rows = await sql.query(
           "SELECT rise_apply_command($1::uuid,$2::text,$3::uuid,$4::text,$5::jsonb) AS result",
           [user.id, world, requestId, action, JSON.stringify(body.payload || {})]
