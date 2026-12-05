@@ -1472,7 +1472,9 @@ export default {
             healing:current.healing||[]
           },false);
         }catch(error){return json({error:error.message||"invalid_player_state"},400,cors);}
-        // Resource balances, mine levels and timed queues are server-owned.
+        // Resource balances, mine levels, timed queues and castle position are server-owned.
+        // Castle coordinates may only change through /api/game/profile/castle-position.
+        next.homePos=current.homePos;
         next.resources=current.resources||{};
         next.buildings=current.buildings||next.buildings;
         next.upgrades=current.upgrades||[];
