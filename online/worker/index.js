@@ -102,6 +102,11 @@ async function homeBattleFx(sql,playerId,state,key) {
   const view={...(state||{}),marches:busy.map(row=>({cmd:row.command_id}))};
   return homeFx(view,key);
 }
+async function homeBattleFxSet(sql,playerId,state) {
+  const busy=await sql.query("SELECT command_id FROM marches WHERE attacker_player_id=$1::uuid AND command_id IS NOT NULL AND status IN ('traveling','returning')",[playerId]);
+  const view={...(state||{}),marches:busy.map(row=>({cmd:row.command_id}))};
+  return {home:homeFx(view,"home"),loss:homeFx(view,"loss"),heal:homeFx(view,"heal")};
+}
 function cleanHospitalState(input,state={}) {
   const cap=hospitalCap(Number((state.buildings||[]).find(b=>b.type==="hospital")?.level)||0);
   const allowed=new Set(Object.keys(TROOPS));
@@ -547,10 +552,10 @@ async function settleDueNpcRaids(env) {
       if(!rows.length){await sql.query("UPDATE npc_player_marches SET status='cancelled',locked_until=NULL WHERE id=$1::uuid",[m.id]);continue;}
       const march={...m,...rows[0]},defenderState=march.state||{},defArmy=effectiveArmy(defenderState);
       const wall=(Array.isArray(defenderState.buildings)?defenderState.buildings:[]).find(b=>b.type==="wall");
-      const defenderHome=await homeBattleFx(sql,march.target_player_id,defenderState,"home"),defenderLossBonus=await homeBattleFx(sql,march.target_player_id,defenderState,"loss");
+      const defenderFx=await homeBattleFxSet(sql,march.target_player_id,defenderState);
       const npcArmy=cleanArmy(march.army||{},{allowSpy:false});
-      const result=resolveClash({attacker:{army:npcArmy,counter:counterMult},defender:{army:defArmy,wall:Number(wall?.level)||0,mods:{home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)},counter:counterMult}});
-      const defenderWounds=addBattleWounds(defenderState,result.defenderLosses,await homeBattleFx(sql,march.target_player_id,defenderState,"heal"));
+      const result=resolveClash({attacker:{army:npcArmy,counter:counterMult},defender:{army:defArmy,wall:Number(wall?.level)||0,mods:{home:defenderFx.home,lossMul:Math.max(.1,1-defenderFx.loss)},counter:counterMult}});
+      const defenderWounds=addBattleWounds(defenderState,result.defenderLosses,defenderFx.heal);
       const nextState=writeArmyState(defenderWounds.state,result.defenderSurvivors,true);
       const returned={...(march.garrison||{})};
       for(const [kind,count] of Object.entries(result.attackerSurvivors))returned[kind]=(Number(returned[kind])||0)+count;
@@ -601,8 +606,12 @@ const launchNpcRaids=env=>forEachActiveWorld(env,launchNpcRaidsInWorld);
 const launchNpcTribeWars=env=>forEachActiveWorld(env,launchNpcTribeWarsInWorld);
 async function launchNpcRaidsInWorld(env,worldId) {
   const sql=neon(env.DATABASE_URL);
-  await sql.query("INSERT INTO npc_ai_world_state(world_id,next_launch_at) VALUES($1::uuid,now()) ON CONFLICT(world_id) DO NOTHING",[worldId]);
-  const gate=await sql.query("UPDATE npc_ai_world_state SET next_launch_at=now()+interval '10 minutes' WHERE world_id=$1::uuid AND next_launch_at<=now() RETURNING world_id",[worldId]);
+  const gate=await sql.query(
+    "INSERT INTO npc_ai_world_state(world_id,next_launch_at) VALUES($1::uuid,now()+interval '10 minutes') "+
+    "ON CONFLICT(world_id) DO UPDATE SET next_launch_at=now()+interval '10 minutes' "+
+    "WHERE npc_ai_world_state.next_launch_at<=now() RETURNING world_id",
+    [worldId]
+  );
   if(!gate.length)return 0;
   const candidates=await sql.query(
     "SELECT n.world_id::text,n.id,n.name,n.x,n.y,n.garrison,n.ai_state,p.id::text AS player_id,p.state AS player_state,p.display_name,u.telegram_id::text AS telegram_id "+
@@ -730,30 +739,44 @@ async function launchNpcTribeWarsInWorld(env,worldId) {
 async function rebuildCapturedNpcSettlements(env) {
   const sql=neon(env.DATABASE_URL);
   const rows=await sql.query("SELECT world_id::text,id,rebuild_initial,rebuild_target,rebuild_started_at FROM npc_settlements WHERE owner_player_id IS NOT NULL AND rebuild_started_at IS NOT NULL ORDER BY rebuild_started_at LIMIT 100");
+  const updates=[];
   for(const row of rows){
     const started=new Date(row.rebuild_started_at).getTime(),ratio=Math.min(1,Math.max(0,(Date.now()-started)/(6*60*60*1000)));
     const initial=cleanArmy(row.rebuild_initial||{},{allowSpy:false}),target=cleanArmy(row.rebuild_target||{},{allowSpy:false}),rebuilt={};
     for(const kind of new Set([...Object.keys(initial),...Object.keys(target)])){
       const count=Math.max(Number(initial[kind])||0,Math.floor((Number(target[kind])||0)*ratio));if(count>0)rebuilt[kind]=count;
     }
-    await sql.query("UPDATE npc_settlements SET garrison=$4::jsonb,rebuild_started_at=CASE WHEN $5::boolean THEN NULL ELSE rebuild_started_at END,rebuild_initial=CASE WHEN $5::boolean THEN '{}'::jsonb ELSE rebuild_initial END,rebuild_target=CASE WHEN $5::boolean THEN '{}'::jsonb ELSE rebuild_target END,updated_at=now() WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NOT NULL AND rebuild_started_at=$3::timestamptz",
-      [row.world_id,row.id,row.rebuild_started_at,JSON.stringify(rebuilt),ratio>=1]);
+    updates.push({world_id:row.world_id,id:String(row.id),started_at:row.rebuild_started_at,garrison:rebuilt,complete:ratio>=1});
   }
+  if(!updates.length)return;
+  await sql.query(
+    "WITH batch AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(world_id uuid,id text,started_at timestamptz,garrison jsonb,complete boolean)) "+
+    "UPDATE npc_settlements n SET garrison=b.garrison,rebuild_started_at=CASE WHEN b.complete THEN NULL ELSE n.rebuild_started_at END,"+
+    "rebuild_initial=CASE WHEN b.complete THEN '{}'::jsonb ELSE n.rebuild_initial END,rebuild_target=CASE WHEN b.complete THEN '{}'::jsonb ELSE n.rebuild_target END,updated_at=now() "+
+    "FROM batch b WHERE n.world_id=b.world_id AND n.id=b.id AND n.owner_player_id IS NOT NULL AND n.rebuild_started_at=b.started_at",
+    [JSON.stringify(updates)]
+  );
 }
 
 async function respawnDueNpcSettlements(env) {
   const sql=neon(env.DATABASE_URL);
   const due=await sql.query("SELECT world_id::text,id,level FROM npc_settlements WHERE owner_player_id IS NULL AND respawn_at<=now() ORDER BY respawn_at LIMIT 3");
+  const updates=[];
   for(const row of due) {
     const level=Math.min(30,Math.max(1,Number(row.level)||1)+1);
     const suffix=Number(String(row.id).slice(1))||0,rng=makeRng((0x73a91+suffix*3571+level*31)>>>0);
     const garrison=genGarrison(level,rng),lv=Math.pow(level,1.45);
     const loot={food:Math.floor(220*lv*(.8+rng()*.5)),wood:Math.floor(180*lv*(.8+rng()*.5)),
       stone:Math.floor(140*lv*(.8+rng()*.5)),iron:Math.floor(90*lv*(.8+rng()*.5))};
-    await sql.query("UPDATE npc_settlements SET level=$3,wall=floor($3/4.0)::int,garrison=$4::jsonb,loot=$5::jsonb,respawn_at=NULL,updated_at=now() "+
-      "WHERE world_id=$1::uuid AND id=$2 AND owner_player_id IS NULL AND respawn_at<=now()",
-      [row.world_id,row.id,level,JSON.stringify(garrison),JSON.stringify(loot)]);
+    updates.push({world_id:row.world_id,id:String(row.id),level,garrison,loot});
   }
+  if(!updates.length)return;
+  await sql.query(
+    "WITH batch AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(world_id uuid,id text,level integer,garrison jsonb,loot jsonb)) "+
+    "UPDATE npc_settlements n SET level=b.level,wall=floor(b.level/4.0)::int,garrison=b.garrison,loot=b.loot,respawn_at=NULL,updated_at=now() "+
+    "FROM batch b WHERE n.world_id=b.world_id AND n.id=b.id AND n.owner_player_id IS NULL AND n.respawn_at<=now()",
+    [JSON.stringify(updates)]
+  );
 }
 
 async function regrowFreeNpcs(env){
@@ -761,11 +784,19 @@ async function regrowFreeNpcs(env){
   const rows=await sql.query("SELECT n.world_id::text,n.id,n.level,n.garrison,COALESCE(NULLIF(n.ai_state->>'regrowAt','')::timestamptz,n.updated_at) AS last,w.season_started_at FROM npc_settlements n JOIN worlds w ON w.id=n.world_id "+
     "WHERE n.owner_player_id IS NULL AND n.respawn_at IS NULL AND w.status='active' AND COALESCE(NULLIF(n.ai_state->>'regrowAt','')::timestamptz,n.updated_at)<now()-interval '15 minutes' "+
     "AND NOT EXISTS(SELECT 1 FROM npc_player_marches m WHERE m.world_id=n.world_id AND m.npc_id=n.id AND m.status='traveling') ORDER BY 5 LIMIT 80",[]);
+  const updates=[];
   for(const r of rows){
     const idx=Number(String(r.id).replace(/^t/,""))||0,level=Number(r.level)||1,base=genGarrison(level,makeRng((0x51f15e+idx*7919+level*17)>>>0));
     const hours=Math.min(12,(Date.now()-new Date(r.last).getTime())/3600e3),next=regrow(r.garrison||{},base,hours,seasonDay(r.season_started_at));
-    await sql.query("UPDATE npc_settlements SET garrison=$3::jsonb,ai_state=jsonb_set(COALESCE(ai_state,'{}'::jsonb),'{regrowAt}',to_jsonb(now()::text),true) WHERE world_id=$1::uuid AND id=$2 AND garrison=$4::jsonb",[r.world_id,r.id,JSON.stringify(next),JSON.stringify(r.garrison||{})]);
+    updates.push({world_id:r.world_id,id:String(r.id),garrison:r.garrison||{},next_garrison:next});
   }
+  if(!updates.length)return;
+  await sql.query(
+    "WITH batch AS (SELECT * FROM jsonb_to_recordset($1::jsonb) AS x(world_id uuid,id text,garrison jsonb,next_garrison jsonb)) "+
+    "UPDATE npc_settlements n SET garrison=b.next_garrison,ai_state=jsonb_set(COALESCE(n.ai_state,'{}'::jsonb),'{regrowAt}',to_jsonb(now()::text),true) "+
+    "FROM batch b WHERE n.world_id=b.world_id AND n.id=b.id AND n.garrison=b.garrison",
+    [JSON.stringify(updates)]
+  );
 }
 function regarrison(id,level){
   const idx=Number(String(id).replace(/^t/,""))||0,rng=makeRng((0x51f15e+idx*7919+level*17)>>>0),lv=Math.pow(level,1.45);
@@ -1165,7 +1196,7 @@ async function archivePendingChatMessages(env) {
   if (!target.length || !target[0].value) return;
 
   const claimed = await sql.query(
-    "WITH picked AS (SELECT id FROM chat_messages WHERE archived_at IS NULL AND (archive_claimed_at IS NULL OR archive_claimed_at < now()-interval '10 minutes') ORDER BY id ASC LIMIT 20 FOR UPDATE SKIP LOCKED) " +
+    "WITH picked AS (SELECT id FROM chat_messages WHERE archived_at IS NULL AND (archive_claimed_at IS NULL OR archive_claimed_at < now()-interval '10 minutes') ORDER BY id ASC LIMIT 5 FOR UPDATE SKIP LOCKED) " +
     "UPDATE chat_messages m SET archive_claimed_at=now() FROM picked WHERE m.id=picked.id " +
     "RETURNING m.id,m.sender_player_id::text AS sender_id,m.recipient_player_id::text AS recipient_id,m.clan_id::text AS clan_id,m.body,m.created_at"
   );
@@ -1205,7 +1236,12 @@ async function archivePendingChatMessages(env) {
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
+    // Keep chat archival in its own invocation so its DB/Telegram subrequests
+    // cannot consume the game engine's per-invocation subrequest budget.
+    if (controller.cron === "*/5 * * * *") {
+      ctx.waitUntil(archivePendingChatMessages(env).catch(error => console.error("chat_archive_cron_failed", error?.message || error)));
+      return;
+    }
     ctx.waitUntil(runEngineTick(env).catch(error => console.error("engine_cron_failed", error?.message || error)));
   },
   async fetch(request, env, ctx) {
