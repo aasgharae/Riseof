@@ -231,12 +231,48 @@ async function spendOnlineGold(amount,reason){
 }
 
 // ================= UPGRADES =================
-window.upg=(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
+window.upg=async(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
   if(b.level>=MAX_LEVEL)return toast('به بیشینه سطح رسید');
+  if(ONLINE?.api){
+    const pending=window.__RISE_UPGRADE_PENDING__||(window.__RISE_UPGRADE_PENDING__=new Set());
+    if(pending.has(id))return;
+    pending.add(id);
+    try{
+      // Online upgrades must be charged, queued and timed by the authoritative server.
+      const result=await ONLINE.api.upgrade(id,'main');
+      const remote=result?.snapshot?.state;
+      if(!remote)throw new Error('upgrade_state_missing');
+      serverState=remote;
+      S=hydrateOnlinePlayerState(S,remote);window.__S=S;R.setState(S);save(S);
+      updTop();renderSheet();
+      toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' در سرور ثبت شد');
+    }catch(error){
+      let recovered=false;
+      try{
+        const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+        if(remote){
+          const currentBuilding=(remote.buildings||[]).find(x=>x.id===id);
+          recovered=(remote.upgrades||[]).some(x=>x.id===id)||Number(currentBuilding?.level)>Number(b.level);
+          serverState=remote;
+          S=hydrateOnlinePlayerState(S,remote);window.__S=S;R.setState(S);save(S);
+          updTop();renderSheet();
+        }
+      }catch(refreshError){console.warn('online_upgrade_reconcile_failed',refreshError?.message||refreshError);}
+      if(recovered)toast('⚒ ارتقا در سرور ثبت شده و وضعیت بازی بازیابی شد');
+      else{
+        const code=error?.payload?.error||error?.message||'upgrade_failed';
+        const messages={insufficient_resources:'منابع کافی نیست',building_busy:'این ساختمان در حال ارتقاست',
+          building_max_level:'ساختمان به بیشترین سطح رسیده',building_not_found:'ساختمان در سرور پیدا نشد'};
+        toast('ارتقا ثبت نشد: '+(messages[code]||code));
+        console.warn('online_upgrade_failed',code);
+      }
+    }finally{pending.delete(id);}
+    return;
+  }
   const c=upgradeCost(b.type,b.level);if(!canPay(c))return toast('منابع کافی نیست');
   if(S.upgrades.find(u=>u.id===id))return toast('این ساختمان در حال ارتقاست');
   pay(c);S.upgrades.push({id,type:b.type,left:upgradeTime(b.type,b.level),total:upgradeTime(b.type,b.level)});
-  save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
+  save(S);renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
 window.speedUp=async(id)=>{const u=S.upgrades.find(x=>x.id===id);if(!u)return;
   const cost=speedCost(u.left);const balance=await spendOnlineGold(cost,'speed_up');if(balance===null)return;S.resources.gold=balance;
   S.upgrades=S.upgrades.filter(x=>x.id!==id);const b=S.buildings.find(x=>x.id===id);if(b)b.level++;bump(S,'upgraded');
