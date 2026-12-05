@@ -77,3 +77,11 @@ test("resource pack prices are validated on the server, not trusted from the cli
   for (const amount of [50000,150000,500000]) assert.ok(migration.includes("WHEN "+amount+" THEN"));
   assert.match(worker,/rise_buy_resource_pack\(\$1::uuid,\$2::text,\$3::uuid,\$4::text,\$5::bigint\)/);
 });
+
+
+test("instant training computes its duration before charging gold", () => {
+  const fix = read("../worker/migrations/025_fix_instant_training_gold_cost.sql");
+  const duration = fix.indexOf("v_seconds := ceil(COALESCE((v_cost->>'time')::numeric,20)*power(v_count,0.7)/(1+v_level*0.22)*10);");
+  const instant = fix.indexOf("IF COALESCE((p_payload->>'instant')::boolean,false) THEN");
+  assert.ok(duration >= 0 && instant > duration, "training duration must be initialized before the instant branch");
+});
