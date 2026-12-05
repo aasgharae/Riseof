@@ -1,4 +1,4 @@
-import { createRiseApi } from "./api.js?v=resource-authority-shop-20261205a";
+import { createRiseApi } from "./api.js?v=admin-api-20261205b";
 
 const API_BASE = "https://rise-online-api.aasgharae.workers.dev";
 
