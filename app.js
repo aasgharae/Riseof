@@ -68,10 +68,22 @@ function onlineLegacyStatePayload(state){
 }
 function hydrateOnlinePlayerState(local,remote){
   if(!remote||Number(remote.stateVersion)<1)return local;
-  const preserve={tribes:local.tribes,sites:local.sites,respawns:local.respawns,npcMarches:local.npcMarches,
-    players:local.players,log:local.log,
-    clans:local.clans,chats:local.chats,unread:local.unread,sysMsgs:local.sysMsgs,pastSeasons:local.pastSeasons,
-    seasonsList:local.seasonsList,mySeason:local.mySeason,seasonHallOfFame:local.seasonHallOfFame};
+  const seasonChanged=!!remote.seasonResetAt&&String(remote.seasonResetAt)!==String(local.seasonResetAt||'');
+  const preserve={
+    tribes:local.tribes,sites:local.sites,respawns:local.respawns,
+    seasonHallOfFame:local.seasonHallOfFame,accountAchievements:local.accountAchievements,
+    ...(!seasonChanged?{
+      npcMarches:local.npcMarches,players:local.players,log:local.log,
+      clans:local.clans,chats:local.chats,unread:local.unread,sysMsgs:local.sysMsgs,
+      pastSeasons:local.pastSeasons,seasonsList:local.seasonsList,mySeason:local.mySeason
+    }:{})
+  };
+  const seasonReset=seasonChanged?{
+    npcMarches:[],players:[],log:[],clans:[],chats:[],unread:{},sysMsgs:[],
+    pastSeasons:[],seasonsList:[],mySeason:null,marches:[],camps:[],homePos:null,
+    stats:{},kills:0,quests:{daily:[],weekly:[],ach:{}},conquered:0,factionKills:{},
+    wounded:{},healing:[]
+  }:{};
   const now=Date.now(),upgrades=(remote.upgrades||[]).map(u=>{
     const finish=Date.parse(u.finishAt),start=Date.parse(u.startedAt),total=Number(u.total)||Math.max(1,(finish-start)/1000);
     return {...u,total,left:Number.isFinite(finish)?Math.max(0,(finish-now)/1000):Math.max(0,Number(u.left)||0)};
@@ -81,9 +93,9 @@ function hydrateOnlinePlayerState(local,remote){
     const finish=Date.parse(q.finishAt),start=Date.parse(q.startedAt),total=Number(q.total)||Math.max(1,(finish-start)/1000);
     return {...q,total,left:Number.isFinite(finish)?(i===0?Math.max(0,(finish-now)/1000):total):Math.max(0,Number(q.left)||0)};
   });
-  const state={...local,...remote,...preserve,
+  const state={...local,...remote,...preserve,...seasonReset,
     resources:{...(local.resources||{}),...(remote.resources||{}),gold:Number(local.resources?.gold)||0},
-    upgrades,training,marches:(local.marches||[]).filter(m=>!m.serverManaged),
+    upgrades,training,marches:seasonChanged?[]:(local.marches||[]).filter(m=>!m.serverManaged),
     lastTickAt:Date.parse(remote.lastTickAt)||now};
   return state;
 }
