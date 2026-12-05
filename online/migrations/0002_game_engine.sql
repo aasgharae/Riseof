@@ -73,6 +73,12 @@ DECLARE
   v_gold bigint;
   v_receipt jsonb;
   v_result jsonb;
+  v_gold_cost bigint;
+  v_gold_after bigint;
+  v_remaining numeric;
+  v_queue_index integer;
+  v_troop_count integer;
+  v_refund numeric;
 BEGIN
   SELECT * INTO v_world FROM worlds WHERE slug=p_world_slug AND status='active';
   IF NOT FOUND THEN RAISE EXCEPTION 'world_not_available'; END IF;
@@ -206,10 +212,21 @@ BEGIN
       IF COALESCE((v_resources->>v_key)::numeric,0)<v_need THEN RAISE EXCEPTION 'insufficient_resources'; END IF;
       v_resources := jsonb_set(v_resources,ARRAY[v_key],to_jsonb(COALESCE((v_resources->>v_key)::numeric,0)-v_need),true);
     END LOOP;
+    IF COALESCE((p_payload->>'instant')::boolean,false) THEN
+      v_gold_cost:=GREATEST(1,ceil(v_seconds/60*2))::bigint;
+      SELECT gold INTO v_gold_after FROM wallets WHERE player_id=v_player.id FOR UPDATE;
+      IF NOT FOUND THEN RAISE EXCEPTION 'wallet_not_found'; END IF;
+      IF v_gold_after<v_gold_cost THEN RAISE EXCEPTION 'insufficient_gold'; END IF;
+      UPDATE wallets SET gold=gold-v_gold_cost,updated_at=v_now WHERE player_id=v_player.id RETURNING gold INTO v_gold_after;
+      INSERT INTO gold_ledger(player_id,delta,balance_after,reason,reference_id)
+      VALUES(v_player.id,-v_gold_cost,v_gold_after,'instant_train','command:'||p_request_id::text);
+      v_state:=jsonb_set(v_state,ARRAY['troops',v_tid],to_jsonb(COALESCE((v_state#>>ARRAY['troops',v_tid])::int,0)+v_count),true);
+      v_state:=jsonb_set(v_state,'{resources}',v_resources,true);
+    ELSE
     v_queue := COALESCE(v_training->v_bar,'[]'::jsonb);
     IF jsonb_typeof(v_queue) <> 'array' THEN RAISE EXCEPTION 'training_queue_full'; END IF;
     IF jsonb_array_length(v_queue)>=20 THEN RAISE EXCEPTION 'training_queue_full'; END IF;
-    v_seconds := COALESCE((v_cost->>'time')::numeric,20)*v_count;
+    v_seconds := ceil(COALESCE((v_cost->>'time')::numeric,20)*power(v_count,0.7)/(1+v_level*0.22)*10);
     IF jsonb_array_length(v_queue)>0 THEN
       v_building := v_queue->(jsonb_array_length(v_queue)-1);
       v_queue_start := GREATEST(v_now,
@@ -221,6 +238,71 @@ BEGIN
       'startedAt',v_queue_start::text,'finishAt',(v_queue_start+make_interval(secs=>v_seconds))::text));
     v_training := jsonb_set(v_training,ARRAY[v_bar],v_queue,true);
     v_state := jsonb_set(v_state,'{resources}',v_resources,true);
+    END IF;
+  ELSIF p_action='speed_upgrade' OR p_action='speed_all' THEN
+    v_gold_cost:=0;
+    IF p_action='speed_upgrade' THEN
+      v_tid:=p_payload->>'buildingId';
+      SELECT u INTO v_building FROM jsonb_array_elements(v_upgrades) AS x(u) WHERE u->>'id'=v_tid;
+      IF v_building IS NULL THEN RAISE EXCEPTION 'upgrade_not_found'; END IF;
+      v_remaining:=GREATEST(0,ceil(EXTRACT(EPOCH FROM ((v_building->>'finishAt')::timestamptz-v_now))));
+      v_gold_cost:=GREATEST(1,ceil(v_remaining/60*2))::bigint;
+      v_buildings:=(SELECT COALESCE(jsonb_agg(CASE WHEN b->>'id'=v_tid THEN jsonb_set(b,'{level}',to_jsonb(COALESCE((b->>'level')::int,1)+1),true) ELSE b END),'[]'::jsonb) FROM jsonb_array_elements(v_buildings) AS x(b));
+      v_upgrades:=(SELECT COALESCE(jsonb_agg(u),'[]'::jsonb) FROM jsonb_array_elements(v_upgrades) AS x(u) WHERE u->>'id'<>v_tid);
+    ELSE
+      FOR v_building IN SELECT x.value FROM jsonb_array_elements(v_upgrades) AS x(value) LOOP
+        v_remaining:=GREATEST(0,ceil(EXTRACT(EPOCH FROM ((v_building->>'finishAt')::timestamptz-v_now))));
+        v_gold_cost:=v_gold_cost+GREATEST(1,ceil(v_remaining/60*2))::bigint;
+        v_tid:=v_building->>'id';
+        v_buildings:=(SELECT COALESCE(jsonb_agg(CASE WHEN b->>'id'=v_tid THEN jsonb_set(b,'{level}',to_jsonb(COALESCE((b->>'level')::int,1)+1),true) ELSE b END),'[]'::jsonb) FROM jsonb_array_elements(v_buildings) AS x(b));
+      END LOOP;
+      IF jsonb_array_length(v_upgrades)=0 THEN RAISE EXCEPTION 'no_upgrades'; END IF;
+      v_upgrades:='[]'::jsonb;
+    END IF;
+    SELECT gold INTO v_gold_after FROM wallets WHERE player_id=v_player.id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'wallet_not_found'; END IF;
+    IF v_gold_after<v_gold_cost THEN RAISE EXCEPTION 'insufficient_gold'; END IF;
+    UPDATE wallets SET gold=gold-v_gold_cost,updated_at=v_now WHERE player_id=v_player.id RETURNING gold INTO v_gold_after;
+    INSERT INTO gold_ledger(player_id,delta,balance_after,reason,reference_id)
+    VALUES(v_player.id,-v_gold_cost,v_gold_after,p_action,'command:'||p_request_id::text);
+  ELSIF p_action='speed_training' THEN
+    v_bar:=p_payload->>'barracksId'; v_queue:=COALESCE(v_training->v_bar,'[]'::jsonb);
+    IF jsonb_typeof(v_queue)<>'array' OR jsonb_array_length(v_queue)=0 THEN RAISE EXCEPTION 'training_queue_empty'; END IF;
+    v_building:=v_queue->(jsonb_array_length(v_queue)-1);
+    v_remaining:=GREATEST(0,ceil(EXTRACT(EPOCH FROM ((v_building->>'finishAt')::timestamptz-v_now))));
+    v_gold_cost:=GREATEST(1,ceil(v_remaining/60*2))::bigint;
+    SELECT gold INTO v_gold_after FROM wallets WHERE player_id=v_player.id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'wallet_not_found'; END IF;
+    IF v_gold_after<v_gold_cost THEN RAISE EXCEPTION 'insufficient_gold'; END IF;
+    UPDATE wallets SET gold=gold-v_gold_cost,updated_at=v_now WHERE player_id=v_player.id RETURNING gold INTO v_gold_after;
+    INSERT INTO gold_ledger(player_id,delta,balance_after,reason,reference_id)
+    VALUES(v_player.id,-v_gold_cost,v_gold_after,'finish_training','command:'||p_request_id::text);
+    FOR v_building IN SELECT x.value FROM jsonb_array_elements(v_queue) AS x(value) LOOP
+      v_tid:=v_building->>'tid'; v_troop_count:=COALESCE((v_building->>'count')::int,0);
+      IF v_tid IS NOT NULL AND v_troop_count>0 THEN
+        v_state:=jsonb_set(v_state,ARRAY['troops',v_tid],to_jsonb(COALESCE((v_state#>>ARRAY['troops',v_tid])::int,0)+v_troop_count),true);
+      END IF;
+    END LOOP;
+    v_training:=jsonb_set(v_training,ARRAY[v_bar],'[]'::jsonb,true);
+  ELSIF p_action='cancel_training' THEN
+    v_bar:=p_payload->>'barracksId'; v_queue:=COALESCE(v_training->v_bar,'[]'::jsonb);
+    v_queue_index:=COALESCE((p_payload->>'index')::int,-1);
+    IF v_queue_index<0 OR v_queue_index>=jsonb_array_length(v_queue) THEN RAISE EXCEPTION 'training_item_not_found'; END IF;
+    v_building:=v_queue->v_queue_index; v_tid:=v_building->>'tid'; v_troop_count:=COALESCE((v_building->>'count')::int,0);
+    v_cost:=CASE v_tid
+      WHEN 'swordsman' THEN jsonb_build_object('food',60,'iron',20) WHEN 'spearman' THEN jsonb_build_object('food',50,'wood',30)
+      WHEN 'archer' THEN jsonb_build_object('food',70,'wood',50) WHEN 'axeman' THEN jsonb_build_object('food',80,'wood',40)
+      WHEN 'guard' THEN jsonb_build_object('food',90,'wood',60,'iron',30) WHEN 'cavalry' THEN jsonb_build_object('food',120,'iron',40)
+      WHEN 'camel' THEN jsonb_build_object('food',130,'wood',50,'iron',45) WHEN 'knight' THEN jsonb_build_object('food',160,'iron',90,'stone',40)
+      WHEN 'royal' THEN jsonb_build_object('food',220,'iron',130,'stone',80) WHEN 'ram' THEN jsonb_build_object('wood',260,'iron',110,'stone',120)
+      WHEN 'ballista' THEN jsonb_build_object('wood',220,'iron',130) WHEN 'catapult' THEN jsonb_build_object('wood',280,'stone',220,'iron',100)
+      WHEN 'spy' THEN jsonb_build_object('food',90,'wood',50,'iron',15) ELSE '{}'::jsonb END;
+    FOREACH v_key IN ARRAY ARRAY['food','wood','stone','iron'] LOOP
+      v_refund:=floor(COALESCE((v_cost->>v_key)::numeric,0)*v_troop_count*0.7);
+      v_resources:=jsonb_set(v_resources,ARRAY[v_key],to_jsonb(COALESCE((v_resources->>v_key)::numeric,0)+v_refund),true);
+    END LOOP;
+    v_training:=jsonb_set(v_training,ARRAY[v_bar],v_queue-v_queue_index,true);
+    v_state:=jsonb_set(v_state,'{resources}',v_resources,true);
   ELSE
     RAISE EXCEPTION 'unsupported_command';
   END IF;
