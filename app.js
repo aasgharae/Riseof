@@ -1333,12 +1333,12 @@ function renderAdminHubData(data){
      +'<div class="q">🌾 '+fmt(Number(res.food)||0)+' • 🪵 '+fmt(Number(res.wood)||0)+' • 🪨 '+fmt(Number(res.stone)||0)+' • ⛓ '+fmt(Number(res.iron)||0)+' • ⚔ '+fmt(Number(p.leaderboard?.power)||0)+'</div>'
      +'<div class="row"><input id="adm-amount-'+id+'" class="qin" type="number" min="1" max="1000000000" value="1000" aria-label="مقدار هدیه">'
      +'<select id="adm-resource-'+id+'" class="qin"><option value="gold">🪙 سکه</option><option value="food">🌾 غذا</option><option value="wood">🪵 چوب</option><option value="stone">🪨 سنگ</option><option value="iron">⛓ آهن</option></select>'
-     +'<button class="btn sm gold" onclick="adminGrant(\\''+id+'\\')">هدیه</button>'
-     +(banned?'<button class="btn sm" onclick="adminPlayerAction(\\'unban_player\\',\\''+id+'\\')">رفع مسدودی</button>':'<button class="btn sm ghost" onclick="adminPlayerAction(\\'ban_player\\',\\''+id+'\\')">مسدودسازی</button>')
+     +'<button class="btn sm gold" onclick="adminGrant(&quot;'+id+'&quot;)">هدیه</button>'
+     +(banned?'<button class="btn sm" onclick="adminPlayerAction(&quot;unban_player&quot;,&quot;'+id+'&quot;)">رفع مسدودی</button>':'<button class="btn sm ghost" onclick="adminPlayerAction(&quot;ban_player&quot;,&quot;'+id+'&quot;)">مسدودسازی</button>')
      +'</div></div>';
  }).join('');
  const auditHtml=audit.map(x=>'<div class="logrow"><b>'+safeHtml(x.action)+'</b><span>'+safeHtml(x.display_name||x.details?.telegram_id||'—')+'</span><time>'+new Date(x.created_at).toLocaleString('fa-IR')+'</time></div>').join('')||'<div class="q">هنوز عملیاتی ثبت نشده است.</div>';
- const adminTools='<div class="card"><b>مدیریت دسترسی مدیرها</b><div class="row"><input id="adminTelegramId" class="qin" inputmode="numeric" placeholder="شناسه تلگرام مدیر"><button class="btn sm" onclick="adminManageAccess(\\'add_admin\\')">افزودن مدیر</button><button class="btn sm ghost" onclick="adminManageAccess(\\'remove_admin\\')">حذف مدیر</button></div><div class="q">تغییر مدیرها فقط در اختیار مالک بازی است.</div></div>';
+ const adminTools='<div class="card"><b>مدیریت دسترسی مدیرها</b><div class="row"><input id="adminTelegramId" class="qin" inputmode="numeric" placeholder="شناسه تلگرام مدیر"><button class="btn sm" onclick="adminManageAccess(&quot;add_admin&quot;)">افزودن مدیر</button><button class="btn sm ghost" onclick="adminManageAccess(&quot;remove_admin&quot;)">حذف مدیر</button></div><div class="q">تغییر مدیرها فقط در اختیار مالک بازی است.</div></div>';
  B.innerHTML='<div class="card hero"><div class="bhead">🛡 <b>مرکز مدیریت RISE</b></div><div class="q">اتصال زنده به سرور • '+players.length+' بازیکنِ اخیر (حداکثر ۱۰۰ مورد)</div><button class="btn sm ghost" onclick="adminRefresh()">↻ تازه‌سازی</button></div>'
    +adminTools+'<div class="card"><b>بازیکنان</b><input id="adminSearch" class="sinput" placeholder="جستجو با نام، شناسه بازیکن یا تلگرام" oninput="adminFilterPlayers()"><div id="adminPlayers">'+playerCards+'</div></div>'
    +'<div class="card"><b>گزارش عملیات مدیریتی</b>'+auditHtml+'</div>';
