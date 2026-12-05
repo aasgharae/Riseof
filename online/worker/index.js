@@ -1,7 +1,7 @@
 import { neon as neonReal } from "@neondatabase/serverless";
 import { resolveClash, captureOutcome, lootFor, isProtected, MAX_ATTEMPTS, RES } from "./lib/engine/core.js";
 import { claimDue, releaseLease, notify, flushOutbox } from "./lib/engine/queue.js";
-import { runSeasons, seasonStandings } from "./lib/engine/season.js";
+import { runSeasons, seasonStandings, closeSeason } from "./lib/engine/season.js";
 import { pickRaidTarget, pickWarTarget, regrow, seasonDay, dist } from "./lib/engine/npc-ai.js";
 let sqlFactory = neonReal;
 export function __setSqlFactory(factory) { sqlFactory = factory || neonReal; }
@@ -933,7 +933,7 @@ async function handleAdminTelegramCommand(message, commandText, env) {
       "/player PLAYER_ID — اطلاعات بازیکن\n/ban PLAYER_ID — مسدودکردن\n/unban PLAYER_ID — رفع مسدودی\n" +
       "/admins — فهرست مدیرها\n/audit 10 — گزارش آخرین عملیات مدیریتی\n" +
       "/admin add TELEGRAM_ID — افزودن مدیر (فقط مالک)\n/admin remove TELEGRAM_ID — حذف مدیر (فقط مالک)\n" +
-      "/season 45 — آغاز شماره فصل بعد با مدت ۴۵ روز (فقط مالک؛ پیشرفت بازیکنان پاک نمی‌شود)"
+      "/season 45 — پایان امن فصل فعلی، ثبت برندگان، پاک‌سازی پیشرفت فصلی و آغاز فصل بعد (فقط مالک)"
     );
     return true;
   }
@@ -991,23 +991,29 @@ async function handleAdminTelegramCommand(message, commandText, env) {
   }
 
   if (command === "/season") {
-    if (!owner) { await reply("⛔ آغاز فصل جدید فقط در اختیار مالک است."); return true; }
+    if (!owner) { await reply("⛔ پایان و آغاز فصل فقط در اختیار مالک است."); return true; }
     const days = Number(parts[1] || 45);
     if (!Number.isSafeInteger(days) || days < 1 || days > 90) {
-      await reply("مدت فصل باید بین ۱ تا ۹۰ روز باشد. نمونه: /season 45");
+      await reply("مدت فصل بعد باید بین ۱ تا ۹۰ روز باشد. نمونه: /season 45");
       return true;
     }
-    const rows = await adminSql.query(
-      "UPDATE worlds SET season_number=season_number+1,season_started_at=now(),season_ends_at=now()+($1::int * interval '1 day') " +
-      "WHERE slug='main' RETURNING season_number,season_ends_at",
-      [days]
-    );
-    if (!rows.length) { await reply("❌ جهان اصلی پیدا نشد."); return true; }
+    const worlds = await adminSql.query("SELECT id::text FROM worlds WHERE slug='main' AND status='active' LIMIT 1");
+    if (!worlds.length) { await reply("❌ جهان اصلی پیدا نشد."); return true; }
+    const result = await closeSeason(adminSql, worlds[0].id, { force:true, nextDays:days, regarrison });
+    if (result.settling) {
+      await reply("⏳ تسویه فصل در حال انجام است. هنوز " + result.unpaid + " پاداش پرداخت‌نشده باقی مانده؛ پاک‌سازی تا تکمیل پرداخت‌ها انجام نمی‌شود.");
+      return true;
+    }
+    if (result.skipped) {
+      await reply("⚠️ فصل بسته نشد: " + result.skipped);
+      return true;
+    }
+    const nextSeason = Number(result.nextSeason || result.next || (result.season + 1));
     await adminSql.query(
-      "INSERT INTO admin_audit_log(actor_telegram_id,action,details) VALUES($1::bigint,'season_started',$2::jsonb)",
-      [actor,JSON.stringify({season_number:rows[0].season_number,days})]
+      "INSERT INTO admin_audit_log(actor_telegram_id,action,details) VALUES($1::bigint,'season_rollover',$2::jsonb)",
+      [actor,JSON.stringify({closed_season:result.season,next_season:nextSeason,days,winners:result.winnersStored,players_reset:result.playersReset})]
     );
-    await reply("✅ فصل " + rows[0].season_number + " فعال شد و " + days + " روز ادامه دارد.\n⚠️ پیشرفت و دارایی بازیکنان پاک نشده است؛ این دستور فقط شماره و زمان فصل را تغییر می‌دهد.");
+    await reply("✅ فصل " + result.season + " با موفقیت بسته شد.\n🏆 برندگان و افتخارات دائمی ثبت شدند.\n🧹 چت‌ها، گزارش جنگ‌ها و تمام پیشرفت‌های فصلی پاک شدند.\n💰 سکه‌ها، اسکین‌ها و آواتارها حفظ شدند.\n\n🌍 فصل " + nextSeason + " با مدت " + days + " روز آغاز شد.");
     return true;
   }
 
@@ -1866,6 +1872,19 @@ export default {
         const sql=neon(env.DATABASE_URL),slug=/^[a-z0-9-]{1,32}$/.test(url.searchParams.get("world")||"")?url.searchParams.get("world"):"main";
         const rows=await sql.query("SELECT s.number AS season,h.title,h.rank,p.display_name,h.created_at FROM season_honors h JOIN seasons s ON s.id=h.season_id JOIN worlds w ON w.id=s.world_id JOIN players p ON p.id=h.player_id WHERE w.slug=$1 ORDER BY s.number DESC,h.rank LIMIT 100",[slug]);
         return json({honors:rows},200,cors);
+      }
+      if (url.pathname === "/api/game/season/winners" && request.method === "GET") {
+        const user=await requireUser(request,env);if(!user)return json({error:"unauthorized"},401,cors);
+        const sql=neon(env.DATABASE_URL);
+        const slug=/^[a-z0-9-]{1,32}$/.test(url.searchParams.get("world")||"")?url.searchParams.get("world"):"main";
+        const requested=Number(url.searchParams.get("season"));
+        const rows=await sql.query(
+          "SELECT s.number AS season,sw.display_name,sw.rank,sw.power,sw.kills,sw.score,sw.reward_gold,sw.skin_id,sw.recorded_at " +
+          "FROM season_winners sw JOIN seasons s ON s.id=sw.season_id JOIN worlds w ON w.id=s.world_id " +
+          "WHERE w.slug=$1 AND ($2::int IS NULL OR s.number=$2::int) ORDER BY s.number DESC,sw.rank ASC LIMIT 200",
+          [slug,Number.isSafeInteger(requested)&&requested>0?requested:null]
+        );
+        return json({winners:rows},200,cors);
       }
       if (url.pathname === "/api/game/map" && request.method === "GET") {
         const user = await requireUser(request, env);
