@@ -1877,7 +1877,7 @@ export default {
       if (url.pathname === "/api/game/honors" && request.method === "GET") {
         const user=await requireUser(request,env);if(!user)return json({error:"unauthorized"},401,cors);
         const sql=neon(env.DATABASE_URL),slug=/^[a-z0-9-]{1,32}$/.test(url.searchParams.get("world")||"")?url.searchParams.get("world"):"main";
-        const rows=await sql.query("SELECT s.number AS season,h.title,h.rank,p.display_name,h.created_at FROM season_honors h JOIN seasons s ON s.id=h.season_id JOIN worlds w ON w.id=s.world_id JOIN players p ON p.id=h.player_id WHERE w.slug=$1 ORDER BY s.number DESC,h.rank LIMIT 100",[slug]);
+        const rows=await sql.query("SELECT s.number AS season,a.title,a.rank,a.display_name,a.created_at FROM account_achievements a JOIN seasons s ON s.id=a.season_id JOIN worlds w ON w.id=s.world_id WHERE w.slug=$1 ORDER BY s.number DESC,a.rank LIMIT 100",[slug]);
         return json({honors:rows},200,cors);
       }
       if (url.pathname === "/api/game/season/winners" && request.method === "GET") {
@@ -1899,7 +1899,7 @@ export default {
         const user=await requireUser(request,env);if(!user)return json({error:"unauthorized"},401,cors);
         const sql=neon(env.DATABASE_URL);
         const rows=await sql.query(
-          "SELECT a.achievement_key,a.title,a.rank,s.number AS season,a.created_at " +
+          "SELECT a.achievement_key,a.title,a.display_name,a.rank,s.number AS season,a.created_at " +
           "FROM account_achievements a JOIN seasons s ON s.id=a.season_id " +
           "WHERE a.user_id=$1::uuid ORDER BY s.number DESC,a.rank ASC LIMIT 200",
           [user.id]
