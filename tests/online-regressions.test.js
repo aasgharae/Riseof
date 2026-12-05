@@ -21,6 +21,23 @@ test('building production display uses the same per-minute rate as the game tick
   assert.doesNotMatch(app,/fmt\(v\*60\)\+'\/د'/);
 });
 
+test('online building upgrades use the authoritative command and reconcile server state',()=>{
+  const start=app.indexOf('window.upg=async(id)=>');
+  const end=app.indexOf('window.speedUp=',start);
+  assert.notEqual(start,-1);
+  assert.notEqual(end,-1);
+  const upgrade=app.slice(start,end);
+  assert.match(upgrade,/ONLINE\.api\.upgrade\(id,'main'\)/);
+  assert.match(upgrade,/result\?\.snapshot\?\.state/);
+  assert.match(upgrade,/hydrateOnlinePlayerState\(S,remote\)/);
+  assert.match(upgrade,/ONLINE\.api\.snapshot\('main'\)/);
+  assert.match(upgrade,/__RISE_UPGRADE_PENDING__/);
+  assert.doesNotMatch(upgrade,/pay\(c\);S\.upgrades\.push/);
+  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  assert.match(api,/upgrade:\(buildingId,world="main"\)=>request\("\/api\/game\/command"/);
+  assert.match(worker,/p_action='upgrade'/);
+});
+
 test('online inbox exposes a real private-message composer',()=>{
   assert.match(app,/privatePeerSelect/);
   assert.match(app,/privateComposeInput/);
