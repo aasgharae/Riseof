@@ -1311,6 +1311,95 @@ export default {
         );
         return json({ user, players }, 200, cors);
       }
+      if (url.pathname === "/api/admin/overview" && request.method === "GET") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const sql = neon(env.DATABASE_URL);
+        const owner = String(user.telegram_id) === String(env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID);
+        const admin = owner || (await sql.query("SELECT 1 FROM game_admins WHERE telegram_id=$1::bigint LIMIT 1",[user.telegram_id])).length > 0;
+        if (!admin) return json({error:"admin_required"},403,cors);
+        const players = await sql.query(
+          "SELECT p.id::text AS player_id,p.display_name,u.telegram_id::text AS telegram_id,u.username,u.is_banned," +
+          "COALESCE(wa.gold,0)::bigint AS gold,COALESCE(p.state->'resources','{}'::jsonb) AS resources," +
+          "COALESCE(p.state->'leaderboard','{}'::jsonb) AS leaderboard,w.season_number,p.last_active_at " +
+          "FROM players p JOIN users u ON u.id=p.user_id JOIN worlds w ON w.id=p.world_id " +
+          "LEFT JOIN wallets wa ON wa.player_id=p.id WHERE w.slug='main' ORDER BY p.last_active_at DESC NULLS LAST LIMIT 100"
+        );
+        const audit = await sql.query(
+          "SELECT a.action,a.actor_telegram_id::text AS actor,a.details,a.created_at,p.display_name " +
+          "FROM admin_audit_log a LEFT JOIN players p ON p.id=a.target_player_id ORDER BY a.created_at DESC LIMIT 30"
+        );
+        return json({ok:true,owner,players,audit},200,cors);
+      }
+      if (url.pathname === "/api/admin/action" && request.method === "POST") {
+        const user = await requireUser(request, env);
+        if (!user) return json({error:"unauthorized"},401,cors);
+        const sql = neon(env.DATABASE_URL);
+        const owner = String(user.telegram_id) === String(env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID);
+        const admin = owner || (await sql.query("SELECT 1 FROM game_admins WHERE telegram_id=$1::bigint LIMIT 1",[user.telegram_id])).length > 0;
+        if (!admin) return json({error:"admin_required"},403,cors);
+        const body = await request.json().catch(()=>({}));
+        const action = String(body.action || "");
+        const actor = String(user.telegram_id);
+        if (action === "grant_gold" || action === "grant_resource") {
+          const targetId = String(body.playerId || "");
+          const amount = Number(body.amount);
+          const resource = String(body.resource || "");
+          if (!/^(?:[0-9a-f-]{36}|\\d{5,20})$/i.test(targetId) ||
+              !Number.isSafeInteger(amount) || amount < 1 || amount > ADMIN_MAX_DELTA ||
+              (action === "grant_resource" && !ADMIN_RESOURCES.has(resource))) {
+            return json({error:"invalid_admin_grant"},400,cors);
+          }
+          const targets = await findAdminPlayer(sql,targetId);
+          if (!targets.length) return json({error:"player_not_found"},404,cors);
+          const target = targets[0];
+          if (target.is_banned) return json({error:"player_is_banned"},409,cors);
+          let changed;
+          if (action === "grant_gold") {
+            changed = await sql.query(
+              "WITH updated AS (UPDATE wallets SET gold=gold+$2::bigint,updated_at=now() WHERE player_id=$1::uuid RETURNING gold) " +
+              "INSERT INTO gold_ledger(player_id,delta,balance_after,reason,reference_id) " +
+              "SELECT $1::uuid,$2::bigint,gold,'admin_adjustment',$3 FROM updated RETURNING balance_after",
+              [target.player_id,amount,"web_admin:"+actor+":"+Date.now()]
+            );
+          } else {
+            changed = await sql.query(
+              "UPDATE players SET state=jsonb_set(COALESCE(state,'{}'::jsonb),'{resources}'," +
+              "jsonb_set(COALESCE(state->'resources','{}'::jsonb),ARRAY[$2::text]," +
+              "to_jsonb(COALESCE((state->'resources'->>$2)::bigint,0)+$3::bigint),true),true) " +
+              "WHERE id=$1::uuid RETURNING state->'resources' AS resources",
+              [target.player_id,resource,amount]
+            );
+          }
+          if (!changed.length) return json({error:"admin_action_failed"},409,cors);
+          await auditAdmin(sql,actor,action,target.player_id,{amount,resource:action==="grant_resource"?resource:"gold",player:target.display_name,source:"web_admin"});
+          return json({ok:true,playerId:target.player_id,balance:action==="grant_gold"?changed[0].balance_after:changed[0].resources?.[resource]},200,cors);
+        }
+        if (action === "ban_player" || action === "unban_player") {
+          const targetId = String(body.playerId || "");
+          if (!/^(?:[0-9a-f-]{36}|\\d{5,20})$/i.test(targetId)) return json({error:"invalid_player_id"},400,cors);
+          const targets = await findAdminPlayer(sql,targetId);
+          if (!targets.length) return json({error:"player_not_found"},404,cors);
+          const target = targets[0];
+          if (String(target.telegram_id) === String(env.OWNER_TELEGRAM_ID || OWNER_TELEGRAM_ID)) return json({error:"owner_protected"},403,cors);
+          await sql.query("UPDATE users SET is_banned=$2 WHERE id=$1::uuid",[target.user_id,action==="ban_player"]);
+          await auditAdmin(sql,actor,action,target.player_id,{telegram_id:target.telegram_id,source:"web_admin"});
+          return json({ok:true,playerId:target.player_id,banned:action==="ban_player"},200,cors);
+        }
+        if (action === "add_admin" || action === "remove_admin") {
+          if (!owner) return json({error:"owner_only"},403,cors);
+          const targetTelegramId = String(body.telegramId || "");
+          if (!/^\\d{5,20}$/.test(targetTelegramId) || targetTelegramId === actor) return json({error:"invalid_admin_id"},400,cors);
+          if (action === "add_admin") {
+            await sql.query("INSERT INTO game_admins(telegram_id,added_by) VALUES($1::bigint,$2::bigint) ON CONFLICT(telegram_id) DO NOTHING",[targetTelegramId,actor]);
+          } else {
+            await sql.query("DELETE FROM game_admins WHERE telegram_id=$1::bigint",[targetTelegramId]);
+          }
+          await auditAdmin(sql,actor,action,null,{telegram_id:targetTelegramId,source:"web_admin"});
+          return json({ok:true,telegramId:targetTelegramId},200,cors);
+        }
+        return json({error:"unknown_admin_action"},400,cors);
+      }
       if (url.pathname === "/api/game/state/sync" && request.method === "POST") {
         const user=await requireUser(request,env);
         if(!user)return json({error:"unauthorized"},401,cors);
