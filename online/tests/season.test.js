@@ -81,3 +81,13 @@ test("season reset versions the fresh state so stale local progress cannot be re
   assert.match(app, /marches:seasonChanged\?\[\]/);
   assert.match(app, /pastSeasons:\[\],seasonsList:\[\],mySeason:null/);
 });
+
+
+test("season rollover safety patch preserves the global notification outbox until rows are world-scoped", () => {
+  const migration = fs.readFileSync(new URL("../worker/migrations/024_scope_season_cleanup.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE OR REPLACE FUNCTION rise_finalize_season/);
+  assert.match(migration, /Intentionally preserve notification_outbox/);
+  assert.doesNotMatch(migration, /DELETE FROM notification_outbox/);
+  assert.match(migration, /DELETE FROM chat_messages WHERE world_id=p_world_id/);
+  assert.match(migration, /DELETE FROM game_battle_reports WHERE world_id=p_world_id/);
+});
