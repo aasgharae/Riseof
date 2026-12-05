@@ -1307,35 +1307,43 @@ function notifyNewIncoming(count){
   if(!v.notifications||!document.hidden||typeof Notification==='undefined'||Notification.permission!=='granted')return;
   try{new Notification('هشدار حمله در RISE',{body:'یک لشکر به سمت قلعه شما در حرکت است.',tag:'rise-incoming'});}catch{}
 }
+let adminHubData=null,adminHubRequest=null;
 function renderAdminHub(){
  const B=$('sheetBody');if(!B)return;
+ if(adminHubData){renderAdminHubData(adminHubData);return;}
+ if(adminHubRequest)return;
  B.innerHTML='<div class="card">در حال دریافت اطلاعات امن مدیریت…</div>';
- ONLINE.api.adminOverview().then(data=>{
+ adminHubRequest=ONLINE.api.adminOverview().then(data=>{
    if(!data?.owner)throw new Error("این بخش فقط برای مالک بازی فعال است.");
+   adminHubData=data;
    window.__RISE_ADMIN_DATA__=data;
-   const players=data.players||[],audit=data.audit||[];
-   const playerCards=players.map(p=>{
-     const id=String(p.player_id||''),name=safeHtml(p.display_name||'فرمانروا'),res=p.resources||{};
-     const banned=!!p.is_banned;
-     return '<div class="admrow"><div class="trow"><b>'+name+'</b><span class="tpow">'+(banned?'⛔ مسدود':'فعال')+'</span></div>'
-       +'<div class="q">شناسه: <code>'+safeHtml(id)+'</code> • تلگرام: '+safeHtml(p.telegram_id||'—')+' • سکه: '+fmt(Number(p.gold)||0)+'</div>'
-       +'<div class="q">🌾 '+fmt(Number(res.food)||0)+' • 🪵 '+fmt(Number(res.wood)||0)+' • 🪨 '+fmt(Number(res.stone)||0)+' • ⛓ '+fmt(Number(res.iron)||0)+' • ⚔ '+fmt(Number(p.leaderboard?.power)||0)+'</div>'
-       +'<div class="row"><input id="adm-amount-'+id+'" class="qin" type="number" min="1" max="1000000000" value="1000" aria-label="مقدار هدیه">'
-       +'<select id="adm-resource-'+id+'" class="qin"><option value="gold">🪙 سکه</option><option value="food">🌾 غذا</option><option value="wood">🪵 چوب</option><option value="stone">🪨 سنگ</option><option value="iron">⛓ آهن</option></select>'
-       +'<button class="btn sm gold" onclick="adminGrant(\''+id+'\')">هدیه</button>'
-       +(banned?'<button class="btn sm" onclick="adminPlayerAction(\'unban_player\',\''+id+'\')">رفع مسدودی</button>':'<button class="btn sm ghost" onclick="adminPlayerAction(\'ban_player\',\''+id+'\')">مسدودسازی</button>')
-       +'</div></div>';
-   }).join('');
-   const auditHtml=audit.map(x=>'<div class="logrow"><b>'+safeHtml(x.action)+'</b><span>'+safeHtml(x.display_name||x.details?.telegram_id||'—')+'</span><time>'+new Date(x.created_at).toLocaleString('fa-IR')+'</time></div>').join('')||'<div class="q">هنوز عملیاتی ثبت نشده است.</div>';
-   const adminTools=data.owner?'<div class="card"><b>مدیریت دسترسی مدیرها</b><div class="row"><input id="adminTelegramId" class="qin" inputmode="numeric" placeholder="شناسه تلگرام مدیر"><button class="btn sm" onclick="adminManageAccess(\'add_admin\')">افزودن مدیر</button><button class="btn sm ghost" onclick="adminManageAccess(\'remove_admin\')">حذف مدیر</button></div><div class="q">تغییر مدیرها فقط در اختیار مالک بازی است.</div></div>':'';
-   B.innerHTML='<div class="card hero"><div class="bhead">🛡 <b>مرکز مدیریت RISE</b></div><div class="q">اتصال زنده به سرور • '+players.length+' بازیکنِ اخیر (حداکثر ۱۰۰ مورد)</div><button class="btn sm ghost" onclick="adminRefresh()">↻ تازه‌سازی</button></div>'
-     +adminTools+'<div class="card"><b>بازیکنان</b><input id="adminSearch" class="sinput" placeholder="جستجو با نام، شناسه بازیکن یا تلگرام" oninput="adminFilterPlayers()"><div id="adminPlayers">'+playerCards+'</div></div>'
-     +'<div class="card"><b>گزارش عملیات مدیریتی</b>'+auditHtml+'</div>';
+   renderAdminHubData(data);
  }).catch(error=>{
    B.innerHTML='<div class="card danger">⛔ دریافت پنل مدیریت ناموفق بود: '+safeHtml(error.message||'دسترسی ندارید')+'</div><button class="btn sm ghost" onclick="adminRefresh()">تلاش دوباره</button>';
- });
+ }).finally(()=>{adminHubRequest=null;});
 }
-window.adminRefresh=()=>renderAdminHub();
+function renderAdminHubData(data){
+ const B=$('sheetBody');if(!B)return;
+ const players=data.players||[],audit=data.audit||[];
+ const playerCards=players.map(p=>{
+   const id=String(p.player_id||''),name=safeHtml(p.display_name||'فرمانروا'),res=p.resources||{};
+   const banned=!!p.is_banned;
+   return '<div class="admrow"><div class="trow"><b>'+name+'</b><span class="tpow">'+(banned?'⛔ مسدود':'فعال')+'</span></div>'
+     +'<div class="q">شناسه: <code>'+safeHtml(id)+'</code> • تلگرام: '+safeHtml(p.telegram_id||'—')+' • سکه: '+fmt(Number(p.gold)||0)+'</div>'
+     +'<div class="q">🌾 '+fmt(Number(res.food)||0)+' • 🪵 '+fmt(Number(res.wood)||0)+' • 🪨 '+fmt(Number(res.stone)||0)+' • ⛓ '+fmt(Number(res.iron)||0)+' • ⚔ '+fmt(Number(p.leaderboard?.power)||0)+'</div>'
+     +'<div class="row"><input id="adm-amount-'+id+'" class="qin" type="number" min="1" max="1000000000" value="1000" aria-label="مقدار هدیه">'
+     +'<select id="adm-resource-'+id+'" class="qin"><option value="gold">🪙 سکه</option><option value="food">🌾 غذا</option><option value="wood">🪵 چوب</option><option value="stone">🪨 سنگ</option><option value="iron">⛓ آهن</option></select>'
+     +'<button class="btn sm gold" onclick="adminGrant(\\''+id+'\\')">هدیه</button>'
+     +(banned?'<button class="btn sm" onclick="adminPlayerAction(\\'unban_player\\',\\''+id+'\\')">رفع مسدودی</button>':'<button class="btn sm ghost" onclick="adminPlayerAction(\\'ban_player\\',\\''+id+'\\')">مسدودسازی</button>')
+     +'</div></div>';
+ }).join('');
+ const auditHtml=audit.map(x=>'<div class="logrow"><b>'+safeHtml(x.action)+'</b><span>'+safeHtml(x.display_name||x.details?.telegram_id||'—')+'</span><time>'+new Date(x.created_at).toLocaleString('fa-IR')+'</time></div>').join('')||'<div class="q">هنوز عملیاتی ثبت نشده است.</div>';
+ const adminTools='<div class="card"><b>مدیریت دسترسی مدیرها</b><div class="row"><input id="adminTelegramId" class="qin" inputmode="numeric" placeholder="شناسه تلگرام مدیر"><button class="btn sm" onclick="adminManageAccess(\\'add_admin\\')">افزودن مدیر</button><button class="btn sm ghost" onclick="adminManageAccess(\\'remove_admin\\')">حذف مدیر</button></div><div class="q">تغییر مدیرها فقط در اختیار مالک بازی است.</div></div>';
+ B.innerHTML='<div class="card hero"><div class="bhead">🛡 <b>مرکز مدیریت RISE</b></div><div class="q">اتصال زنده به سرور • '+players.length+' بازیکنِ اخیر (حداکثر ۱۰۰ مورد)</div><button class="btn sm ghost" onclick="adminRefresh()">↻ تازه‌سازی</button></div>'
+   +adminTools+'<div class="card"><b>بازیکنان</b><input id="adminSearch" class="sinput" placeholder="جستجو با نام، شناسه بازیکن یا تلگرام" oninput="adminFilterPlayers()"><div id="adminPlayers">'+playerCards+'</div></div>'
+   +'<div class="card"><b>گزارش عملیات مدیریتی</b>'+auditHtml+'</div>';
+}
+window.adminRefresh=()=>{adminHubData=null;renderAdminHub();};
 window.adminFilterPlayers=()=>{
  const q=String($('adminSearch')?.value||'').trim().toLowerCase();
  document.querySelectorAll('#adminPlayers .admrow').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(q));
@@ -1344,12 +1352,12 @@ window.adminGrant=async id=>{
  const amount=Number($('adm-amount-'+id)?.value),resource=$('adm-resource-'+id)?.value||'gold';
  if(!Number.isSafeInteger(amount)||amount<1||amount>1000000000)return toast('مقدار باید بین ۱ تا یک میلیارد باشد');
  if(!confirm('هدیه '+fmt(amount)+' واحد '+resource+' به این بازیکن ثبت شود؟'))return;
- try{await ONLINE.api.adminAction(resource==='gold'?'grant_gold':'grant_resource',{playerId:id,amount,resource});toast('هدیه با موفقیت در سرور ثبت شد');renderAdminHub();}
+ try{await ONLINE.api.adminAction(resource==='gold'?'grant_gold':'grant_resource',{playerId:id,amount,resource});toast('هدیه با موفقیت در سرور ثبت شد');adminRefresh();}
  catch(e){toast('خطا: '+(e.message||'عملیات انجام نشد'));}
 };
 window.adminPlayerAction=async(action,id)=>{
  if(!confirm(action==='ban_player'?'این بازیکن مسدود شود؟':'مسدودیت این بازیکن برداشته شود؟'))return;
- try{await ONLINE.api.adminAction(action,{playerId:id});toast('وضعیت بازیکن به‌روزرسانی شد');renderAdminHub();}
+ try{await ONLINE.api.adminAction(action,{playerId:id});toast('وضعیت بازیکن به‌روزرسانی شد');adminRefresh();}
  catch(e){toast('خطا: '+(e.message||'عملیات انجام نشد'));}
 };
 window.adminManageAccess=async action=>{
