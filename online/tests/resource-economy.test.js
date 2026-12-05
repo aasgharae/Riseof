@@ -8,6 +8,7 @@ const app = read("../../app.js");
 const api = read("../../online/client/api.js");
 const migration = read("../worker/migrations/018_resource_economy_shop.sql");
 const settlementFix = read("../worker/migrations/019_resource_settlement_precision.sql");
+const retroactiveFix = read("../worker/migrations/020_prevent_retroactive_resource_grants.sql");
 
 test("online mine income is settled by server timestamps, with a 30-day ceiling and no storage cap", () => {
   assert.match(migration, /LEAST\(2592000,EXTRACT\(EPOCH FROM \(v_now-v_last\)\)\)/);
@@ -21,6 +22,15 @@ test("online mine income is settled by server timestamps, with a 30-day ceiling 
   assert.match(migration, /sum\(\(b->>'level'\)::numeric\*4\).*ironmine/);
   assert.match(worker, /rise_settle_resources\(\$1::uuid,\$2::text\)/);
   assert.match(app, /if\(!ONLINE\?\.snapshot\?\.resourceAuthority\)for\(const b of S\.buildings\)/);
+});
+
+
+test("first resource settlement never pays retroactive production to legacy players", () => {
+  assert.match(retroactiveFix, /v_last:=v_now/);
+  assert.match(retroactiveFix, /v_last:=v_now;/);
+  assert.doesNotMatch(retroactiveFix, /v_last:=v_player\.created_at/);
+  assert.match(retroactiveFix, /v_raw_elapsed:=EXTRACT\(EPOCH FROM \(v_now-v_last\)\)/);
+  assert.match(retroactiveFix, /v_state:=jsonb_set\(v_state,'\{lastTickAt\}',to_jsonb\(v_now::text\),true\)/);
 });
 
 test("server ignores client resource deltas and protects authoritative mines and queues", () => {
