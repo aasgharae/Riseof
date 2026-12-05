@@ -393,13 +393,14 @@ test('march settlement retries expired marches after concurrent player-state upd
   assert.match(worker,/if\(!returned\.length\) await casLost\(sql,"marches",march\.id\)/);
 });
 
-test('legacy save migration does not let an empty client overwrite an existing local save and resource sync applies deltas',()=>{
+test('legacy save migration preserves progress and resource sync cannot mint resources',()=>{
   const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
   assert.match(app,/hasPlayerProgress\(S\)/);
   assert.match(app,/window\.__RISE_PENDING_SAVE_WARNING__/);
   assert.match(app,/onlineSyncedResources/);
-  assert.match(worker,/const resourceDelta=body\.resourceDelta/);
-  assert.match(worker,/mergedResources\[key\]=Math\.max\(0,Math\.floor\(balance\+delta\)\)/);
+  assert.doesNotMatch(worker,/const resourceDelta=body\.resourceDelta/);
+  assert.match(worker,/next\.resources=current\.resources/);
+  assert.match(worker,/next\.buildings=current\.buildings/);
   assert.match(worker,/resources:next\.resources/);
-  assert.match(api,/resourceDelta/);
+  assert.doesNotMatch(api,/resourceDelta/);
 });

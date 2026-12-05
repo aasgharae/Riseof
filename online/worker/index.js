@@ -1314,16 +1314,9 @@ export default {
         if(!rows.length)return json({error:"player_not_found_in_world"},404,cors);
         const current=rows[0].state||{};
         if(Number(current.stateVersion)!==expected)return json({error:"state_version_conflict",stateVersion:Number(current.stateVersion)||0},409,cors);
-        const resourceDelta=body.resourceDelta&&typeof body.resourceDelta==="object"?body.resourceDelta:{};
-        const mergedResources={};
-        for(const key of ["food","wood","stone","iron"]){
-          const delta=Number(resourceDelta[key]??0),balance=Number(current.resources?.[key])||0;
-          if(!Number.isFinite(delta)||Math.abs(delta)>1e12)return json({error:"invalid_resource_delta"},400,cors);
-          mergedResources[key]=Math.max(0,Math.floor(balance+delta));
-        }
         let next;
         try{
-          next=cleanLegacyPlayerState({...body.state,resources:mergedResources},{
+          next=cleanLegacyPlayerState({...body.state,resources:current.resources||{}},{
             ...current,
             troops:current.troops||current.leaderboard?.troops||{},
             cmd:current.cmd||{},
@@ -1331,6 +1324,12 @@ export default {
             healing:current.healing||[]
           },false);
         }catch(error){return json({error:error.message||"invalid_player_state"},400,cors);}
+        // Resource balances, mine levels and timed queues are server-owned.
+        next.resources=current.resources||{};
+        next.buildings=current.buildings||next.buildings;
+        next.upgrades=current.upgrades||[];
+        next.training=current.training||{};
+        next.lastTickAt=current.lastTickAt||new Date().toISOString();
         next.troops=current.troops||current.leaderboard?.troops||{};
         next.cmd=current.cmd||next.cmd;
         next.wounded=current.wounded||{};
@@ -1343,7 +1342,7 @@ export default {
           [rows[0].player_id,JSON.stringify(next),JSON.stringify(current)]
         );
         if(!saved.length)return json({error:"state_version_conflict",stateVersion:expected},409,cors);
-        return json({ok:true,stateVersion:Number(saved[0].state_version)||expected+1,resources:next.resources},200,cors);
+        return json({ok:true,stateVersion:Number(saved[0].state_version)||expected+1,resources:next.resources,state:next},200,cors);
       }
       if (url.pathname === "/api/game/state/import" && request.method === "POST") {
         const user=await requireUser(request,env);
@@ -1362,7 +1361,7 @@ export default {
         if(!hasPersistentPlayerProgress(body.state,false)&&!hasPersistentPlayerProgress(current,true))
           return json({ok:true,imported:false,deferred:true,state:current,stateVersion:0},200,cors);
         let imported;
-        try{imported=cleanLegacyPlayerState(body.state,current);}
+        try{imported=cleanLegacyPlayerState(body.state,current); imported.lastTickAt=new Date().toISOString();}
         catch(error){return json({error:error.message||"invalid_player_state"},400,cors);}
         const saved=await sql.query(
           "UPDATE players SET state=(COALESCE(state,'{}'::jsonb)||$2::jsonb)||jsonb_build_object('pvpPendingDelta',COALESCE(state->'pvpPendingDelta','{}'::jsonb)),last_active_at=now() "+
@@ -1380,6 +1379,7 @@ export default {
         if (!user) return json({ error: "unauthorized" }, 401, cors);
         const world = url.searchParams.get("world") || "main";
         const sql = neon(env.DATABASE_URL);
+        await sql.query("SELECT rise_settle_resources($1::uuid,$2::text)",[user.id,world]);
         const rows = await sql.query(
           "SELECT p.id::text AS player_id,p.display_name,p.state,wa.gold,w.slug AS world,w.season_number,w.season_started_at,w.season_ends_at " +
           "FROM players p JOIN worlds w ON w.id=p.world_id LEFT JOIN wallets wa ON wa.player_id=p.id " +

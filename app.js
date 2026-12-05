@@ -1436,19 +1436,16 @@ async function syncOnlineProgress(){
     const state={
       buildings:S.buildings,upgrades:S.upgrades,training:S.training,camps:S.camps,
       homePos:S.homePos,profile:S.profile,stats:S.stats,quests:S.quests,
-      conquered:S.conquered,factionKills:S.factionKills,lastTickAt:S.lastTickAt
+      conquered:S.conquered,factionKills:S.factionKills
     };
-    const resourceDelta={};
-    for(const key of ['food','wood','stone','iron']){
-      const baseline=Number(onlineSyncedResources?.[key]??S.resources[key]??0);
-      resourceDelta[key]=(Number(S.resources[key])||0)-baseline;
-    }
-    const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion,resourceDelta);
+    const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion);
     onlineStateVersion=Number(saved.stateVersion)||onlineStateVersion+1;
-    if(saved.resources&&typeof saved.resources==='object'){
-      for(const key of ['food','wood','stone','iron'])S.resources[key]=Number(saved.resources[key])||0;
-      onlineSyncedResources={...saved.resources};save(S);updTop();
+    if(saved.state&&Number(saved.state.stateVersion)>0){
+      serverState=saved.state;
+      S=hydrateOnlinePlayerState(S,saved.state);window.__S=S;R.setState(S);save(S);
     }
+    if(saved.resources&&typeof saved.resources==='object')onlineSyncedResources={...saved.resources};
+    updTop();
     return await ONLINE.api.syncLeaderboard({...onlineLeaderboardPayload(),hospital:{wounded:S.wounded||{},healing:S.healing||[]}});
   })().catch(error=>{
     if(error?.payload?.error==='state_version_conflict'){
@@ -1604,7 +1601,7 @@ setInterval(()=>{
     if(tickN%10===0)npcGrow(S,Math.random,40);
     if(tickN%NPC.warEverySec===0)startWar(S,Math.random,R.terr);
   }
-  for(const b of S.buildings){const p=buildingProd(b.type,b.level);for(const k in p)S.resources[k]+=p[k]/60*20*dt;}
+  if(!ONLINE?.api)for(const b of S.buildings){const p=buildingProd(b.type,b.level);for(const k in p)S.resources[k]+=p[k]/60*20*dt;}
   for(const u of[...S.upgrades]){u.left-=dt;
     if(u.left<=0){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;
       S.upgrades=S.upgrades.filter(x=>x.id!==u.id);bump(S,'upgraded');
