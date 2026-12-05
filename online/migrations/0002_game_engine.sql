@@ -187,7 +187,7 @@ BEGIN
     END;
     v_count := COALESCE(v_count,0);
     v_bar := COALESCE(p_payload->>'barracksId','bar-1');
-    IF v_count<1 OR v_count>500 THEN RAISE EXCEPTION 'invalid_train_count'; END IF;
+    IF v_count<1 OR v_count>100000 THEN RAISE EXCEPTION 'invalid_train_count'; END IF;
     IF NOT EXISTS(SELECT 1 FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'id'=v_bar AND b->>'type'='barracks') THEN RAISE EXCEPTION 'barracks_not_found'; END IF;
     v_level := COALESCE((SELECT (b->>'level')::int FROM jsonb_array_elements(v_buildings) AS x(b) WHERE b->>'id'=v_bar),1);
     v_cost := CASE v_tid
