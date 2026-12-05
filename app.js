@@ -191,13 +191,16 @@ R.worldMapPreview=false;
   for(const x of S.sites){if(x.spies==null)x.spies=Math.floor(x.level*5*0.8);if(x.item==null)x.item=Math.random()<0.13;}
   const onlinePlayers=ONLINE.map.players.slice().sort((a,b)=>Number(a.map_slot)-Number(b.map_slot));
   const ownOnline=onlinePlayers.find(p=>p.player_id===ONLINE.player.id);
+  const savedHome=S.homePos||ownOnline?.state?.homePos;
   const assignedPositions=new Map(),takenPositions=[];
   const validHome=pos=>pos&&Number.isFinite(Number(pos.x))&&Number.isFinite(Number(pos.y))&&Number(pos.x)>=3&&Number(pos.x)<=WORLD_W-3&&Number(pos.y)>=3&&Number(pos.y)<=WORLD_H-3;
   const isFree=pos=>validHome(pos)&&takenPositions.every(other=>Math.hypot(other.x-Number(pos.x),other.y-Number(pos.y))>=8);
   for(const p of onlinePlayers){
     const slot=Number(p.map_slot),slotSpot=Number.isInteger(slot)&&spots[CASTLE_COUNT+slot]?spots[CASTLE_COUNT+slot]:null;
-    const saved=p.state&&typeof p.state==='object'?p.state.homePos:null;
-    let chosen=validHome(saved)&&isFree(saved)?{x:Number(saved.x),y:Number(saved.y)}:slotSpot;
+    const st=p.state&&typeof p.state==='object'?p.state:{};
+    const saved=st.homePos;
+    const savedPosition=p.player_id===ONLINE.player.id?(savedHome||saved):saved;
+    let chosen=validHome(savedPosition)&&isFree(savedPosition)?{x:Number(savedPosition.x),y:Number(savedPosition.y)}:slotSpot;
     if(!isFree(chosen)){
       chosen=spots.slice(CASTLE_COUNT+onlinePlayers.length).find(candidate=>isFree(candidate))||null;
     }
