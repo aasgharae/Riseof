@@ -15,16 +15,17 @@ test("online mine income is settled by server timestamps, with a 30-day ceiling 
   assert.match(migration, /sum\(\(b->>'level'\)::numeric\*6\).*quarry/);
   assert.match(migration, /sum\(\(b->>'level'\)::numeric\*4\).*ironmine/);
   assert.match(worker, /rise_settle_resources\(\$1::uuid,\$2::text\)/);
-  assert.match(app, /if\(!ONLINE\?\.api\)for\(const b of S\.buildings\)/);
+  assert.match(app, /if\(!ONLINE\?\.snapshot\?\.resourceAuthority\)for\(const b of S\.buildings\)/);
 });
 
-test("client sync cannot submit resource deltas or overwrite authoritative mines and queues", () => {
+test("server ignores client resource deltas and protects authoritative mines and queues", () => {
   const sync = worker.slice(worker.indexOf('url.pathname === "/api/game/state/sync"'), worker.indexOf('url.pathname === "/api/game/state/import"'));
   assert.doesNotMatch(sync, /resourceDelta/);
   assert.match(sync, /next\.resources=current\.resources/);
   assert.match(sync, /next\.buildings=current\.buildings/);
   assert.match(sync, /next\.lastTickAt=current\.lastTickAt/);
-  assert.match(api, /resourceDelta/);
+  assert.match(api, /resourceDelta/); // Sent only for compatibility with older Worker versions.
+  assert.match(worker, /resourceAuthority: true/);
 });
 
 test("resource shop has three fixed packages for all four resources and Stars remain disabled", () => {
@@ -35,6 +36,7 @@ test("resource shop has three fixed packages for all four resources and Stars re
   }
   assert.match(app,/خرید سکه با Telegram Stars/);
   assert.match(app,/فعلاً غیرفعال/);
+  assert.match(app,/resourceAuthority\?\x27disabled/);
   assert.match(migration,/CREATE OR REPLACE FUNCTION rise_buy_resource_pack/);
   assert.match(migration,/PRIMARY KEY\(player_id,request_id\)/);
   assert.match(migration,/resource_shop/);
