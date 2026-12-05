@@ -807,10 +807,19 @@ export async function runEngineTick(env){
   // One ordered pipeline. Overlapping ticks are safe: every timer is leased and every apply is a CAS.
   lastTickAt=Date.now();
   const sql=neon(env.DATABASE_URL);
-  const steps=[settleDueMarches,runNpcWarEngine,rescueDeadTimers,
-    async e=>{await runSeasons(neon(e.DATABASE_URL),{regarrison});},
-    async e=>{if(e.BOT_TOKEN)await flushOutbox(neon(e.DATABASE_URL),(tg,text)=>telegramApi("sendMessage",e,{chat_id:tg,text}));}];
-  for(const step of steps){try{await step(env);}catch(error){console.error("engine_step_failed",step.name,error?.message||error);}}
+  async function seasonStep(e){await runSeasons(neon(e.DATABASE_URL),{regarrison});}
+  async function outboxStep(e){if(e.BOT_TOKEN)await flushOutbox(neon(e.DATABASE_URL),(tg,text)=>telegramApi("sendMessage",e,{chat_id:tg,text}));}
+  const steps=[settleDueMarches,runNpcWarEngine,rescueDeadTimers,seasonStep,outboxStep];
+  for(const step of steps){
+    try{await step(env);}
+    catch(error){
+      console.error("engine_step_failed",step.name,JSON.stringify({
+        message:error?.message||String(error),code:error?.code||null,detail:error?.detail||null,
+        hint:error?.hint||null,position:error?.position||null,where:error?.where||null,
+        stack:error?.stack||null
+      }));
+    }
+  }
 }
 async function runNpcWarEngine(env) {
   // Each step is isolated and bounded so one backlog cannot exhaust the whole tick.
