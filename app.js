@@ -1258,7 +1258,7 @@ function safeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 
 const RISE_SETTINGS_KEY='rise_settings_v1_'+String(ONLINE?.user?.id||ONLINE?.player?.id||'guest');
 function readRiseSettings(){const defaults={sound:true,vibration:true,notifications:true,mapQuality:'high'};try{return {...defaults,...JSON.parse(localStorage.getItem(RISE_SETTINGS_KEY)||'{}')};}catch{return defaults;}}
-function applyRiseSettings(v){
+// Device settings are applied to the renderer and interaction layer.\nfunction applyRiseSettings(v){
   R._res=v.mapQuality==='low'?2:4;
   R._bakeTerrain();
   if(window.__RISE_MAP_RENDERER__)window.__RISE_MAP_RENDERER__.resolution=R._res;
