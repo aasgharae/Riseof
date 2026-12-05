@@ -1345,7 +1345,7 @@ export default {
           const targetId = String(body.playerId || "");
           const amount = Number(body.amount);
           const resource = String(body.resource || "");
-          if (!/^(?:[0-9a-f-]{36}|\\d{5,20})$/i.test(targetId) ||
+          if (!/^(?:[0-9a-f-]{36}|\d{5,20})$/i.test(targetId) ||
               !Number.isSafeInteger(amount) || amount < 1 || amount > ADMIN_MAX_DELTA ||
               (action === "grant_resource" && !ADMIN_RESOURCES.has(resource))) {
             return json({error:"invalid_admin_grant"},400,cors);
@@ -1377,7 +1377,7 @@ export default {
         }
         if (action === "ban_player" || action === "unban_player") {
           const targetId = String(body.playerId || "");
-          if (!/^(?:[0-9a-f-]{36}|\\d{5,20})$/i.test(targetId)) return json({error:"invalid_player_id"},400,cors);
+          if (!/^(?:[0-9a-f-]{36}|\d{5,20})$/i.test(targetId)) return json({error:"invalid_player_id"},400,cors);
           const targets = await findAdminPlayer(sql,targetId);
           if (!targets.length) return json({error:"player_not_found"},404,cors);
           const target = targets[0];
@@ -1389,7 +1389,7 @@ export default {
         if (action === "add_admin" || action === "remove_admin") {
           if (!owner) return json({error:"owner_only"},403,cors);
           const targetTelegramId = String(body.telegramId || "");
-          if (!/^\\d{5,20}$/.test(targetTelegramId) || targetTelegramId === actor) return json({error:"invalid_admin_id"},400,cors);
+          if (!/^\d{5,20}$/.test(targetTelegramId) || targetTelegramId === actor) return json({error:"invalid_admin_id"},400,cors);
           if (action === "add_admin") {
             await sql.query("INSERT INTO game_admins(telegram_id,added_by) VALUES($1::bigint,$2::bigint) ON CONFLICT(telegram_id) DO NOTHING",[targetTelegramId,actor]);
           } else {
