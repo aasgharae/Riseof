@@ -34,6 +34,7 @@ button.ghost{background:var(--card)!important;color:var(--txt)!important;border:
 #dock small{font-size:9.5px;color:var(--dim);white-space:nowrap}
 #menuToggle{position:fixed;z-index:7;right:9px;bottom:calc(env(safe-area-inset-bottom,0px) + 9px);width:51px;height:51px;border-radius:15px;border:1px solid #8e6b2e;background:linear-gradient(180deg,#28384b,#172333);color:var(--gold);font-size:26px;font-weight:900;box-shadow:0 8px 24px rgba(0,0,0,.5);cursor:pointer}
 #sideDrawer[hidden]{display:none}
+#adminMenuItem[hidden]{display:none!important}
 #sideDrawer{position:fixed;inset:0;z-index:20}
 #drawerScrim{position:absolute;inset:0;background:rgba(0,0,0,.62);backdrop-filter:blur(2px)}
 #drawerPanel{position:absolute;right:0;top:0;bottom:0;width:min(330px,86vw);overflow:auto;background:linear-gradient(180deg,#202d3d,#121b27);border-left:1px solid var(--line);box-shadow:-12px 0 35px rgba(0,0,0,.45);padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 18px);animation:drawerIn .2s ease}
