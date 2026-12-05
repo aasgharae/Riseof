@@ -241,3 +241,6 @@ textarea.sinput{resize:vertical;line-height:1.8}
 #onlineGate .boot-error{position:absolute;left:16px;right:16px;bottom:max(22px,env(safe-area-inset-bottom));padding:12px 14px;border:1px solid rgba(255,201,77,.5);border-radius:12px;background:rgba(8,13,21,.88);color:#fff;text-align:center;font-size:13px;line-height:1.8;direction:rtl;backdrop-filter:blur(8px)}
 #onlineGate.has-error .boot-art{filter:brightness(.68)}
 @media(min-aspect-ratio:1/1){#onlineGate .boot-art{object-fit:contain;background:#080d15}}
+
+/* RISE settings */
+.setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}.setting-row span{display:flex;flex-direction:column;gap:4px}.setting-row small{font-size:11px;color:var(--dim)}.setting-row input{width:22px;height:22px;accent-color:var(--gold)}.menu-emoji{width:25px;display:inline-flex;align-items:center;justify-content:center;font-size:19px}
