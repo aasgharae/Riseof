@@ -48,7 +48,7 @@ export async function flushOutbox(sql, send, { limit = 5 } = {}) {
   }
   if (sentIds.length) {
     await sql.query(
-      "UPDATE notification_outbox SET status='sent',sent_at=now() WHERE id IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)",
+      "UPDATE notification_outbox SET status='sent',sent_at=now() WHERE id IN (SELECT jsonb_array_elements_text($1::jsonb)::bigint)",
       [JSON.stringify(sentIds)]
     );
   }
