@@ -1807,7 +1807,9 @@ export default {
         }
         const sql = neon(env.DATABASE_URL);
         const rows = await sql.query(
-          "WITH me AS MATERIALIZED (SELECT p.id,p.world_id FROM players p JOIN worlds w ON w.id=p.world_id " +
+          "WITH world_lock AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext(w.id::text)) FROM worlds w " +
+          "WHERE w.slug='main' AND w.status='active'), " +
+          "me AS MATERIALIZED (SELECT p.id,p.world_id FROM players p JOIN worlds w ON w.id=p.world_id CROSS JOIN world_lock " +
           "WHERE p.user_id=$1::uuid AND w.slug='main' AND w.status='active' FOR UPDATE), " +
           "changed AS (UPDATE players p SET state=jsonb_set(COALESCE(p.state,'{}'::jsonb),'{homePos}'," +
           "jsonb_build_object('x',$2::double precision,'y',$3::double precision),true),last_active_at=now() " +
