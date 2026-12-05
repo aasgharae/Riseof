@@ -1906,6 +1906,7 @@ export default {
         const resource=String(body.resource||"");
         const amount=Number(body.amount);
         const requestId=String(body.requestId||"");
+        // Keep accepted package sizes aligned with the price matrix in migration 018.
         if(!["food","wood","stone","iron"].includes(resource)||![50000,150000,500000].includes(amount)||!Number.isSafeInteger(amount)||
            !/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(requestId))
           return json({error:"invalid_resource_pack"},400,cors);
