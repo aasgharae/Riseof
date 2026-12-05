@@ -42,6 +42,21 @@ test("resource shop has three fixed packages for all four resources and Stars re
   assert.match(migration,/resource_shop/);
 });
 
+test("displayed package prices exactly match server-side prices", () => {
+  const prices = {
+    food: [[50000,80],[150000,210],[500000,600]],
+    wood: [[50000,90],[150000,240],[500000,680]],
+    stone: [[50000,110],[150000,290],[500000,820]],
+    iron: [[50000,130],[150000,340],[500000,960]]
+  };
+  for (const [resource, packs] of Object.entries(prices)) {
+    for (const [amount, price] of packs) {
+      assert.match(app, new RegExp("key:'"+resource+"'.*?amount:"+amount+",price:"+price));
+      assert.match(migration, new RegExp("WHEN '"+resource+"' THEN CASE p_amount WHEN "+amount+" THEN "+price));
+    }
+  }
+});
+
 test("resource pack prices are validated on the server, not trusted from the client", () => {
   for (const amount of [50000,150000,500000]) assert.ok(migration.includes("WHEN "+amount+" THEN"));
   assert.match(worker,/rise_buy_resource_pack\(\$1::uuid,\$2::text,\$3::uuid,\$4::text,\$5::bigint\)/);

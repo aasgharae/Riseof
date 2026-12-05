@@ -656,7 +656,7 @@ function renderShop(){
   if(shopTab==='stars'){
     h+='<div class="card hero"><div class="bhead"><b>⭐ خرید سکه با Telegram Stars</b><span class="lvl">فعلاً غیرفعال</span></div><div class="q">پرداخت با استارز تلگرام هنوز فعال نشده است. در حال حاضر هیچ پرداختی انجام نمی‌شود و این بخش صرفاً برای معرفی قابلیت آینده است.</div></div>';
   }else{
-    h+='<div class="card hero"><div class="bhead"><b>🏪 فروشگاه منابع</b><span class="lvl">موجود</span></div><div class="q">بسته‌های مستقیم منابع با سکه داخل بازی. تولید معادن جداگانه و حتی هنگام آفلاین بودن ادامه دارد.</div><div class="q">موجودی سکه: <b style="color:var(--gold)">'+fmt(S.resources.gold)+' 🪙</b></div></div>';
+    h+='<div class="card hero"><div class="bhead"><b>🏪 فروشگاه منابع</b><span class="lvl">'+(ONLINE?.snapshot?.resourceAuthority?'فعال':'در انتظار فعال‌سازی')+'</span></div><div class="q">بسته‌های مستقیم منابع با سکه داخل بازی. تولید معادن جداگانه و حتی هنگام آفلاین بودن ادامه دارد.</div><div class="q">موجودی سکه: <b style="color:var(--gold)">'+fmt(S.resources.gold)+' 🪙</b></div></div>';
     for(const item of RESOURCE_SHOP){
       h+='<div class="card"><div class="bhead"><b>'+item.icon+' '+item.name+'</b><span class="chip">۳ بسته</span></div>';
       for(const pack of item.packs){
