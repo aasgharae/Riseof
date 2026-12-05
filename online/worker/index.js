@@ -1922,7 +1922,7 @@ export default {
         if (!user) return json({ error: "unauthorized" }, 401, cors);
         const body = await request.json();
         const action = body?.action;
-        const supported = ["collect", "upgrade", "train"];
+        const supported = ["collect", "upgrade", "train", "speed_upgrade", "speed_all", "speed_training", "cancel_training"];
         if (!supported.includes(action)) {
           return json({ error: "unsupported_command", supported }, 400, cors);
         }
