@@ -36,7 +36,7 @@ try {
   throw error;
 }
 window.__RISE_PLAYER_ID__ = ONLINE.player.id;
-ONLINE.api.adminOverview().then(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=false;}).catch(()=>{});
+ONLINE.api.adminOverview().then(data=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=!data?.owner;}).catch(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=true;});
 setPlayerStorageId(ONLINE.player.id);
 let S=load();const $=id=>document.getElementById(id);
 if(ONLINE?.api?.seasonWinners){
@@ -1311,6 +1311,7 @@ function renderAdminHub(){
  const B=$('sheetBody');if(!B)return;
  B.innerHTML='<div class="card">در حال دریافت اطلاعات امن مدیریت…</div>';
  ONLINE.api.adminOverview().then(data=>{
+   if(!data?.owner)throw new Error("این بخش فقط برای مالک بازی فعال است.");
    window.__RISE_ADMIN_DATA__=data;
    const players=data.players||[],audit=data.audit||[];
    const playerCards=players.map(p=>{
