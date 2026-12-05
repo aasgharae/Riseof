@@ -1658,12 +1658,28 @@ async function refreshOnlineMap(){
       serverNpcSyncAt=Date.now();
     }catch(npcError){console.warn('online_npc_refresh_failed',npcError?.message||npcError);}
     const spots=window.__RISE_PLAYER_SPOTS__||[];
-    R.otherPlayers=(map.players||[])
-      .filter(p=>p.player_id!==ONLINE.player.id)
-      .map(p=>{const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-        const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};const saved=st.homePos,actual=saved&&Number.isFinite(Number(saved.x))&&Number.isFinite(Number(saved.y))?{x:Number(saved.x),y:Number(saved.y)}:pos;return actual?{id:p.player_id,name:p.display_name||'فرمانروا',x:actual.x,y:actual.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;})
-      .filter(Boolean);
-    const rows=map.players||[];
+    const rows=(map.players||[]).slice().sort((a,b)=>Number(a.map_slot)-Number(b.map_slot));
+    const allocated=new Map(),occupied=[];
+    const validPosition=pos=>pos&&Number.isFinite(Number(pos.x))&&Number.isFinite(Number(pos.y))&&Number(pos.x)>=3&&Number(pos.x)<=WORLD_W-3&&Number(pos.y)>=3&&Number(pos.y)<=WORLD_H-3;
+    const available=pos=>validPosition(pos)&&occupied.every(q=>Math.hypot(q.x-Number(pos.x),q.y-Number(pos.y))>=8);
+    for(const p of rows){
+      const slot=Number(p.map_slot),fallback=Number.isInteger(slot)?spots[CASTLE_COUNT+slot]:null;
+      const st=p.state&&typeof p.state==='object'?p.state:{},saved=st.homePos;
+      let pos=validPosition(saved)&&available(saved)?{x:Number(saved.x),y:Number(saved.y)}:fallback;
+      if(!available(pos))pos=spots.slice(CASTLE_COUNT+rows.length).find(available)||null;
+      if(pos){const point={x:Number(pos.x),y:Number(pos.y)};allocated.set(p.player_id,point);occupied.push(point);}
+    }
+    const ownPosition=allocated.get(ONLINE.player.id);
+    if(ownPosition){
+      S.homePos={x:ownPosition.x,y:ownPosition.y};
+      const ownRow=rows.find(p=>p.player_id===ONLINE.player.id),saved=ownRow?.state?.homePos;
+      if(ONLINE.api?.setCastlePosition&&(!validPosition(saved)||Math.hypot(Number(saved.x)-ownPosition.x,Number(saved.y)-ownPosition.y)>=0.01))
+        ONLINE.api.setCastlePosition(ownPosition.x,ownPosition.y).catch(error=>console.warn('Could not persist refreshed castle position:',error?.message||error));
+    }
+    R.otherPlayers=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
+      const pos=allocated.get(p.player_id),st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};
+      return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
+    }).filter(Boolean);
     const ownMapRow=rows.find(p=>p.player_id===ONLINE.player.id);
     R.myClanIdentity=ownMapRow?.clan_id?{id:ownMapRow.clan_id,emblem:ownMapRow.clan_emblem||'🏳️',color:ownMapRow.clan_color||'#d4af37'}:null;
     const boardRows=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
