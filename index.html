@@ -29,6 +29,8 @@
     <button data-menu="msgs"><img src="assets/ui/messages.svg" alt=""><span>پیام‌ها</span></button>
     <button data-menu="reports"><img src="assets/ui/reports.svg" alt=""><span>تاریخچه نبردها</span></button>
     <button data-menu="shop"><img src="assets/ui/shop.svg" alt=""><span>فروشگاه</span></button>
+    <button data-menu="settings"><span class="menu-emoji">⚙️</span><span>تنظیمات بازی</span></button>
+    <button data-menu="admin" id="adminMenuItem" hidden><span class="menu-emoji">🛡️</span><span>پنل مدیریت</span></button>
     <button data-menu="help"><img src="assets/ui/book.svg" alt=""><span>راهنمای بازی</span></button>
   </aside>
 </div>
@@ -50,4 +52,4 @@
     showBootError('راه‌اندازی بازی ناموفق بود: '+(reason&&reason.message?reason.message:'خطای ناشناخته'));
   });
 })();
-</script><script type="module" src="app.js?v=castle-coordinates-20261205b"></script></body></html>
+</script><script>document.addEventListener('DOMContentLoaded',()=>{const id=String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'');const item=document.getElementById('adminMenuItem');if(item&&id==='237446410')item.hidden=false;});</script><script type="module" src="app.js?v=profile-settings-adminhub-20261205c"></script></body></html>
