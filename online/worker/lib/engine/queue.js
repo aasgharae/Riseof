@@ -28,19 +28,29 @@ export async function notify(sql, telegramId, body, dedupeKey) {
   await sql.query(q.text, q.values);
 }
 /** Sends pending notices with exponential backoff. A Telegram failure only affects this table. */
-export async function flushOutbox(sql, send, { limit = 20 } = {}) {
+export async function flushOutbox(sql, send, { limit = 5 } = {}) {
+  // Keep this queue deliberately small: Telegram sends and Neon writes both
+  // consume Worker subrequests in the same scheduled invocation.
+  const safeLimit = Math.max(1, Math.min(5, Number(limit) || 5));
   const rows = await sql.query(
     "UPDATE notification_outbox SET next_attempt_at=now()+interval '2 minutes' WHERE id IN (SELECT id FROM notification_outbox " +
-    "WHERE status='pending' AND next_attempt_at<=now() ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id,telegram_id::text,body,attempts", [limit]);
-  let sent = 0;
+    "WHERE status='pending' AND next_attempt_at<=now() ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED) RETURNING id,telegram_id::text,body,attempts", [safeLimit]);
+  const sentIds = [];
   for (const r of rows) {
-    try { await send(r.telegram_id, r.body);
-      await sql.query("UPDATE notification_outbox SET status='sent',sent_at=now() WHERE id=$1", [r.id]); sent++;
+    try {
+      await send(r.telegram_id, r.body);
+      sentIds.push(r.id);
     } catch (e) {
       const dead = r.attempts + 1 >= 6;
       await sql.query("UPDATE notification_outbox SET attempts=attempts+1,last_error=$2,status=$3,next_attempt_at=now()+(power(2,$4::int)*interval '1 minute') WHERE id=$1",
         [r.id, String(e?.message || e).slice(0, 300), dead ? "dead" : "pending", r.attempts + 1]);
     }
   }
-  return sent;
+  if (sentIds.length) {
+    await sql.query(
+      "UPDATE notification_outbox SET status='sent',sent_at=now() WHERE id IN (SELECT jsonb_array_elements_text($1::jsonb)::uuid)",
+      [JSON.stringify(sentIds)]
+    );
+  }
+  return sentIds.length;
 }
