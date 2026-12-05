@@ -426,9 +426,10 @@ test('legacy save migration preserves progress and resource sync cannot mint res
 
 test('authoritative engine supports atomic troop training and gold speed-up/cancel commands',()=>{
  const engine=fs.readFileSync(new URL('../online/worker/migrations/021_authoritative_training_speedups.sql',import.meta.url),'utf8');
+ const batchLimit=fs.readFileSync(new URL('../online/worker/migrations/022_raise_troop_batch_limit.sql',import.meta.url),'utf8');
  const worker=fs.readFileSync(new URL('../online/worker/index.js',import.meta.url),'utf8');const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
  for(const action of ['speed_upgrade','speed_all','speed_training','cancel_training'])assert.match(engine,new RegExp("p_action='"+action+"'"));
  assert.match(worker,/"speed_upgrade", "speed_all", "speed_training", "cancel_training"/);assert.match(api,/speedUpgrade:/);assert.match(api,/speedTraining:/);assert.match(api,/cancelTraining:/);
  assert.ok(app.includes("ONLINE.api.train(tid,count,barId,'main',false)"));assert.ok(app.includes("ONLINE.api.train(tid,count,barId,'main',true)"));
- assert.ok(app.includes('ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedUpgrade('));assert.ok(app.includes('ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedAll('));assert.match(engine,/v_queue := v_queue - 0/);assert.match(engine,/v_count>100000/);assert.doesNotMatch(engine,/v_count>500\\b/);
+ assert.ok(app.includes('ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedUpgrade('));assert.ok(app.includes('ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedAll('));assert.match(engine,/v_queue := v_queue - 0/);assert.match(batchLimit,/v_count>100000/);assert.doesNotMatch(batchLimit,/v_count>500\\b/);
 });
