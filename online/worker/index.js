@@ -813,7 +813,7 @@ export async function runEngineTick(env){
   for(const step of steps){try{await step(env);}catch(error){console.error("engine_step_failed",step.name,error?.message||error);}}
 }
 async function runNpcWarEngine(env) {
-  // Each step is isolated so one failing step cannot block the others (e.g. player raids).
+  // Each step is isolated and bounded so one backlog cannot exhaust the whole tick.
   const steps=[settleDueNpcMarches,settleDueNpcTribeWars,settleDueNpcRaids,rebuildCapturedNpcSettlements,respawnDueNpcSettlements,regrowFreeNpcs,launchNpcTribeWars,launchNpcRaids];
   for(const step of steps) {
     try { await step(env); }
