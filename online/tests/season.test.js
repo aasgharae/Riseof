@@ -46,7 +46,7 @@ test("season rollover resets seasonal progress but preserves account gold and co
 
 test("season rollover removes season chat, battle reports, marches and clan membership", () => {
   const migration = fs.readFileSync(new URL("../worker/migrations/023_season_rollover_cleanup.sql", import.meta.url), "utf8");
-  for (const table of ["chat_messages", "game_battle_reports", "marches", "npc_player_marches", "npc_marches", "social_clans", "social_clan_members", "social_clan_requests"]) {
+  for (const table of ["chat_messages", "game_battle_reports", "notification_outbox", "marches", "npc_player_marches", "npc_marches", "social_clans", "social_clan_members", "social_clan_requests"]) {
     assert.match(migration, new RegExp("DELETE FROM " + table));
   }
 });
