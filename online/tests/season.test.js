@@ -50,3 +50,23 @@ test("season rollover removes season chat, battle reports, marches and clan memb
     assert.match(migration, new RegExp("DELETE FROM " + table));
   }
 });
+
+
+test("season engine uses the atomic finalizer after all rewards are paid", () => {
+  const engine = fs.readFileSync(new URL("../worker/lib/engine/season.js", import.meta.url), "utf8");
+  assert.match(engine, /rise_finalize_season\(\$1::uuid,\$2::uuid,\$3::int,\$4::jsonb\)/);
+  assert.match(engine, /if \(Number\(remaining\[0\]\?\.n\) > 0\)/);
+  assert.doesNotMatch(engine, /season_soft_reset/);
+});
+
+test("manual admin season rollover cannot bypass settlement and cleanup", () => {
+  const worker = fs.readFileSync(new URL("../worker/index.js", import.meta.url), "utf8");
+  const start = worker.indexOf('if (command === "/season")');
+  const end = worker.indexOf('if (command === "/gold"', start);
+  const command = worker.slice(start, end);
+  assert.match(command, /closeSeason\(adminSql/);
+  assert.match(command, /force:true/);
+  assert.doesNotMatch(command, /UPDATE worlds SET season_number=season_number\+1/);
+  assert.match(worker, /api\/game\/season\/winners/);
+  assert.match(worker, /api\/game\/achievements/);
+});
