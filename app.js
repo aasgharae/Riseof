@@ -1,4 +1,4 @@
-import{connectRiseOnline}from'./online/client/bootstrap.js?v=npc-commanders-war-20261203c';
+import{connectRiseOnline}from'./online/client/bootstrap.js?v=resource-authority-shop-20261205a';
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
 import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
@@ -632,7 +632,7 @@ function renderClan(){if(ONLINE){renderOnlineClan();return;}const B=$('sheetBody
   h+='<div class="q"><b>اعضا (همه با هم متحدند)</b></div>';
   h+=members.map(p=>'<div class="res"><span class="fdot" style="background:'+p.color+'"></span><div><b>'+p.name+'</b>'+(p.id===c.owner?' 👑':'')+'<br><span style="color:var(--dim);font-size:11.5px">⚔'+fmt(p.power||0)+'</span></div>'
     +(c.owner==='me'&&p.id!=='me'?'<div class="meta"><button class="btn sm ghost" onclick="doKickClan(\''+p.id+'\')">اخراج</button></div>':'')+'</div>').join('');
-  h+='<button class="btn wide ghost" onclick="doLeaveClan()">🚪 خروج از قبیله</button>';
+  h+='<button '+(!ONLINE?.snapshot?.resourceAuthority?'disabled ':'')+'class="btn wide ghost" onclick="doLeaveClan()">🚪 خروج از قبیله</button>';
   B.innerHTML=h;}
 window.doCreateClan=()=>{const n=$('clanName')?.value.trim();if(!n)return toast('نام قبیله را بنویس');
   if(createClan(S,n)){updTop();renderSheet();toast('🏳 قبیله «'+n+'» تاسیس شد!');}};
