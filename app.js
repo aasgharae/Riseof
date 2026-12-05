@@ -221,7 +221,7 @@ R.worldMapPreview=false;
     const keep=buildings.find(x=>x.type==='keep'),lb=st.leaderboard||{};
     return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
       displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
-      kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
+      kills:Number(lb.kills)||Number(st.kills)||0,wins:Number(st.stats?.won)||0,conquered:Number(st.conquered)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:st.profile?.avatarId||DEFAULT_AVATAR_ID,profile:st.profile||{},
       clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
   });
   S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
@@ -987,6 +987,8 @@ function _renderSheet(){const B=$('sheetBody');if(!B||$('sheet').hidden)return;
 if(cur==='mapmenu'){renderMapMenu();return;}
  if(cur==='mapcell'){renderMapCellMenu();return;}
 if(cur==='profile'){renderProfile();return;}
+if(cur==='settings'){renderSettings();return;}
+if(cur==='admin'){renderAdminHub();return;}
 if(cur==='help'){B.innerHTML='<div class="card"><b>📖 راهنمای RISE</b><div class="q">در نقشه جهان قلعه‌ها و مکان‌ها را انتخاب کن؛ در نقشه قلعه ساختمان‌ها را مدیریت کن. از منوی سه‌خطی به پروفایل، دستاوردها، رتبه‌بندی، قبیله، پیام‌ها و گزارش‌ها دسترسی داری.</div></div>';return;}
 if(cur==='clan'){renderClan();return;}
 if(cur==='clanchat'){renderClanChat();return;}
@@ -1194,7 +1196,7 @@ if(cur==='board'){
     const row=e=>{const medal=['🥇','🥈','🥉'][e.rank-1]||('#'+e.rank);
       const a=key==='power'?'⚔'+fmt(e.power):'☠'+fmt(e.kills),b=key==='power'?'☠'+fmt(e.kills):'⚔'+fmt(e.power);
       const av=avatarById(e.avatarId||DEFAULT_AVATAR_ID);const pic=av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>';const former=(S.seasonHallOfFame||[]).some(se=>se.champions?.some(ch=>ch.id===e.id&&ch.rank===1));
-      return '<div class="res'+(e.me?' me':'')+'" '+(e.me?'onclick="goHome()"':'')+'><span class="rank">'+medal+'</span>'+pic+'<span class="fdot" style="background:'+e.color+'"></span>'
+      return '<div class="res'+(e.me?' me':'')+'" onclick="'+(e.me?'goHome()':'openTargetProfile(\''+String(e.id).replace(/['"\\]/g,'')+'\')')+'"><span class="rank">'+medal+'</span>'+pic+'<span class="fdot" style="background:'+e.color+'"></span>'
         +'<div><b>'+e.name+(former?' 🏆':'')+'</b><br><span style="color:var(--dim);font-size:12px">'+e.fac+(e.me?'Lv'+e.level:' • Lv'+e.level)+'</span></div>'
         +'<div class="meta"><b style="color:var(--gold)">'+a+'</b><br><span style="font-size:11.5px">'+b+'</span></div></div>';};
     B.innerHTML=tabs+'<div class="card hero"><div class="bhead">🏆 <b>رتبه شما: #'+me.rank+'</b><span class="lvl">از '+l.length+' فرمانده</span></div><div class="q">'+(key==='power'?'⚔ قدرت ارتش: ':'☠ کشته‌ها: ')+'<b>'+fmt(key==='power'?me.power:me.kills)+'</b></div></div>'
@@ -1252,6 +1254,22 @@ window.setBoardTab=async(k)=>{boardTab=k;if(k==='clans'){window.__clanBoardData=
 window.openOwnProfile=()=>{profileTargetTribeId=null;profileTargetId=null;closeDrawer();openSheet('profile');};
 window.openTargetProfile=id=>{const t=getTarget(id);if(!t)return;profileTargetTribeId=t.id;profileTargetId=t.playerId||null;openSheet('profile');};
 function safeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+const RISE_SETTINGS_KEY='rise_settings_v1_'+String(ONLINE?.user?.id||ONLINE?.player?.id||'guest');
+function readRiseSettings(){const defaults={sound:true,vibration:true,notifications:true,mapQuality:'high'};try{return {...defaults,...JSON.parse(localStorage.getItem(RISE_SETTINGS_KEY)||'{}')};}catch{return defaults;}}
+function renderSettings(){
+ const B=$('sheetBody');if(!B)return;const v=readRiseSettings();
+ B.innerHTML='<div class="card hero"><div class="bhead">⚙️ <b>تنظیمات بازی</b></div><div class="q">این گزینه‌ها فعلاً روی همین دستگاه ذخیره می‌شوند.</div>'
+ +[['sound','🔊 صدای بازی','صداهای رابط بازی'],['vibration','📳 لرزش','بازخورد لمسی'],['notifications','🔔 اعلان‌ها','اعلان‌های داخل بازی']].map(([k,l,d])=>'<label class="setting-row"><span><b>'+l+'</b><small>'+d+'</small></span><input type="checkbox" '+(v[k]?'checked':'')+' onchange="setRiseSetting(\''+k+'\',this.checked)"></label>').join('')
+ +'<div class="q">کیفیت نقشه</div><div class="seg"><button class="'+(v.mapQuality==='low'?'on':'')+'" onclick="setRiseSetting(\'mapQuality\',\'low\')">سبک</button><button class="'+(v.mapQuality==='high'?'on':'')+'" onclick="setRiseSetting(\'mapQuality\',\'high\')">بالا</button></div><div class="q">زبان: فارسی</div><button class="btn sm ghost" onclick="resetRiseSettings()">بازگردانی تنظیمات اولیه</button></div>';
+}
+window.setRiseSetting=(key,value)=>{if(!['sound','vibration','notifications','mapQuality'].includes(key))return;const v=readRiseSettings();v[key]=value;localStorage.setItem(RISE_SETTINGS_KEY,JSON.stringify(v));toast('تنظیمات ذخیره شد');};
+window.resetRiseSettings=()=>{localStorage.removeItem(RISE_SETTINGS_KEY);renderSettings();toast('تنظیمات اولیه بازگردانی شد');};
+function renderAdminHub(){
+ const B=$('sheetBody');if(!B)return;const uid=String(window.Telegram?.WebApp?.initDataUnsafe?.user?.id||'');
+ if(uid!=='237446410'){B.innerHTML='<div class="card">⛔ این بخش فقط برای مالک بازی است.</div>';return;}
+ B.innerHTML='<div class="card hero"><div class="bhead">🛡 <b>مرکز مدیریت RISE</b></div><div class="q">این بخش راهنمای دستورات امن سمت سرور است؛ هیچ تغییر مدیریتی در دیتابیس از داخل مرورگر انجام نمی‌شود.</div><div class="q"><b>دستورات ربات در گفتگوی خصوصی:</b><br><code>/helpadmin</code> راهنما<br><code>/player PLAYER_ID</code> اطلاعات بازیکن<br><code>/gold 1000 PLAYER_ID</code> افزودن سکه<br><code>/resource wood 5000 PLAYER_ID</code> افزودن منبع<br><code>/ban PLAYER_ID</code> مسدودسازی<br><code>/unban PLAYER_ID</code> رفع مسدودی<br><code>/audit 10</code> گزارش عملیات</div><div class="q">پایان فصل و عملیات حساس فقط از مسیرهای کنترل‌شده سمت سرور انجام می‌شوند.</div><button class="btn" onclick="window.open(\'https://t.me/rise_of_clans_bot\',\'_blank\')">رفتن به ربات مدیریت</button></div>';
+}
 function renderProfile(){
   const B=$('sheetBody');if(!B)return;
   const self=!profileTargetTribeId&&!profileTargetId;
@@ -1462,7 +1480,7 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   el.innerHTML=head('⚔'+fmt(r.atk)+' در برابر '+fmt(r.def)+' '+(cnt>cap?'⚠️ بیش از ظرفیت':ok?'✅ شانس پیروزی':'⚠️ کافی نیست'),ok?'var(--green)':'var(--red)')
    +'<div class="q">🎯 ضریب تقابل: شما ×'+r.atkMul.toFixed(2)+' • دشمن ×'+r.defMul.toFixed(2)+' • 📉 تلفات تخمینی: '+Math.round(r.aLoss*100)+'٪ • '+en+'</div>';}
 function openSheet(k){cur=k;if(k==='mapmenu')mapMenuTarget=mapMenuTarget;msgsPeer=msgsPeer;$('sheet').hidden=false;
-  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'قبیله',clanchat:'گفتگوی قبیله',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',help:'📖 راهنمای بازی'}[k]||'';
+  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'قبیله',clanchat:'گفتگوی قبیله',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',settings:'⚙️ تنظیمات بازی',admin:'🛡 پنل مدیریت',help:'📖 راهنمای بازی'}[k]||'';
   renderSheet();}
 function closeDrawer(){const d=$('sideDrawer');if(d)d.hidden=true;}
 function openDrawer(){const d=$('sideDrawer');if(d)d.hidden=false;}
@@ -1484,6 +1502,7 @@ $('menuToggle').onclick=openDrawer;$('drawerClose').onclick=closeDrawer;$('drawe
 $('drawerPanel').querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>{
   const a=b.dataset.menu;closeDrawer();
   if(a==='profile')return window.openOwnProfile();
+  if(a==='settings'||a==='admin'){openSheet(a);return;}
   if(a==='help'){openSheet('help');return;}
   if(a==='quests')qTab='ach';
   openSheet(a);
@@ -1688,7 +1707,7 @@ async function refreshOnlineMap(){
       const keep=(Array.isArray(st.buildings)?st.buildings:[]).find(x=>x.type==='keep'),lb=st.leaderboard||{};
       return{id:p.player_id,userId:p.player_id,isRealPlayer:true,name:p.display_name||'فرمانروا',
         displayName:p.display_name||'فرمانروا',color:'#65c9ff',power:Number(lb.power)||armyPower(troops),
-        kills:Number(lb.kills)||Number(st.kills)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:DEFAULT_AVATAR_ID,
+        kills:Number(lb.kills)||Number(st.kills)||0,wins:Number(st.stats?.won)||0,conquered:Number(st.conquered)||0,level:Number(lb.level)||Number(keep?.level)||1,avatarId:st.profile?.avatarId||DEFAULT_AVATAR_ID,profile:st.profile||{},
         clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
     });
     S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...boardRows];
