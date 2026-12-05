@@ -1388,6 +1388,7 @@ export default {
           [user.id, world]
         );
         if (!rows.length) return json({ error: "player_not_found_in_world" }, 404, cors);
+        // Advertise authority only from this Worker version; clients keep legacy mining until this flag is present.
         return json({ snapshot: rows[0], serverTime: new Date().toISOString(), resourceAuthority: true }, 200, cors);
       }
 
