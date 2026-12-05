@@ -422,3 +422,13 @@ test('legacy save migration preserves progress and resource sync cannot mint res
   assert.match(worker,/resources:next\.resources/);
   assert.match(api,/resourceDelta/);
 });
+
+
+test('authoritative engine supports atomic troop training and gold speed-up/cancel commands',()=>{
+ const engine=fs.readFileSync(new URL('../online/worker/migrations/021_authoritative_training_speedups.sql',import.meta.url),'utf8');
+ const worker=fs.readFileSync(new URL('../online/worker/index.js',import.meta.url),'utf8');const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ for(const action of ['speed_upgrade','speed_all','speed_training','cancel_training'])assert.match(engine,new RegExp("p_action='"+action+"'"));
+ assert.match(worker,/"speed_upgrade", "speed_all", "speed_training", "cancel_training"/);assert.match(api,/speedUpgrade:/);assert.match(api,/speedTraining:/);assert.match(api,/cancelTraining:/);
+ assert.match(app,/ONLINE\\.api\\.train\\(tid,count,barId,'main',false\\)/);assert.match(app,/ONLINE\\.api\\.train\\(tid,count,barId,'main',true\\)/);
+ assert.match(app,/ONLINE\\.api\\.speedUpgrade/);assert.match(app,/ONLINE\\.api\\.speedAll/);assert.match(engine,/v_queue := v_queue - 0/);
+});
