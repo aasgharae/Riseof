@@ -22,3 +22,31 @@ test("season score combines army power and kills deterministically", () => {
   assert.equal(scoreOf(12345, 7), 193);
   assert.equal(scoreOf(-10, -2), -21);
 });
+
+
+test("season rollover stores permanent winners and special achievements before deleting temporary standings", () => {
+  const migration = fs.readFileSync(new URL("../worker/migrations/023_season_rollover_cleanup.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS season_winners/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS account_achievements/);
+  assert.match(migration, /INSERT INTO season_winners/);
+  assert.match(migration, /INSERT INTO account_achievements/);
+  assert.match(migration, /DELETE FROM season_scores/);
+});
+
+test("season rollover resets seasonal progress but preserves account gold and cosmetics", () => {
+  const migration = fs.readFileSync(new URL("../worker/migrations/023_season_rollover_cleanup.sql", import.meta.url), "utf8");
+  assert.match(migration, /UPDATE players[\s\S]*?'resources',[\s\S]*?'buildings'/);
+  assert.match(migration, /'profile',CASE WHEN jsonb_typeof\(state->'profile'\)='object'/);
+  assert.match(migration, /player_skins/);
+  assert.match(migration, /rise_finalize_season/);
+  assert.doesNotMatch(migration, /DELETE FROM wallets/);
+  assert.doesNotMatch(migration, /DELETE FROM gold_ledger/);
+  assert.doesNotMatch(migration, /DELETE FROM player_skins/);
+});
+
+test("season rollover removes season chat, battle reports, marches and clan membership", () => {
+  const migration = fs.readFileSync(new URL("../worker/migrations/023_season_rollover_cleanup.sql", import.meta.url), "utf8");
+  for (const table of ["chat_messages", "game_battle_reports", "marches", "npc_player_marches", "npc_marches", "social_clans", "social_clan_members", "social_clan_requests"]) {
+    assert.match(migration, new RegExp("DELETE FROM " + table));
+  }
+});
