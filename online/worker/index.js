@@ -428,12 +428,12 @@ async function settleDueMarches(env) {
       const defState=defender.state||{},attState=attacker.state||{},defArmy=effectiveArmy(defState);
       const wall=(Array.isArray(defState.buildings)?defState.buildings:[]).find(b=>b.type==="wall");
       const attackerFx=cmdFx(attState,march.command_id);
-      const defenderHome=await homeBattleFx(sql,defender.id,defState,"home"),defenderLossBonus=await homeBattleFx(sql,defender.id,defState,"loss");
+      const defenderFx=await homeBattleFxSet(sql,defender.id,defState);
       const result=resolveClash({
         attacker:{army:march.army||{},mods:battleMods(attackerFx),counter:counterMult},
-        defender:{army:defArmy,wall:Number(wall?.level)||0,mods:{home:defenderHome,lossMul:Math.max(.1,1-defenderLossBonus)},counter:counterMult}});
+        defender:{army:defArmy,wall:Number(wall?.level)||0,mods:{home:defenderFx.home,lossMul:Math.max(.1,1-defenderFx.loss)},counter:counterMult}});
       const attackerWounds=addBattleWounds(attState,result.attackerLosses,attackerFx.heal||0);
-      const defenderWounds=addBattleWounds(defState,result.defenderLosses,await homeBattleFx(sql,defender.id,defState,"heal"));
+      const defenderWounds=addBattleWounds(defState,result.defenderLosses,defenderFx.heal);
       const defNext=writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors,true);
       const attNext=attackerWounds.state;
       const returnSeconds=backSeconds({x:march.target_x,y:march.target_y},{x:march.return_to_x??march.origin_x,y:march.return_to_y??march.origin_y});
