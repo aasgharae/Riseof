@@ -1896,6 +1896,24 @@ export default {
         const result = rows[0]?.result || {};
         return json(result,result.ok?200:(result.error==="insufficient_gold"?409:400),cors);
       }
+      if (url.pathname === "/api/game/shop/resources/buy" && request.method === "POST") {
+        const user=await requireUser(request,env);
+        if(!user)return json({error:"unauthorized"},401,cors);
+        const body=await request.json().catch(()=>({}));
+        const world=typeof body.world==="string"&&/^[a-z0-9-]{1,32}$/.test(body.world)?body.world:"main";
+        const resource=String(body.resource||"");
+        const amount=Number(body.amount);
+        const requestId=String(body.requestId||"");
+        if(!["food","wood","stone","iron"].includes(resource)||!Number.isSafeInteger(amount)||
+           !/^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(requestId))
+          return json({error:"invalid_resource_pack"},400,cors);
+        const sql=neon(env.DATABASE_URL);
+        const rows=await sql.query(
+          "SELECT rise_buy_resource_pack($1::uuid,$2::text,$3::uuid,$4::text,$5::bigint) AS result",
+          [user.id,world,requestId,resource,amount]);
+        const result=rows[0]?.result||{ok:false,error:"resource_purchase_failed"};
+        return json(result,result.ok?200:(result.error==="insufficient_gold"?409:400),cors);
+      }
       if (url.pathname === "/api/game/command" && request.method === "POST") {
         const user = await requireUser(request, env);
         if (!user) return json({ error: "unauthorized" }, 401, cors);

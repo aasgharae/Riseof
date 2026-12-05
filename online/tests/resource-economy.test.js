@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const read = path => fs.readFileSync(new URL(path, import.meta.url), "utf8");
+const worker = read("../worker/index.js");
+const app = read("../../app.js");
+const api = read("../../online/client/api.js");
+const migration = read("../worker/migrations/018_resource_economy_shop.sql");
+
+test("online mine income is settled by server timestamps, with a 30-day ceiling and no storage cap", () => {
+  assert.match(migration, /LEAST\(2592000,EXTRACT\(EPOCH FROM \(v_now-v_last\)\)\)/);
+  assert.match(migration, /sum\(\(b->>'level'\)::numeric\*10\).*farm/);
+  assert.match(migration, /sum\(\(b->>'level'\)::numeric\*8\).*lumber/);
+  assert.match(migration, /sum\(\(b->>'level'\)::numeric\*6\).*quarry/);
+  assert.match(migration, /sum\(\(b->>'level'\)::numeric\*4\).*ironmine/);
+  assert.match(worker, /rise_settle_resources\(\$1::uuid,\$2::text\)/);
+  assert.match(app, /if\(!ONLINE\?\.api\)for\(const b of S\.buildings\)/);
+});
+
+test("client sync cannot submit resource deltas or overwrite authoritative mines and queues", () => {
+  const sync = worker.slice(worker.indexOf('url.pathname === "/api/game/state/sync"'), worker.indexOf('url.pathname === "/api/game/state/import"'));
+  assert.doesNotMatch(sync, /resourceDelta/);
+  assert.match(sync, /next\.resources=current\.resources/);
+  assert.match(sync, /next\.buildings=current\.buildings/);
+  assert.match(sync, /next\.lastTickAt=current\.lastTickAt/);
+  assert.doesNotMatch(api, /resourceDelta/);
+});
+
+test("resource shop has three fixed packages for all four resources and Stars remain disabled", () => {
+  for (const key of ["food","wood","stone","iron"]) {
+    const match = app.match(new RegExp("key:'"+key+"'.*?packs:\\[(.*?)\\]"));
+    assert.ok(match, "missing packages for "+key);
+    assert.equal((match[1].match(/amount:/g)||[]).length,3);
+  }
+  assert.match(app,/خرید سکه با Telegram Stars/);
+  assert.match(app,/فعلاً غیرفعال/);
+  assert.match(migration,/CREATE OR REPLACE FUNCTION rise_buy_resource_pack/);
+  assert.match(migration,/PRIMARY KEY\(player_id,request_id\)/);
+  assert.match(migration,/resource_shop/);
+});
+
+test("resource pack prices are validated on the server, not trusted from the client", () => {
+  for (const amount of [50000,150000,500000]) assert.ok(migration.includes("WHEN "+amount+" THEN"));
+  assert.match(worker,/rise_buy_resource_pack\(\$1::uuid,\$2::text,\$3::uuid,\$4::text,\$5::bigint\)/);
+});

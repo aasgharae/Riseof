@@ -643,18 +643,53 @@ window.doLeaveClan=()=>{if(confirm('قبیله را ترک می‌کنی؟')){le
 window.doKickClan=id=>{kickClan(S,id);renderSheet();};
 
 // ---------- فروشگاه ----------
-function renderShop(){const B=$('sheetBody');
-  let h='';
-  const sh=shieldActive(S);
-  h+='<div class="card hero"><div class="bhead">🛡 <b>محافظت آغازین</b><span class="lvl">'+(sh?('فعال — '+Math.ceil(shieldLeft(S)/3600000)+'س دیگر'):'غیرفعال')+'</span></div>'
-    +'<div class="bar"><i style="width:'+Math.min(100,shieldLeft(S)/(24*3600000)*100)+'%"></i></div>'
-    +'<div class="q">محافظت آغازین بازی فعال است؛ خرید محافظت با سکه در اقتصاد v13 وجود ندارد. اگر خودت حمله کنی شیلد از بین می‌رود</div></div>';
-  h+='<div class="statgrid">'+Object.entries(SHOP).map(([k,it])=>
-    '<div class="stat" style="cursor:pointer" onclick="doBuy(\''+k+'\')"><div style="font-size:26px">'+it.icon+'</div>'+it.name+'<br><b style="color:var(--gold)">'+it.cost+'🪙</b></div>').join('')+'</div>'
-    +'<div class="q" style="justify-content:center;margin-top:8px">روی هر کالا بزن تا با سکه خریده شود • موجودی: '+fmt(S.resources.gold)+'🪙</div>';
-  B.innerHTML=h;}
-window.doBuy=async k=>{const item=SHOP[k];if(!item)return;const balance=await spendOnlineGold(item.cost,'clan_shop');if(balance===null)return;S.resources.gold=balance+item.cost;
-  const r=buyItem(S,k);if(!r.ok){S.resources.gold=balance;toast(r.msg);return;}updTop();renderSheet();toast('🛒 خرید با موفقیت انجام شد');};
+const RESOURCE_SHOP=[
+  {key:'food',name:'غذا',icon:'🌾',packs:[{amount:50000,price:80},{amount:150000,price:210},{amount:500000,price:600}]},
+  {key:'wood',name:'چوب',icon:'🪵',packs:[{amount:50000,price:90},{amount:150000,price:240},{amount:500000,price:680}]},
+  {key:'stone',name:'سنگ',icon:'🪨',packs:[{amount:50000,price:110},{amount:150000,price:290},{amount:500000,price:820}]},
+  {key:'iron',name:'آهن',icon:'⛓️',packs:[{amount:50000,price:130},{amount:150000,price:340},{amount:500000,price:960}]}
+];
+let shopTab='resources';
+function renderShop(){
+  const B=$('sheetBody');
+  let h='<div class="seg"><button class="'+(shopTab==='resources'?'on':'')+'" onclick="setShopTab(\'resources\')">📦 خرید منابع</button><button class="'+(shopTab==='stars'?'on':'')+'" onclick="setShopTab(\'stars\')">⭐ خرید سکه با Stars</button></div>';
+  if(shopTab==='stars'){
+    h+='<div class="card hero"><div class="bhead"><b>⭐ خرید سکه با Telegram Stars</b><span class="lvl">فعلاً غیرفعال</span></div><div class="q">پرداخت با استارز تلگرام هنوز فعال نشده است. در حال حاضر هیچ پرداختی انجام نمی‌شود و این بخش صرفاً برای معرفی قابلیت آینده است.</div></div>';
+  }else{
+    h+='<div class="card hero"><div class="bhead"><b>🏪 فروشگاه منابع</b><span class="lvl">موجود</span></div><div class="q">بسته‌های مستقیم منابع با سکه داخل بازی. تولید معادن جداگانه و حتی هنگام آفلاین بودن ادامه دارد.</div><div class="q">موجودی سکه: <b style="color:var(--gold)">'+fmt(S.resources.gold)+' 🪙</b></div></div>';
+    for(const item of RESOURCE_SHOP){
+      h+='<div class="card"><div class="bhead"><b>'+item.icon+' '+item.name+'</b><span class="chip">۳ بسته</span></div>';
+      for(const pack of item.packs){
+        const amount=fmt(pack.amount),price=fmt(pack.price);
+        h+='<button class="btn wide ghost" style="display:flex;justify-content:space-between;align-items:center;margin-top:7px" onclick="buyResourcePack(\''+item.key+'\','+pack.amount+')"><span>'+item.icon+' '+amount+' '+item.name+'</span><b style="color:var(--gold)">'+price+' 🪙</b></button>';
+      }
+      h+='</div>';
+    }
+    h+='<div class="q">قیمت هر بسته پیش از خرید مشخص است؛ کسر سکه و افزودن منابع در یک تراکنش امن سمت سرور انجام می‌شود.</div>';
+  }
+  B.innerHTML=h;
+}
+window.setShopTab=tab=>{shopTab=tab==='stars'?'stars':'resources';renderShop();};
+window.buyResourcePack=async(resource,amount)=>{
+  if(!ONLINE?.api)return toast('فروشگاه منابع فقط در حساب آنلاین در دسترس است.');
+  try{
+    const result=await ONLINE.api.buyResourcePack(resource,amount);
+    if(!result?.ok)throw new Error(result?.error||'resource_purchase_failed');
+    if(result.state&&Number(result.state.stateVersion)>0){
+      serverState=result.state;S=hydrateOnlinePlayerState(S,result.state);window.__S=S;R.setState(S);
+    }
+    S.resources=S.resources||{};
+    for(const key of ['food','wood','stone','iron'])S.resources[key]=Number(result.resources?.[key]??S.resources[key])||0;
+    S.resources.gold=Number(result.gold)||0;
+    onlineSyncedResources={food:S.resources.food,wood:S.resources.wood,stone:S.resources.stone,iron:S.resources.iron};
+    save(S);updTop();renderShop();
+    const names={food:'غذا',wood:'چوب',stone:'سنگ',iron:'آهن'};
+    toast('✅ '+fmt(amount)+' '+names[resource]+' خریداری شد');
+  }catch(error){
+    const messages={insufficient_gold:'سکه کافی نیست.',invalid_resource_pack:'این بسته معتبر نیست.'};
+    toast(messages[error?.payload?.error||error?.message]||'خرید انجام نشد؛ دوباره تلاش کن.');
+  }
+};
 
 // ---------- تب‌های پیام‌رسان ----------
 const MSG_TABS=[['inbox','چت‌ها'],['reports','گزارش‌ها'],['sys','سیستم']];
