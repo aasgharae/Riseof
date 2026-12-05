@@ -1004,6 +1004,10 @@ async function handleAdminTelegramCommand(message, commandText, env) {
       await reply("⏳ تسویه فصل در حال انجام است. هنوز " + result.unpaid + " پاداش پرداخت‌نشده باقی مانده؛ پاک‌سازی تا تکمیل پرداخت‌ها انجام نمی‌شود.");
       return true;
     }
+    if (result.already) {
+      await reply("⏳ عملیات بستن فصل از قبل در حال اجراست یا همین الان تکمیل شده. برای جلوگیری از بستن ناخواسته فصل بعد، چند دقیقه دیگر وضعیت را بررسی کن.");
+      return true;
+    }
     if (result.skipped) {
       await reply("⚠️ فصل بسته نشد: " + result.skipped);
       return true;
@@ -1267,11 +1271,14 @@ export default {
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='origin_x') AS marches_route_columns, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='sent_army') AS marches_sent_army, " +
           "to_regprocedure('rise_spend_gold(uuid,text,uuid,bigint,text)') IS NOT NULL AS gold_spend_function, " +
+          "to_regclass('public.season_winners') IS NOT NULL AS season_winners, " +
+          "to_regclass('public.account_achievements') IS NOT NULL AS account_achievements, " +
+          "to_regprocedure('rise_finalize_season(uuid,uuid,integer,jsonb)') IS NOT NULL AS season_finalize_function, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='social_clan_id') AS players_social_clan_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='players' AND column_name='castle_skin_id') AS players_castle_skin_id, " +
           "EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='chat_messages' AND column_name='archived_at') AS chat_archive_columns"
         );
-        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","marches","game_battle_reports","npc_settlements","npc_marches","npc_player_marches","npc_ai_world_state","game_territories","marches_request_id","marches_route_columns","marches_sent_army","players_social_clan_id","players_castle_skin_id","chat_archive_columns"];
+        const required = ["users","worlds","players","social_clans","social_clan_members","social_clan_requests","chat_messages","system_settings","game_admins","admin_audit_log","gold_spend_receipts","gold_spend_function","marches","game_battle_reports","npc_settlements","npc_marches","npc_player_marches","npc_ai_world_state","game_territories","marches_request_id","marches_route_columns","marches_sent_army","players_social_clan_id","players_castle_skin_id","chat_archive_columns","season_winners","account_achievements","season_finalize_function"];
         const missing = required.filter(key => schema[0]?.[key] !== true);
         return json({
           ok: missing.length === 0,
@@ -1879,12 +1886,25 @@ export default {
         const slug=/^[a-z0-9-]{1,32}$/.test(url.searchParams.get("world")||"")?url.searchParams.get("world"):"main";
         const requested=Number(url.searchParams.get("season"));
         const rows=await sql.query(
-          "SELECT s.number AS season,sw.display_name,sw.rank,sw.power,sw.kills,sw.score,sw.reward_gold,sw.skin_id,sw.recorded_at " +
+          "SELECT s.number AS season,sw.user_id::text AS user_id,sw.display_name,sw.rank,sw.power,sw.kills,sw.score,sw.reward_gold,sw.skin_id,sw.recorded_at,"+
+          "COALESCE(p.state#>>'{profile,avatarId}','base-warrior-f') AS avatar_id " +
           "FROM season_winners sw JOIN seasons s ON s.id=sw.season_id JOIN worlds w ON w.id=s.world_id " +
+          "LEFT JOIN players p ON p.user_id=sw.user_id AND p.world_id=s.world_id " +
           "WHERE w.slug=$1 AND ($2::int IS NULL OR s.number=$2::int) ORDER BY s.number DESC,sw.rank ASC LIMIT 200",
           [slug,Number.isSafeInteger(requested)&&requested>0?requested:null]
         );
         return json({winners:rows},200,cors);
+      }
+      if (url.pathname === "/api/game/achievements" && request.method === "GET") {
+        const user=await requireUser(request,env);if(!user)return json({error:"unauthorized"},401,cors);
+        const sql=neon(env.DATABASE_URL);
+        const rows=await sql.query(
+          "SELECT a.achievement_key,a.title,a.rank,s.number AS season,a.created_at " +
+          "FROM account_achievements a JOIN seasons s ON s.id=a.season_id " +
+          "WHERE a.user_id=$1::uuid ORDER BY s.number DESC,a.rank ASC LIMIT 200",
+          [user.id]
+        );
+        return json({achievements:rows},200,cors);
       }
       if (url.pathname === "/api/game/map" && request.method === "GET") {
         const user = await requireUser(request, env);
