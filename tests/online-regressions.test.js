@@ -35,7 +35,8 @@ test('online building upgrades use the authoritative command and reconcile serve
   assert.doesNotMatch(upgrade.slice(0,upgrade.indexOf('  const c=upgradeCost')),/pay\(c\);S\.upgrades\.push/);
   const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
   assert.match(api,/upgrade:\(buildingId,world="main"\)=>request\("\/api\/game\/command"/);
-  assert.match(worker,/p_action='upgrade'/);
+  const engine=fs.readFileSync(new URL('../online/migrations/0002_game_engine.sql',import.meta.url),'utf8');
+  assert.match(engine,/IF p_action='upgrade' THEN/);
 });
 
 test('online inbox exposes a real private-message composer',()=>{
