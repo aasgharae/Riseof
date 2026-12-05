@@ -188,18 +188,31 @@ R.worldMapPreview=false;
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}
   for(const t of S.tribes)if(t.spies==null)t.spies=Math.floor(t.level*6*0.8);
   for(const x of S.sites){if(x.spies==null)x.spies=Math.floor(x.level*5*0.8);if(x.item==null)x.item=Math.random()<0.13;}
-  const onlinePlayers=ONLINE.map.players.slice().sort((a,b)=>a.map_slot-b.map_slot);
+  const onlinePlayers=ONLINE.map.players.slice().sort((a,b)=>Number(a.map_slot)-Number(b.map_slot));
   const ownOnline=onlinePlayers.find(p=>p.player_id===ONLINE.player.id);
-  const ownSlot=Number(ownOnline?.map_slot);
-   const slotSpot=Number.isInteger(ownSlot)&&spots[CASTLE_COUNT+ownSlot]?spots[CASTLE_COUNT+ownSlot]:home;
-   const savedHome=S.homePos||ownOnline?.state?.homePos;
-   const ownSpot=savedHome&&Number.isFinite(Number(savedHome.x))&&Number.isFinite(Number(savedHome.y))&&Number(savedHome.x)>=3&&Number(savedHome.x)<=WORLD_W-3&&Number(savedHome.y)>=3&&Number(savedHome.y)<=WORLD_H-3?{x:Number(savedHome.x),y:Number(savedHome.y)}:slotSpot;
-   S.homePos={x:ownSpot.x,y:ownSpot.y};
+  const assignedPositions=new Map(),takenPositions=[];
+  const validHome=pos=>pos&&Number.isFinite(Number(pos.x))&&Number.isFinite(Number(pos.y))&&Number(pos.x)>=3&&Number(pos.x)<=WORLD_W-3&&Number(pos.y)>=3&&Number(pos.y)<=WORLD_H-3;
+  const isFree=pos=>validHome(pos)&&takenPositions.every(other=>Math.hypot(other.x-Number(pos.x),other.y-Number(pos.y))>=8);
+  for(const p of onlinePlayers){
+    const slot=Number(p.map_slot),slotSpot=Number.isInteger(slot)&&spots[CASTLE_COUNT+slot]?spots[CASTLE_COUNT+slot]:null;
+    const saved=p.state&&typeof p.state==='object'?p.state.homePos:null;
+    let chosen=validHome(saved)&&isFree(saved)?{x:Number(saved.x),y:Number(saved.y)}:slotSpot;
+    if(!isFree(chosen)){
+      chosen=spots.slice(CASTLE_COUNT+onlinePlayers.length).find(candidate=>isFree(candidate))||null;
+    }
+    if(chosen){const point={x:Number(chosen.x),y:Number(chosen.y)};assignedPositions.set(p.player_id,point);takenPositions.push(point);}
+  }
+  const ownSpot=assignedPositions.get(ONLINE.player.id)||home;
+  S.homePos={x:ownSpot.x,y:ownSpot.y};
+  const ownSaved=ownOnline?.state?.homePos;
+  if(ONLINE.api?.setCastlePosition&&(!validHome(ownSaved)||Math.hypot(Number(ownSaved.x)-ownSpot.x,Number(ownSaved.y)-ownSpot.y)>=0.01)){
+    ONLINE.api.setCastlePosition(ownSpot.x,ownSpot.y).catch(error=>console.warn('Could not persist allocated castle position:',error?.message||error));
+  }
   const ownClan=ownOnline?.clan_id?{id:ownOnline.clan_id,emblem:ownOnline.clan_emblem||'🏳️',color:ownOnline.clan_color||'#d4af37'}:null;
   R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
-    const slot=Number(p.map_slot),pos=spots[CASTLE_COUNT+slot];
-    const st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{},saved=st.homePos,actual=saved&&Number.isFinite(Number(saved.x))&&Number.isFinite(Number(saved.y))?{x:Number(saved.x),y:Number(saved.y)}:pos;return actual?{id:p.player_id,name:p.display_name||'فرمانروا',x:actual.x,y:actual.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
+    const actual=assignedPositions.get(p.player_id),st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};
+    return actual?{id:p.player_id,name:p.display_name||'فرمانروا',x:actual.x,y:actual.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
   }).filter(Boolean);
   const realBoardPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
     const st=p.state&&typeof p.state==='object'?p.state:{};
