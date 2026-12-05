@@ -422,7 +422,7 @@ window.launch=async(targetId)=>{
     if(!count)return toast('سربازی انتخاب نشده');
     const cap=armyCap(S,expeditionCap(S),cmd);if(count>cap)return toast('ظرفیت لشکر: '+fmt(cap)+' سرباز');
   }
-  const o=origin(),path=findPath(R.terr,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
+  const o=origin(),path=tr.isRealPlayer?{ok:true,points:[{x:o.x,y:o.y},{x:tr.x,y:tr.y}]}:findPath(R.terr,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
   if(!path.ok)return toast('⛔ مسیر زمینی قابل عبور تا این قلعه پیدا نشد');
   const cost=energyCost(S,cmd);
   if(tr.isRealPlayer){
