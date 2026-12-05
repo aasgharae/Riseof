@@ -38,6 +38,21 @@ try {
 window.__RISE_PLAYER_ID__ = ONLINE.player.id;
 setPlayerStorageId(ONLINE.player.id);
 let S=load();const $=id=>document.getElementById(id);
+if(ONLINE?.api?.seasonWinners){
+  ONLINE.api.seasonWinners().then(({winners=[]}={})=>{
+    const grouped=new Map();
+    for(const w of winners){
+      const season=Number(w.season)||0;
+      if(!grouped.has(season))grouped.set(season,{season,champions:[]});
+      grouped.get(season).champions.push({
+        id:w.user_id,name:w.display_name,rank:Number(w.rank)||0,
+        avatarId:w.avatar_id||DEFAULT_AVATAR_ID,dmg:Number(w.score)||0,
+        power:Number(w.power)||0,kills:Number(w.kills)||0
+      });
+    }
+    S.seasonHallOfFame=[...grouped.values()].sort((a,b)=>b.season-a.season);
+  }).catch(()=>{});
+}
 function onlineLegacyStatePayload(state){
   return{
     resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,camps:state.camps,
@@ -1119,7 +1134,7 @@ if(cur==='boss'){
       +(me&&me.rank>10?'<div class="q" style="justify-content:center">⋯</div><div class="res me"><span class="rank">#'+me.rank+'</span>'+(avatarById(me.avatarId||DEFAULT_AVATAR_ID).image?'<img class="rank-avatar" src="'+avatarById(me.avatarId||DEFAULT_AVATAR_ID).image+'" alt="آواتار">':'<span class="rank-avatar">'+avatarById(me.avatarId||DEFAULT_AVATAR_ID).emoji+'</span>')+'<span class="fdot" style="background:#ffd166"></span><div><b>⭐ شما</b></div><div class="meta"><b style="color:var(--gold)">💥'+fmt(me.dmg)+'</b></div></div>':'');
     h+='<div class="card"><div class="q"><b>🎁 جایزه‌ها</b> (پایان فصل): 🥇 ۳۰۰۰🪙+۴🎖 • ۱۰ نفر برتر ۱۵۰۰🪙+۲🎖 • ۱۰٪ برتر ۸۰۰🪙+۱🎖 • ۵۰٪ برتر ۳۰۰🪙 • شرکت‌کننده ۱۰۰🪙</div></div>';}
   if(S.pastSeasons&&S.pastSeasons.length)h+='<div class="q"><b>📚 کارنامه فصل‌های شما</b></div>'+S.pastSeasons.map(p=>'<div class="q">فصل '+p.season+': '+(p.rank?'رتبه #'+p.rank+' از '+p.total+' • 💥'+fmt(p.dmg):'شرکت نکردی')+' • '+p.label+'</div>').join('');
-  if(S.seasonHallOfFame?.length)h+='<div class="card"><div class="bhead"><b>🏆 تالار افتخارات فصل‌های گذشته</b></div>'+S.seasonHallOfFame.map(se=>'<div class="q"><b>فصل '+se.season+'</b></div>'+se.champions.slice(0,3).map(ch=>{const av=avatarById(ch.avatarId||DEFAULT_AVATAR_ID);return '<div class="res"><span class="rank">'+(['🥇','🥈','🥉'][ch.rank-1]||'#'+ch.rank)+'</span>'+(av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>')+'<div><b>'+ch.name+'</b></div><div class="meta">💥'+fmt(ch.dmg)+'</div></div>';}).join('')).join('')+'</div>';
+  if(S.seasonHallOfFame?.length)h+='<div class="card"><div class="bhead"><b>🏆 تالار افتخارات فصل‌های گذشته</b></div>'+S.seasonHallOfFame.map(se=>'<div class="q"><b>فصل '+se.season+'</b></div>'+se.champions.slice(0,3).map(ch=>{const av=avatarById(ch.avatarId||DEFAULT_AVATAR_ID);return '<div class="res"><span class="rank">'+(['🥇','🥈','🥉'][ch.rank-1]||'#'+ch.rank)+'</span>'+(av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>')+'<div><b>'+safeHtml(ch.name)+'</b></div><div class="meta">💥'+fmt(ch.dmg)+'</div></div>';}).join('')).join('')+'</div>';
   B.innerHTML=h;}
 if(cur==='search'){
   let h='<input id="searchIn" class="sinput" placeholder="🔍 نام قلعه یا قبیله… (مثلاً: اژدها)" value="'+searchQ+'" oninput="doSearch(this.value)">';
