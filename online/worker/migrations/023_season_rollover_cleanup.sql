@@ -176,6 +176,9 @@ BEGIN
   UPDATE players
   SET state=jsonb_build_object(
         'version',1,
+        'stateVersion',1,
+        'seasonNumber',v_season.number+1,
+        'seasonResetAt',v_now::text,
         'resources',jsonb_build_object('food',100000,'wood',100000,'stone',100000,'iron',100000),
         'buildings',jsonb_build_array(
           jsonb_build_object('id','keep-1','type','keep','level',1),
@@ -189,6 +192,18 @@ BEGIN
         'troops','{}'::jsonb,
         'cmd',jsonb_build_object('tokens',1,'unlocked','[]'::jsonb,
           'levels','{}'::jsonb,'emblems',0,'granted','[]'::jsonb),
+        'leaderboard',jsonb_build_object('troops','{}'::jsonb,'power',0,'kills',0,'level',1),
+        'upgrades','[]'::jsonb,
+        'training','{}'::jsonb,
+        'camps','[]'::jsonb,
+        'wounded','{}'::jsonb,
+        'healing','[]'::jsonb,
+        'stats','{}'::jsonb,
+        'quests',jsonb_build_object('daily','[]'::jsonb,'weekly','[]'::jsonb,'ach','{}'::jsonb),
+        'kills',0,
+        'conquered',0,
+        'factionKills','{}'::jsonb,
+        'pvpPendingDelta','{}'::jsonb,
         'createdAt',v_now::text,
         'lastTickAt',v_now::text,
         'profile',CASE WHEN jsonb_typeof(state->'profile')='object'
