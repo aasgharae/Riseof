@@ -273,32 +273,48 @@ window.upg=async(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
   if(S.upgrades.find(u=>u.id===id))return toast('این ساختمان در حال ارتقاست');
   pay(c);S.upgrades.push({id,type:b.type,left:upgradeTime(b.type,b.level),total:upgradeTime(b.type,b.level)});
   save(S);renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
+async function applyOnlineGameCommand(request,successText){
+  try{const result=await request,remote=result?.snapshot?.state;if(!remote)throw new Error('game_state_missing');
+    serverState=remote;S=hydrateOnlinePlayerState(S,remote);S.resources.gold=Math.max(0,Number(result.snapshot.gold)||0);
+    window.__S=S;R.setState(S);save(S);updTop();renderSheet();if(successText)toast(successText);return true;
+  }catch(error){const code=error?.payload?.error||error?.message||'game_command_failed';
+    const messages={insufficient_resources:'منابع کافی نیست',insufficient_gold:'سکه کافی نیست',training_queue_full:'صف سربازسازی پر است',
+      training_queue_empty:'صف سربازسازی خالی است',training_item_not_found:'این مورد در صف پیدا نشد',upgrade_not_found:'ارتقای موردنظر پیدا نشد',
+      no_upgrades:'ارتقایی در جریان نیست',troop_locked:'این سرباز هنوز آزاد نشده',barracks_not_found:'سربازخانه پیدا نشد',
+      invalid_train_count:'تعداد سرباز نامعتبر است',building_busy:'این ساختمان در حال ارتقاست',building_max_level:'ساختمان به بیشترین سطح رسیده'};
+    toast('عملیات انجام نشد: '+(messages[code]||errFa(error)));console.warn('online_game_command_failed',code,error);
+    try{const fresh=await ONLINE.api.snapshot('main'),state=fresh?.snapshot?.state;if(state){serverState=state;S=hydrateOnlinePlayerState(S,state);
+      S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);window.__S=S;R.setState(S);save(S);updTop();renderSheet();}}
+    catch(reconcileError){console.warn('online_game_reconcile_failed',reconcileError);}return false;
+  }
+}
 window.speedUp=async(id)=>{const u=S.upgrades.find(x=>x.id===id);if(!u)return;
-  const cost=speedCost(u.left);const balance=await spendOnlineGold(cost,'speed_up');if(balance===null)return;S.resources.gold=balance;
-  S.upgrades=S.upgrades.filter(x=>x.id!==id);const b=S.buildings.find(x=>x.id===id);if(b)b.level++;bump(S,'upgraded');
-  save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();updTop();toast('⚡ ارتقا فوری تکمیل شد! (-'+cost+'🪙)');};window.speedAll=async()=>{if(!S.upgrades.length)return toast('ارتقایی در جریان نیست');
-  let total=0;for(const u of S.upgrades)total+=speedCost(u.left);
-  const balance=await spendOnlineGold(total,'speed_all');if(balance===null)return;S.resources.gold=balance;
-  for(const u of S.upgrades){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;}
-  bump(S,'upgraded',S.upgrades.length);S.upgrades=[];save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();updTop();toast('⚡ همه ارتقاها فوری شد (-'+total+'🪙)');};window.train=(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
-  const cost={};for(const k in T.cost)cost[k]=T.cost[k]*count;
-  if(!canPay(cost))return toast('منابع کافی نیست');
-  pay(cost);const lvl=(S.buildings.find(b=>b.id===barId)?.level||1);
-  const total=T.time*Math.pow(count,0.7)/(1+lvl*0.22)*10;
-  S.training[barId].push({tid,count,left:total,total});save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();
-  toast('⚔ '+count+'× '+T.name+' به صف رفت');};
+  if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedUpgrade(id,'main'),'⚡ ارتقا با موفقیت تکمیل شد');
+  const cost=speedCost(u.left),balance=await spendOnlineGold(cost,'speed_up');if(balance===null)return;S.resources.gold=balance;
+  S.upgrades=S.upgrades.filter(x=>x.id!==id);const b=S.buildings.find(x=>x.id===id);if(b)b.level++;bump(S,'upgraded');save(S);renderSheet();updTop();toast('⚡ ارتقا فوری تکمیل شد! (-'+cost+'🪙)');};
+window.speedAll=async()=>{if(!S.upgrades.length)return toast('ارتقایی در جریان نیست');
+  if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedAll('main'),'⚡ همه ارتقاها تکمیل شدند');
+  let total=0;for(const u of S.upgrades)total+=speedCost(u.left);const balance=await spendOnlineGold(total,'speed_all');if(balance===null)return;S.resources.gold=balance;
+  for(const u of S.upgrades){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;}bump(S,'upgraded',S.upgrades.length);S.upgrades=[];save(S);renderSheet();updTop();toast('⚡ همه ارتقاها فوری شد (-'+total+'🪙)');};
+window.train=async(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
+  if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.train(tid,count,barId,'main',false),'⚔ سربازها به صف آموزش اضافه شدند');
+  const cost={};for(const k in T.cost)cost[k]=T.cost[k]*count;if(!canPay(cost))return toast('منابع کافی نیست');pay(cost);
+  const lvl=(S.buildings.find(b=>b.id===barId)?.level||1),total=T.time*Math.pow(count,0.7)/(1+lvl*0.22)*10;
+  S.training[barId].push({tid,count,left:total,total});save(S);renderSheet();toast('⚔ '+count+'× '+T.name+' به صف رفت');};
 window.instantTrain=async(barId,tid,count)=>{const T=TROOPS[tid];if(!T)return;
+  if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.train(tid,count,barId,'main',true),'⚡ سربازها با موفقیت آماده شدند');
   const cost={};for(const k in T.cost)cost[k]=T.cost[k]*count;if(!canPay(cost))return toast('منابع کافی نیست');
   const lvl=(S.buildings.find(b=>b.id===barId)?.level||1),t=T.time*Math.pow(count,0.7)/(1+lvl*0.22)*10,gc=speedCost(t);
-  const balance=await spendOnlineGold(gc,'instant_train');if(balance===null)return;S.resources.gold=balance;
-  pay(cost);S.troops[tid]=(S.troops[tid]||0)+count;bump(S,'trained',count);
-  save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();updTop();toast('⚡ '+count+'× '+T.name+' لحظه‌ای آماده شد (-'+gc+'🪙)');};window.cancelQ=(barId,i)=>{const q=S.training[barId]?.[i];if(!q)return;const T=TROOPS[q.tid];
-  for(const k in T.cost)S.resources[k]+=Math.floor(T.cost[k]*q.count*0.7);S.training[barId].splice(i,1);save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();};
+  const balance=await spendOnlineGold(gc,'instant_train');if(balance===null)return;S.resources.gold=balance;pay(cost);
+  S.troops[tid]=(S.troops[tid]||0)+count;bump(S,'trained',count);save(S);renderSheet();updTop();toast('⚡ '+count+'× '+T.name+' لحظه‌ای آماده شد (-'+gc+'🪙)');};
+window.cancelQ=async(barId,i)=>{const q=S.training[barId]?.[i];if(!q)return;
+  if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.cancelTraining(barId,i,'main'),'صف آموزش به‌روزرسانی شد');
+  const T=TROOPS[q.tid];for(const k in T.cost)S.resources[k]+=Math.floor(T.cost[k]*q.count*0.7);S.training[barId].splice(i,1);save(S);renderSheet();};
 window.finishQ=async(barId)=>{const q=S.training[barId];if(!q||!q.length)return;
-  let tLeft=0;for(const j of q)tLeft+=j.left;const gc=speedCost(tLeft);
-  const balance=await spendOnlineGold(gc,'finish_training');if(balance===null)return;S.resources.gold=balance;
-  for(const j of q){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'trained',j.count);}
-  S.training[barId]=[];save(S);if(ONLINE?.api)syncOnlineProgress();renderSheet();updTop();toast('⚡ کل صف فوری تحویل شد (-'+gc+'🪙)');};window.heal=(tid,count)=>{const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
+  if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedTraining(barId,'main'),'⚡ کل صف سربازسازی تکمیل شد');
+  let tLeft=0;for(const j of q)tLeft+=j.left;const gc=speedCost(tLeft),balance=await spendOnlineGold(gc,'finish_training');if(balance===null)return;S.resources.gold=balance;
+  for(const j of q){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'trained',j.count);}S.training[barId]=[];save(S);renderSheet();updTop();toast('⚡ کل صف فوری تحویل شد (-'+gc+'🪙)');};
+window.heal=(tid,count)=>{const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
   const cost=healCost(tid,n,homeFx(S,'heal')*1.2);if(!canPay(cost))return toast('منابع کافی نیست');
   pay(cost);S.wounded[tid]-=n;if(S.wounded[tid]<=0)delete S.wounded[tid];
   const total=healTime(tid,n,hospitalLevel(S));S.healing.push({tid,count:n,left:total,total});
