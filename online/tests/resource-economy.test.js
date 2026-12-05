@@ -7,9 +7,14 @@ const worker = read("../worker/index.js");
 const app = read("../../app.js");
 const api = read("../../online/client/api.js");
 const migration = read("../worker/migrations/018_resource_economy_shop.sql");
+const settlementFix = read("../worker/migrations/019_resource_settlement_precision.sql");
 
 test("online mine income is settled by server timestamps, with a 30-day ceiling and no storage cap", () => {
   assert.match(migration, /LEAST\(2592000,EXTRACT\(EPOCH FROM \(v_now-v_last\)\)\)/);
+  assert.match(settlementFix, /EXCEPTION WHEN others THEN/);
+  assert.match(settlementFix, /v_elapsed:=floor\\(GREATEST\\(0,LEAST\\(2592000,v_raw_elapsed\\)\\)\\)/);
+  assert.match(settlementFix, /v_last\\+\\(v_elapsed\\*interval '1 second'\\)/);
+  assert.match(settlementFix, /v_raw_elapsed<0 OR v_raw_elapsed>=2592000/);
   assert.match(migration, /sum\(\(b->>'level'\)::numeric\*10\).*farm/);
   assert.match(migration, /sum\(\(b->>'level'\)::numeric\*8\).*lumber/);
   assert.match(migration, /sum\(\(b->>'level'\)::numeric\*6\).*quarry/);
