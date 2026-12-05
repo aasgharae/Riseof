@@ -1,6 +1,28 @@
-import { createRiseApi } from "./api.js?v=admin-api-20261205b";
+import { createRiseApi } from "./api.js?v=boot-diagnostics-20261206a";
 
 const API_BASE = "https://rise-online-api.aasgharae.workers.dev";
+
+function bootStatus(message) {
+  const gate = document.getElementById("onlineGate");
+  const node = gate?.querySelector("[data-online-message]");
+  if (gate) gate.classList.add("has-error");
+  if (node) { node.hidden = false; node.textContent = message; }
+}
+
+async function bootStep(label, task, timeoutMs = 18000) {
+  bootStatus(label);
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(task),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(label + " (مهلت پاسخ سرور تمام شد)")), timeoutMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function connectRiseOnline() {
   const telegram = window.Telegram?.WebApp;
@@ -11,10 +33,11 @@ export async function connectRiseOnline() {
     throw new Error("برای ساخت حساب و دریافت سکه، بازی را از دکمه ورود داخل ربات تلگرام باز کن.");
   }
   const api = createRiseApi(API_BASE);
-  const login = await api.loginWithTelegram(initData);
-  const result = await api.snapshot("main");
+  const login = await bootStep("مرحله ۱ از ۳: ورود امن به حساب تلگرام…", () => api.loginWithTelegram(initData));
+  const result = await bootStep("مرحله ۲ از ۳: دریافت اطلاعات قلعه…", () => api.snapshot("main"));
   if (!result?.snapshot?.player_id) throw new Error("بازیکن در جهان اصلی پیدا نشد؛ ورود دوباره را امتحان کن.");
-  const map = await api.map("main");
+  const map = await bootStep("مرحله ۳ از ۳: دریافت نقشه جهان…", () => api.map("main"));
   if (!Array.isArray(map?.players)) throw new Error("فهرست بازیکنان جهان دریافت نشد.");
+  bootStatus("اطلاعات دریافت شد؛ در حال ساخت نقشه بازی…");
   return { api, user: login.user, player: { id: result.snapshot.player_id }, snapshot: { ...result.snapshot, resourceAuthority: !!result.resourceAuthority }, map };
 }
