@@ -20,6 +20,18 @@ CREATE TABLE IF NOT EXISTS season_winners (
 CREATE INDEX IF NOT EXISTS idx_season_winners_user
   ON season_winners(user_id, recorded_at DESC);
 
+-- Recover winner snapshots for already-closed seasons before old standings are purged.
+INSERT INTO season_winners(
+  season_id,user_id,display_name,rank,power,kills,score,reward_gold,skin_id
+)
+SELECT ss.season_id,p.user_id,ss.display_name,ss.rank,ss.power,ss.kills,
+       ss.score,ss.reward_gold,ss.skin_id
+FROM season_scores ss
+JOIN seasons s ON s.id=ss.season_id AND s.closed_at IS NOT NULL
+JOIN players p ON p.id=ss.player_id
+WHERE ss.rank BETWEEN 1 AND 10
+ON CONFLICT DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS account_achievements (
   id bigserial PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
