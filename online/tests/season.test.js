@@ -70,3 +70,14 @@ test("manual admin season rollover cannot bypass settlement and cleanup", () => 
   assert.match(worker, /api\/game\/season\/winners/);
   assert.match(worker, /api\/game\/achievements/);
 });
+
+
+test("season reset versions the fresh state so stale local progress cannot be re-imported", () => {
+  const migration = fs.readFileSync(new URL("../worker/migrations/023_season_rollover_cleanup.sql", import.meta.url), "utf8");
+  const app = fs.readFileSync(new URL("../../app.js", import.meta.url), "utf8");
+  assert.match(migration, /'stateVersion',1/);
+  assert.match(migration, /'seasonResetAt',v_now::text/);
+  assert.match(app, /seasonChanged=!!remote\.seasonResetAt/);
+  assert.match(app, /marches:seasonChanged\?\[\]/);
+  assert.match(app, /pastSeasons:\[\],seasonsList:\[\],mySeason:null/);
+});
