@@ -404,7 +404,7 @@ async function safeNotify(sql,tg,text,key){try{await notify(sql,tg,text,key);}ca
 
 async function settleDueMarches(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await claimDue(sql,"marches",{where:"status IN ('traveling','returning') AND arrives_at<=now() AND NOT (status='traveling' AND target_npc_id IS NOT NULL)",limit:30});
+  const due=await claimDue(sql,"marches",{where:"status IN ('traveling','returning') AND arrives_at<=now() AND NOT (status='traveling' AND target_npc_id IS NOT NULL)",limit:8});
   for(const march of due) {
     try {
       if(march.status==="returning") {
@@ -474,7 +474,7 @@ async function sendHome(sql,march,from,army,result){
 
 async function settleDueNpcMarches(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await claimDue(sql,"marches",{where:"status='traveling' AND target_npc_id IS NOT NULL AND arrives_at<=now()",limit:15});
+  const due=await claimDue(sql,"marches",{where:"status='traveling' AND target_npc_id IS NOT NULL AND arrives_at<=now()",limit:4});
   for(const march of due) {
     try {
       const pl=await sql.query("SELECT state,display_name FROM players WHERE id=$1::uuid",[march.attacker_player_id]);
@@ -545,7 +545,7 @@ async function settleDueNpcMarches(env) {
 
 async function settleDueNpcRaids(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await claimDue(sql,"npc_player_marches",{where:"status='traveling' AND arrives_at<=now()",limit:10});
+  const due=await claimDue(sql,"npc_player_marches",{where:"status='traveling' AND arrives_at<=now()",limit:3});
   for(const m of due) {
     try {
       const rows=await sql.query("SELECT n.name AS npc_name,n.garrison,p.state,p.display_name FROM npc_settlements n JOIN players p ON p.id=$3::uuid WHERE n.world_id=$1::uuid AND n.id=$2",[m.world_id,m.npc_id,m.target_player_id]);
@@ -673,7 +673,7 @@ async function launchNpcRaidsInWorld(env,worldId) {
 
 async function settleDueNpcTribeWars(env) {
   const sql=neon(env.DATABASE_URL);
-  const due=await claimDue(sql,"npc_marches",{where:"status='traveling' AND arrives_at<=now()",limit:20});
+  const due=await claimDue(sql,"npc_marches",{where:"status='traveling' AND arrives_at<=now()",limit:5});
   for(const m of due){
     try{
       const rows=await sql.query("SELECT a.garrison AS fg,a.name AS fname,a.faction_id AS ffaction,b.garrison AS tg,b.name AS tname,b.wall,b.protected_until,b.owner_player_id::text AS owner FROM npc_settlements a JOIN npc_settlements b ON b.world_id=a.world_id WHERE a.world_id=$1::uuid AND a.id=$2 AND b.id=$3",[m.world_id,m.from_npc_id,m.to_npc_id]);
