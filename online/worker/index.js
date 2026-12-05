@@ -1388,7 +1388,7 @@ export default {
           [user.id, world]
         );
         if (!rows.length) return json({ error: "player_not_found_in_world" }, 404, cors);
-        return json({ snapshot: rows[0], serverTime: new Date().toISOString() }, 200, cors);
+        return json({ snapshot: rows[0], serverTime: new Date().toISOString(), resourceAuthority: true }, 200, cors);
       }
 
 

@@ -23,7 +23,7 @@ export function createRiseApi(baseUrl) {
     worlds:()=>request("/api/worlds"),
     snapshot:(world="main")=>request("/api/game/snapshot?world="+encodeURIComponent(world)),
     importLegacyState:(state,world="main")=>request("/api/game/state/import",{method:"POST",body:JSON.stringify({world,state})}),
-    syncPlayerState:(state,expectedStateVersion,world="main")=>request("/api/game/state/sync",{method:"POST",body:JSON.stringify({world,state,expectedStateVersion})}),
+    syncPlayerState:(state,expectedStateVersion,resourceDelta={},world="main")=>request("/api/game/state/sync",{method:"POST",body:JSON.stringify({world,state,expectedStateVersion,resourceDelta})}),
      buyResourcePack:(resource,amount,world="main")=>request("/api/game/shop/resources/buy",{method:"POST",body:JSON.stringify({resource,amount,world,requestId:crypto.randomUUID()})}),
     map:(world="main")=>request("/api/game/map?world="+encodeURIComponent(world)),
     npcSettlements:()=>request("/api/game/npc/settlements"),

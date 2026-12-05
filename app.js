@@ -665,13 +665,14 @@ function renderShop(){
       }
       h+='</div>';
     }
-    h+='<div class="q">قیمت هر بسته پیش از خرید مشخص است؛ کسر سکه و افزودن منابع در یک تراکنش امن سمت سرور انجام می‌شود.</div>';
+    h+='<div class="q">قیمت هر بسته پیش از خرید مشخص است؛ کسر سکه و افزودن منابع در یک تراکنش امن سمت سرور انجام می‌شود.'+(!ONLINE?.snapshot?.resourceAuthority?' فروشگاه پس از استقرار نسخه جدید سرور فعال خواهد شد.':'')+'</div>';
   }
   B.innerHTML=h;
 }
 window.setShopTab=tab=>{shopTab=tab==='stars'?'stars':'resources';renderShop();};
 window.buyResourcePack=async(resource,amount)=>{
   if(!ONLINE?.api)return toast('فروشگاه منابع فقط در حساب آنلاین در دسترس است.');
+  if(!ONLINE?.snapshot?.resourceAuthority)return toast('فروشگاه منابع پس از فعال‌سازی موتور اقتصادی سرور باز می‌شود.');
   try{
     const result=await ONLINE.api.buyResourcePack(resource,amount);
     if(!result?.ok)throw new Error(result?.error||'resource_purchase_failed');
@@ -1438,13 +1439,21 @@ async function syncOnlineProgress(){
       homePos:S.homePos,profile:S.profile,stats:S.stats,quests:S.quests,
       conquered:S.conquered,factionKills:S.factionKills
     };
-    const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion);
+    const resourceDelta={};
+    for(const key of ['food','wood','stone','iron']){
+      const baseline=Number(onlineSyncedResources?.[key]??S.resources[key]??0);
+      resourceDelta[key]=(Number(S.resources[key])||0)-baseline;
+    }
+    const saved=await ONLINE.api.syncPlayerState(state,onlineStateVersion,resourceDelta);
     onlineStateVersion=Number(saved.stateVersion)||onlineStateVersion+1;
     if(saved.state&&Number(saved.state.stateVersion)>0){
       serverState=saved.state;
       S=hydrateOnlinePlayerState(S,saved.state);window.__S=S;R.setState(S);save(S);
     }
-    if(saved.resources&&typeof saved.resources==='object')onlineSyncedResources={...saved.resources};
+    if(saved.resources&&typeof saved.resources==='object'){
+      for(const key of ['food','wood','stone','iron'])S.resources[key]=Number(saved.resources[key])||0;
+      onlineSyncedResources={...saved.resources};save(S);
+    }
     updTop();
     return await ONLINE.api.syncLeaderboard({...onlineLeaderboardPayload(),hospital:{wounded:S.wounded||{},healing:S.healing||[]}});
   })().catch(error=>{
@@ -1602,7 +1611,7 @@ setInterval(()=>{
     if(tickN%10===0)npcGrow(S,Math.random,40);
     if(tickN%NPC.warEverySec===0)startWar(S,Math.random,R.terr);
   }
-  if(!ONLINE?.api)for(const b of S.buildings){const p=buildingProd(b.type,b.level);for(const k in p)S.resources[k]+=p[k]/60*20*dt;}
+  if(!ONLINE?.snapshot?.resourceAuthority)for(const b of S.buildings){const p=buildingProd(b.type,b.level);for(const k in p)S.resources[k]+=p[k]/60*20*dt;}
   for(const u of[...S.upgrades]){u.left-=dt;
     if(u.left<=0){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;
       S.upgrades=S.upgrades.filter(x=>x.id!==u.id);bump(S,'upgraded');

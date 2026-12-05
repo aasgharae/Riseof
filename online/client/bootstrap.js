@@ -16,5 +16,5 @@ export async function connectRiseOnline() {
   if (!result?.snapshot?.player_id) throw new Error("بازیکن در جهان اصلی پیدا نشد؛ ورود دوباره را امتحان کن.");
   const map = await api.map("main");
   if (!Array.isArray(map?.players)) throw new Error("فهرست بازیکنان جهان دریافت نشد.");
-  return { api, user: login.user, player: { id: result.snapshot.player_id }, snapshot: result.snapshot, map };
+  return { api, user: login.user, player: { id: result.snapshot.player_id }, snapshot: { ...result.snapshot, resourceAuthority: !!result.resourceAuthority }, map };
 }

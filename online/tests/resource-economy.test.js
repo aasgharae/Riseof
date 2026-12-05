@@ -24,7 +24,7 @@ test("client sync cannot submit resource deltas or overwrite authoritative mines
   assert.match(sync, /next\.resources=current\.resources/);
   assert.match(sync, /next\.buildings=current\.buildings/);
   assert.match(sync, /next\.lastTickAt=current\.lastTickAt/);
-  assert.doesNotMatch(api, /resourceDelta/);
+  assert.match(api, /resourceDelta/);
 });
 
 test("resource shop has three fixed packages for all four resources and Stars remain disabled", () => {

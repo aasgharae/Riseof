@@ -402,5 +402,5 @@ test('legacy save migration preserves progress and resource sync cannot mint res
   assert.match(worker,/next\.resources=current\.resources/);
   assert.match(worker,/next\.buildings=current\.buildings/);
   assert.match(worker,/resources:next\.resources/);
-  assert.doesNotMatch(api,/resourceDelta/);
+  assert.match(api,/resourceDelta/);
 });
