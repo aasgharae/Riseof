@@ -35,7 +35,8 @@ try {
   }
   throw error;
 }
-window.__RISE_PLAYER_ID__ = ONLINE.player.id;\nONLINE.api.adminOverview().then(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=false;}).catch(()=>{});
+window.__RISE_PLAYER_ID__ = ONLINE.player.id;
+ONLINE.api.adminOverview().then(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=false;}).catch(()=>{});
 setPlayerStorageId(ONLINE.player.id);
 let S=load();const $=id=>document.getElementById(id);
 if(ONLINE?.api?.seasonWinners){
