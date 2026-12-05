@@ -906,7 +906,7 @@ function tribeRow(t,onclick){return '<div class="res" onclick="'+onclick+'"><spa
   +'<div class="meta">Lv'+t.level+' • '+powTxt(t)+'<br>📏'+Math.round(dist(t))+' • ⏱' +formatDuration(eta(t))+'</div></div>';}
 
 const costChips=c=>Object.entries(c).map(([k,v])=>'<span class="'+((S.resources[k]||0)>=v?'ok':'no')+'">'+ICO[k]+' '+fmt(v)+'</span>').join(' ');
-function maxAfford(tid){const T=TROOPS[tid];let m=Infinity;for(const k in T.cost)m=Math.min(m,Math.floor((S.resources[k]||0)/T.cost[k]));return Math.max(0,m);}
+function maxAfford(tid){const T=TROOPS[tid];let m=Infinity;for(const k in T.cost)m=Math.min(m,Math.floor((S.resources[k]||0)/T.cost[k]));return Math.max(0,Math.min(100000,m));}
 function troopCard(tid,lvl){
   const T=TROOPS[tid],cls=TROOP_CLASS[tid],locked=T.unlock>lvl;
   const beats=Object.keys(COUNTER[cls]||{}).filter(d=>COUNTER[cls][d]>=1.3).map(d=>CLASS_INFO[d].icon).join(' ');
