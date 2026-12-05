@@ -14,10 +14,11 @@ export async function ensureSeasonRow(sql, world) {
   return (await sql.query("SELECT id::text,number,ends_at,closed_at,standings_frozen_at,settlement_started_at,settlement_ends_at FROM seasons WHERE world_id=$1::uuid AND number=$2", [world.id, world.season_number]))[0];
 }
 
-export async function closeSeason(sql, worldId, { regarrison, force = false } = {}) {
+export async function closeSeason(sql, worldId, { regarrison, force = false, nextDays = SEASON_DAYS } = {}) {
   const [world] = await sql.query("SELECT id::text,season_number,season_started_at,season_ends_at,(season_ends_at<=now()) AS over FROM worlds WHERE id=$1::uuid", [worldId]);
   if (!world) return { skipped: "no_world" };
   if (!world.over && !force) return { skipped: "not_over" };
+  if (!Number.isSafeInteger(nextDays) || nextDays < 1 || nextDays > 90) throw new Error("invalid_next_season_days");
   const season = await ensureSeasonRow(sql, world);
   // Lease, not a "done" flag: a crashed run lets the next tick resume. closed_at is only set in the final atomic step.
   const lease = await sql.query("UPDATE seasons SET closing_until=now()+interval '3 minutes' WHERE id=$1::uuid AND closed_at IS NULL AND (closing_until IS NULL OR closing_until<now()) RETURNING id::text", [season.id]);
@@ -59,27 +60,19 @@ export async function closeSeason(sql, worldId, { regarrison, force = false } = 
     await sql.query("UPDATE seasons SET closing_until=NULL WHERE id=$1::uuid AND closed_at IS NULL", [sid]);
     return { settling: season.number, unpaid: Number(remaining[0].n) };
   }
-  // 3) optional world reset (idempotent), then the single atomic flip: close this season + start the next one
-  const flag = await sql.query("SELECT value FROM system_settings WHERE key='season_soft_reset' LIMIT 1");
-  if (flag[0]?.value === "1") await softResetWorld(sql, worldId, regarrison);
-  const next = await sql.query(
-    "WITH c AS (UPDATE seasons SET closed_at=now(),closing_until=NULL WHERE id=$1::uuid AND closed_at IS NULL RETURNING id) " +
-    "UPDATE worlds SET season_number=season_number+1,season_started_at=now(),season_ends_at=now()+($2::int*interval '1 day') " +
-    "FROM c WHERE worlds.id=$3::uuid AND worlds.season_number=$4 RETURNING worlds.season_number", [sid, SEASON_DAYS, worldId, world.season_number]);
-  return { closed: season.number, players: (await sql.query("SELECT 1 FROM season_scores WHERE season_id=$1::uuid", [sid])).length, next: next[0]?.season_number, softReset: flag[0]?.value === "1" };
-}
-
-/** Soft reset: NPC world + territories + kills. Player buildings/troops/gold/skins/honors are kept. */
-export async function softResetWorld(sql, worldId, regarrison) {
-  await sql.query("UPDATE marches SET status='resolved',resolved_at=now() WHERE world_id=$1::uuid AND status='traveling' AND target_npc_id IS NOT NULL", [worldId]);
-  await sql.query("UPDATE game_territories SET owner_player_id=NULL,captured_at=NULL WHERE world_id=$1::uuid", [worldId]);
-  const npcs = await sql.query("SELECT id,level FROM npc_settlements WHERE world_id=$1::uuid", [worldId]);
-  for (const n of npcs) {
+  // 3) Build fresh NPC garrisons, then atomically archive winners, wipe season-only
+  // records, reset every player and advance the world. Permanent wallets/cosmetics stay.
+  const npcs = await sql.query("SELECT id,level FROM npc_settlements WHERE world_id=$1::uuid ORDER BY id", [worldId]);
+  const npcResets = npcs.map(n => {
     const g = regarrison ? regarrison(n.id, Number(n.level) || 1) : { garrison: {}, loot: {} };
-    await sql.query("UPDATE npc_settlements SET owner_player_id=NULL,protected_until=NULL,rebuild_started_at=NULL,rebuild_initial='{}',rebuild_target='{}',respawn_at=NULL,ai_state='{}',garrison=$3::jsonb,loot=$4::jsonb,updated_at=now() WHERE world_id=$1::uuid AND id=$2",
-      [worldId, n.id, JSON.stringify(g.garrison), JSON.stringify(g.loot)]);
-  }
-  await sql.query("UPDATE players SET state=jsonb_set(state,'{leaderboard,kills}','0'::jsonb,true) WHERE world_id=$1::uuid AND state#>'{leaderboard}' IS NOT NULL", [worldId]);
+    return { id: n.id, garrison: g.garrison || {}, loot: g.loot || {} };
+  });
+  const finalized = await sql.query(
+    "SELECT rise_finalize_season($1::uuid,$2::uuid,$3::int,$4::jsonb) AS result",
+    [worldId, sid, nextDays, JSON.stringify(npcResets)]
+  );
+  const result = finalized[0]?.result || {};
+  return { ...result, season: season.number };
 }
 
 export async function runSeasons(sql, opts) {
