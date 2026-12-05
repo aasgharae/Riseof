@@ -34,6 +34,7 @@ export function createRiseApi(baseUrl) {
     marches:()=>request("/api/game/marches"),
     battleReports:(limit=20)=>request("/api/game/battle-reports?limit="+encodeURIComponent(limit)),
     seasonWinners:(season=null,world="main")=>request("/api/game/season/winners?world="+encodeURIComponent(world)+(season?"&season="+encodeURIComponent(season):"")),
+    seasonAchievements:()=>request("/api/game/achievements"),
     claimBattleLoot:()=>request("/api/game/battle-reports/claim",{method:"POST",body:"{}"}),
     createMarch:(targetPlayerId,troops,origin,destination,commandId=null)=>request("/api/game/marches",{method:"POST",body:JSON.stringify({targetPlayerId,troops,origin,destination,commandId,requestId:crypto.randomUUID()})}),
     recallMarch:(marchId)=>request("/api/game/marches/"+encodeURIComponent(marchId)+"/recall",{method:"POST",body:"{}"}),
