@@ -304,7 +304,7 @@ test('server persists validated commander progression and applies commander batt
   assert.match(worker,/state=jsonb_set\(jsonb_set\(jsonb_set/);
   assert.match(worker,/cmdFx\(attState,march\.command_id\)/);
   assert.match(worker,/battleMods\(attackerFx\)/);
-  assert.match(worker,/homeBattleFx\(sql,defender\.id,defState,"home"\)/);
+  assert.match(worker,/homeBattleFxSet\(sql,defender\.id,defState\)/);
   assert.match(worker,/command_id,sent_army/);
   const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
   assert.match(api,/commandId=null/);
