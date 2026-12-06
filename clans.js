@@ -63,6 +63,8 @@ export function leaveClan(S,who='me'){
   const p=playerById(S,who);if(p){p.clanId=null;p.clanRole=null;}
   if(who==='me')S.myClan=null;
   if(!c.members.length)S.clans=S.clans.filter(x=>x!==c);
+  else if(c.owner===who){
+    c.owner=c.members[0];const np=playerById(S,c.owner);if(np)np.clanRole='owner';}
   addSys(S,'🏳 '+(p?.name||who)+' قبیله «'+c.name+'» را ترک کرد');
   save(S);}
 export function kickClan(S,who){
@@ -91,7 +93,7 @@ export function ensureShield(S,now=Date.now()){
 export const shieldActive=(S,now=Date.now())=>{ensureShield(S,now);return S.shield.until>now;};
 // هر کسی حمله کند، شیلد خودش از بین می‌رود
 export function breakShield(S,now=Date.now()){ensureShield(S,now);const was=S.shield.until>now;S.shield.until=0;return was;}
-export const shieldLeft=(S,now=Date.now())=>Math.max(0,S.shield.until-now);
+export const shieldLeft=(S,now=Date.now())=>Math.max(0,ensureShield(S,now).until-now);
 export function buyShield(){return{ok:false,msg:'خرید محافظت با سکه در اقتصاد جدید غیرفعال است'};}
 
 // ---------- فروشگاه ----------
