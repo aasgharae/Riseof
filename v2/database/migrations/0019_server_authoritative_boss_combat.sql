@@ -12,8 +12,8 @@ BEGIN
  WHERE sm.id=p_membership AND s.status='active' AND now()>=b.starts_at AND now()<s.ends_at
  FOR UPDATE OF sm;
  IF NOT FOUND THEN RAISE EXCEPTION 'boss_not_active';END IF;
- SELECT weak_class,resist_class,next_rotation_at INTO v_weak,v_resist,v_next
- FROM current_boss_weakness(v_season);
+ SELECT wk.weak_class,wk.resist_class,wk.next_rotation_at INTO v_weak,v_resist,v_next
+ FROM current_boss_weakness(v_season) wk;
  IF p_commander_code IS NOT NULL THEN
   SELECT c.level,d.definition INTO v_level,v_fx
   FROM seasonal_commanders c JOIN commander_definitions d ON d.code=c.commander_code
