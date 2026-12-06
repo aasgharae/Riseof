@@ -13,3 +13,12 @@ describe("gameplay invariants",()=>{
  it("enforces the ten-million total army cap",()=>{expect(assertArmyTotal([6000000n,4000000n])).toBe(10000000n);expect(()=>assertArmyTotal([10000000n,1n])).toThrow()});
  it("retains the four fixed avatars, twelve commanders and five NPC factions",()=>{expect(BASE_AVATARS).toHaveLength(4);expect(COMMANDERS).toHaveLength(12);expect(NPC_FACTIONS).toHaveLength(5);expect(MAX_ARMY_PER_PLAYER).toBe(10000000)});
 });
+
+import {TROOPS,BUILDINGS,buildingUpgradeCost,buildingProduction,buildingUpgradeTime,troopTrainingCost,speedUpGoldCost,expeditionCapacity,COUNTER,resolveBattle,carryLoot} from "../packages/domain/src/rules.js";
+describe("ported v13 economy and combat rules",()=>{
+ it("retains troop catalog and building levels",()=>{expect(Object.keys(TROOPS)).toHaveLength(13);expect(Object.keys(BUILDINGS)).toHaveLength(10);expect(BUILDINGS.keep.max).toBe(30)});
+ it("keeps gold out of troop and building costs",()=>{expect(troopTrainingCost("swordsman",10)).toEqual({food:600n,wood:0n,stone:0n,iron:200n});expect(buildingUpgradeCost(0)).toEqual({food:100n,wood:90n,stone:60n,iron:20n})});
+ it("retains building production and speed-up price",()=>{expect(buildingProduction("farm",10).food).toBe(300n);expect(buildingUpgradeTime("keep",0)).toBe(400);expect(speedUpGoldCost(60)).toBe(2)});
+ it("retains march capacity and class counter cycle",()=>{expect(expeditionCapacity(30)).toBe(70000);expect(COUNTER.inf.spear).toBe(1.5);expect(COUNTER.spear.cav).toBe(1.6)});
+ it("resolves battle and limits loot to surviving carry capacity",()=>{const result=resolveBattle({royal:1000},{swordsman:10},0);expect(result.win).toBe(true);const loot=carryLoot({food:100000n,wood:100000n,stone:0n,iron:0n},10);expect(loot.capacity).toBe(400n);expect(loot.loot.food+loot.loot.wood).toBeLessThanOrEqual(400n)});
+});
