@@ -17,6 +17,11 @@ async function actorFor(request:Request,env:Env):Promise<Actor>{
 }
 export default {async fetch(request:Request,env:Env):Promise<Response>{
  const url=new URL(request.url);
+ if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{
+  "access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS",
+  "access-control-allow-headers":"content-type, x-telegram-init-data, x-telegram-bot-api-secret-token",
+  "access-control-max-age":"600","vary":"Origin","cache-control":"no-store"
+ }});
  if(request.method==="POST"&&url.pathname==="/telegram/webhook"){
   if(!env.TELEGRAM_WEBHOOK_SECRET||request.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.TELEGRAM_WEBHOOK_SECRET)return json({error:"unauthorized"},401);
   if(!env.BOT_TOKEN)return json({error:"bot_not_configured"},503);
