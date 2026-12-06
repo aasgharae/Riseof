@@ -1,4 +1,4 @@
-export type Profile={id:string;telegram_id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null;gold:string|number;is_owner?:boolean};
+export type Profile={id:string;telegram_id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null;gold:string|number;is_owner?:boolean;selected_avatar_code?:string|null};
 export type Player={id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null};
 export type Message={id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null};
 type Page<T>={players?:T[];messages?:T[];nextCursor:unknown};
@@ -27,6 +27,12 @@ export class Api {
  createClan(name:string,tag:string){return this.request("/api/v2/clans",{method:"POST",body:JSON.stringify({name,tag})})}
  requestClan(clanId:string){return this.request("/api/v2/clans/request",{method:"POST",body:JSON.stringify({clanId})})}
 
+
+ cosmetics(){return this.request<{selectedAvatar:string|null;avatars:Array<{code:string;asset_path:string;gender:string}>;frames:Array<{code:string;name:string;metadata:Record<string,unknown>;quantity:number}>;season:{id:string;hero_skin_code:string|null;castle_skin_code:string|null}|null;ownedSeasonal:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>;catalog:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>}>("/api/v2/cosmetics")}
+ setAvatar(code:string){return this.request("/api/v2/profile/avatar",{method:"POST",body:JSON.stringify({code})})}
+ setHeroSkin(code:string){return this.request("/api/v2/profile/hero-skin",{method:"POST",body:JSON.stringify({code})})}
+ setCastleSkin(code:string){return this.request("/api/v2/profile/castle-skin",{method:"POST",body:JSON.stringify({code})})}
+ buyFrame(code:string,reference:string){return this.request("/api/v2/shop/profile-frame",{method:"POST",body:JSON.stringify({code,reference})})}
  adminOverview(){return this.request<Record<string,number|string>>("/api/v2/admin/overview")}
  adminPlayers(q=""){return this.request<{players:Array<{id:string;telegram_id:string;first_name:string;username:string|null;is_banned:boolean;gold:string|number}>}>("/api/v2/admin/players?q="+encodeURIComponent(q))}
  adminGold(telegramId:string,delta:number,reason:string,referenceKey:string){return this.request("/api/v2/admin/gold",{method:"POST",body:JSON.stringify({telegramId,delta,reason,referenceKey})})}
