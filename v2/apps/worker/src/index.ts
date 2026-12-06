@@ -3,7 +3,7 @@ import {clampPageSize} from "../../../packages/domain/src/chat.js";
 import type {Env} from "./env.js";
 import {verifyTelegramInitData} from "./telegram-auth.js";
 type Actor={accountId:string};
-const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store, no-cache, must-revalidate, private","pragma":"no-cache","expires":"0","x-content-type-options":"nosniff","access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"content-type, x-telegram-init-data","access-control-max-age":"600","vary":"Origin"}});
 async function actorFor(request:Request,env:Env):Promise<Actor>{
  const user=await verifyTelegramInitData(request.headers.get("x-telegram-init-data")??"",env);
  const sql=neon(env.DATABASE_URL);
@@ -214,4 +214,4 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
   return json({error:"not_found"},404);
  }catch(e){const m=e instanceof Error?e.message:"internal_error";const auth=m.startsWith("telegram_")||m.startsWith("invalid_");return json({error:auth?m:"internal_error"},auth?401:500)}
-},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil(Promise.resolve(sql`SELECT settle_due_queues(100),produce_season_resources(500)`));}};
+},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil(Promise.resolve(sql`SELECT settle_due_queues(100),produce_season_resources(500),finish_due_seasons()`));}};
