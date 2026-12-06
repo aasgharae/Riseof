@@ -1,4 +1,5 @@
 import type {Profile,Player,Message,Page,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState,BossHitResult} from "../../../packages/shared/src/contracts.js";
+export type {Profile,Player,Message,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState} from "../../../packages/shared/src/contracts.js";
 export class Api {
  constructor(private base:string,private initData:string){}
  private async request<T>(path:string,init:RequestInit={}):Promise<T>{
