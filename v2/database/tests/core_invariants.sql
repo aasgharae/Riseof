@@ -40,21 +40,21 @@ BEGIN
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account1,'main');
  IF v_gold<>3000 OR v_credit<>0 THEN RAISE EXCEPTION 'existing_balance_not_preserved'; END IF;
  -- Simulate spending/earning and verify the next season restores only the shortfall.
- UPDATE account_wallets SET balance=4700 WHERE account_id=v_account1;
+ UPDATE account_wallets SET balance=1200 WHERE account_id=v_account1; -- player spent coins during the prior season.
  UPDATE seasons SET status='archived' WHERE id=v_season2;
  INSERT INTO seasons(world_id,season_number,status,starts_at,ends_at)
  VALUES(v_world,3,'active',date_trunc('second',now())-interval '1 day',date_trunc('second',now())-interval '1 day'+interval '45 days')
  RETURNING id INTO v_season2;
 
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account1,'main');
- IF v_gold<>4700 OR v_credit<>0 THEN RAISE EXCEPTION 'bought_gold_was_changed'; END IF;
+ IF v_gold<>3000 OR v_credit<>1800 THEN RAISE EXCEPTION 'returning_player_gold_floor_refill_failed'; END IF;
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account2,'main');
  IF v_gold<>3000 OR v_credit<>0 THEN RAISE EXCEPTION 'exact_floor_balance_changed'; END IF;
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account3,'main');
  IF v_gold<>6000 OR v_credit<>0 THEN RAISE EXCEPTION 'above_floor_balance_changed'; END IF;
 
  SELECT count(*) INTO v_count FROM gold_ledger WHERE account_id=v_account1 AND reason='season_start_floor';
- IF v_count<>1 THEN RAISE EXCEPTION 'season_gold_ledger_duplicate_or_missing'; END IF;
+ IF v_count<>2 THEN RAISE EXCEPTION 'season_gold_ledger_duplicate_or_missing'; END IF;
 
  INSERT INTO item_definitions(code,name,category,scope,transfer_policy)
  VALUES('ci.season.skin','CI seasonal skin','skin','seasonal','never');
