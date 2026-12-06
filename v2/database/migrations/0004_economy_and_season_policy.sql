@@ -11,13 +11,16 @@ CREATE OR REPLACE FUNCTION change_account_gold(
 LANGUAGE plpgsql AS $$
 DECLARE v_balance bigint; v_existing gold_ledger%ROWTYPE;
 BEGIN
- IF p_delta=0 OR length(trim(p_reason))=0 OR length(trim(p_reference_key)=0) THEN
+ IF p_delta=0 OR length(trim(p_reason))=0 OR length(trim(p_reference_key))=0 THEN
    RAISE EXCEPTION 'invalid_gold_operation';
  END IF;
  SELECT balance INTO v_balance FROM account_wallets WHERE account_id=p_account_id FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION 'wallet_not_found'; END IF;
  SELECT * INTO v_existing FROM gold_ledger WHERE account_id=p_account_id AND reference_key=p_reference_key;
- IF FOUND THEN RETURN QUERY SELECT v_existing.balance_after,0::bigint; RETURN; END IF;
+ IF FOUND THEN
+   IF v_existing.delta<>p_delta OR v_existing.reason<>p_reason THEN RAISE EXCEPTION 'gold_idempotency_conflict'; END IF;
+   RETURN QUERY SELECT v_existing.balance_after,0::bigint; RETURN;
+ END IF;
  IF v_balance+p_delta<0 THEN RAISE EXCEPTION 'insufficient_gold'; END IF;
  UPDATE account_wallets SET balance=balance+p_delta,updated_at=now()
  WHERE account_id=p_account_id RETURNING balance INTO v_balance;
