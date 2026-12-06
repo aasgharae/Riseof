@@ -77,29 +77,37 @@ function bindScreen(){
 
  document.querySelectorAll<HTMLButtonElement>("[data-tile]").forEach(b=>b.onclick=()=>{const [,x,y]=b.dataset.tile!.split(":");selectedTile=mapTiles.find(t=>t.x===Number(x)&&t.y===Number(y))??null;render()});
  document.querySelectorAll<HTMLButtonElement>("[data-battle]").forEach(b=>b.onclick=async()=>{
-  if(!selectedTile)return;
-  const spy=b.dataset.battle==="spy";
-  const raw=prompt(spy?"تعداد جاسوس‌ها را به شکل JSON وارد کن:":"ترکیب نیروها را به شکل JSON وارد کن:",spy?"{\"spy\":20}":"{\"swordsman\":100,\"archer\":50}");
-  if(!raw)return;
-  let troops:Record<string,number>;
-  try{const parsed:unknown=JSON.parse(raw);if(typeof parsed!=="object"||parsed===null||Array.isArray(parsed))throw new Error("JSON باید یک شیء باشد.");troops=parsed as Record<string,number>}
-  catch(e){notice(e instanceof Error?e.message:"ترکیب نیروها نامعتبر است.");return}
-  const commanderCode=prompt("کد فرمانده آزادشده (اختیاری؛ مانند lagerta):","")?.trim()||null;
-  if(!confirm(spy?"عملیات جاسوسی انجام شود؟ شیلد خودت از بین می‌رود.":"حمله انجام شود؟ شیلد خودت از بین می‌رود."))return;
-  try{
-   const result=await api.battleAction(spy?"spy":"attack",selectedTile.x,selectedTile.y,troops,idempotency(),commanderCode);
-   notice(result.status==="resolved"?(spy?(result.success?"جاسوسی موفق شد.":"جاسوسی ناموفق بود."):(result.win?"پیروزی!":"شکست!")):String(result.status??"عملیات انجام شد."));
-   await refreshGame();
-   const [page,reports]=await Promise.all([api.map(mapCenter.x,mapCenter.y,18),api.battleReports()]);battleReports=reports.reports;mapTiles=page.tiles;selectedTile=mapTiles.find(t=>t.x===selectedTile?.x&&t.y===selectedTile?.y)??null;render();
-  }catch(e){notice(errorText(e))}
- });
- const search=document.querySelector<HTMLInputElement>("#player-search");search?.addEventListener("input",e=>{playerQuery=(e.target as HTMLInputElement).value;void loadPlayers()});
+   if(!selectedTile)return;
+   const spy=b.dataset.battle==="spy";
+   const raw=prompt(spy?"تعداد جاسوس‌ها به شکل JSON:":"ترکیب لشکر به شکل JSON:",spy?"{\"spy\":20}":"{\"swordsman\":100,\"archer\":50}");
+   if(!raw)return;
+   let troops:Record<string,number>;
+   try{const parsed:unknown=JSON.parse(raw);if(typeof parsed!=="object"||parsed===null||Array.isArray(parsed))throw new Error("JSON باید یک شیء باشد.");troops=parsed as Record<string,number>}
+   catch(e){notice(e instanceof Error?e.message:"ترکیب نیروها نامعتبر است.");return}
+   const commanderCode=prompt("فرمانده لشکر (کد فرمانده آزادشده؛ مانند lagerta، ariana یا dragon):","")?.trim()||null;
+   if(!confirm(spy?"جاسوسی فوری انجام شود؟ شیلد خودت از بین می‌رود.":"لشکر اعزام شود؟ شیلد فوراً از بین می‌رود و نیروها تا پایان مأموریت از پادگان خارج می‌شوند."))return;
+   try{
+    if(spy){const result=await api.battleAction("spy",selectedTile.x,selectedTile.y,troops,idempotency(),commanderCode);notice(result.status==="resolved"?(result.success?"جاسوسی موفق شد.":"جاسوسی ناموفق بود."):String(result.status??"عملیات انجام شد."))}
+    else{const result=await api.launchMarch(selectedTile.x,selectedTile.y,troops,commanderCode,idempotency());notice("لشکر اعزام شد؛ زمان رسیدن: "+new Date(String(result.arrivesAt)).toLocaleTimeString("fa-IR"))}
+    await loadProfile();await loadGame();
+    const [page,reports,marchPage]=await Promise.all([api.map(mapCenter.x,mapCenter.y,12),api.battleReports(),api.marches()]);
+    mapTiles=page.tiles;battleReports=reports.reports;marches=marchPage.marches;
+    selectedTile=mapTiles.find(t=>t.x===selectedTile?.x&&t.y===selectedTile?.y)??null;render();
+   }catch(e){notice(errorText(e))}
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-speed-march]").forEach(b=>b.onclick=async()=>{
+   const minutes=Number(prompt("چند دقیقه از زمان حرکت کم شود؟ (۵، ۱۵، ۳۰ یا ۶۰)","15"));
+   if(![5,15,30,60].includes(minutes))return;
+   if(!confirm("تسریع حرکت با سکه انجام شود؟ هزینه: ۱۰ سکه به ازای هر ۵ دقیقه."))return;
+   try{const result=await api.speedUpMarch(b.dataset.speedMarch!,minutes as 5|15|30|60,idempotency());await loadProfile();const p=await api.marches();marches=p.marches;render();notice("حرکت "+fa(result.reducedSeconds as number)+" ثانیه سریع‌تر شد؛ هزینه "+fa(result.chargedGold as number)+" سکه.")}catch(e){notice(errorText(e))}
+  });
+  const search=document.querySelector<HTMLInputElement>("#player-search");search?.addEventListener("input",e=>{playerQuery=(e.target as HTMLInputElement).value;void loadPlayers()});
  document.querySelector("#more-players")?.addEventListener("click",()=>void loadPlayers(false));
  document.querySelector("#send-form")?.addEventListener("submit",async e=>{e.preventDefault();if(!selected)return;const input=document.querySelector<HTMLInputElement>("#message-text")!;const body=input.value.trim();if(!body)return;try{await api.send(selected.id,body);input.value="";await loadMessages()}catch(err){notice(errorText(err))}});
 }
 function errorText(e:unknown){return e instanceof Error?e.message:"عملیات ناموفق بود"}
 async function refreshGame(){await loadGame();render()}
-async function activate(tab:Tab){activeTab=tab;if(tab==="map"&&game?.castle){try{const [p,reports]=await Promise.all([api.map(game.castle.x,game.castle.y,18),api.battleReports()]);mapTiles=p.tiles;mapCenter=p.center;battleReports=reports.reports}catch(e){notice(errorText(e))}}if(tab==="commanders"){try{await loadCommanders()}catch(e){notice(errorText(e))}}if(tab==="clans"){try{await loadClans()}catch(e){notice(errorText(e))}}if(tab==="admin"){try{await loadAdmin()}catch(e){notice(errorText(e))}}if(tab==="leaderboard"){try{await loadRankings()}catch(e){notice(errorText(e))}}if(tab==="boss"){try{await loadBoss()}catch(e){notice(errorText(e))}}if(tab==="shop"){try{await loadShield()}catch(e){notice(errorText(e))}}if(tab==="account"){try{cosmetics=await api.cosmetics()}catch(e){notice(errorText(e))}}render();if(tab==="chat"){void loadPlayers();if(selected)void loadMessages()}}
+async function activate(tab:Tab){activeTab=tab;if(tab==="map"&&game?.castle){try{const [p,reports,marchPage]=await Promise.all([api.map(game.castle.x,game.castle.y,12),api.battleReports(),api.marches()]);mapTiles=p.tiles;mapCenter=p.center;battleReports=reports.reports;marches=marchPage.marches}catch(e){notice(errorText(e))}}if(tab==="commanders"){try{await loadCommanders()}catch(e){notice(errorText(e))}}if(tab==="clans"){try{await loadClans()}catch(e){notice(errorText(e))}}if(tab==="admin"){try{await loadAdmin()}catch(e){notice(errorText(e))}}if(tab==="leaderboard"){try{await loadRankings()}catch(e){notice(errorText(e))}}if(tab==="boss"){try{await loadBoss()}catch(e){notice(errorText(e))}}if(tab==="shop"){try{await loadShield()}catch(e){notice(errorText(e))}}if(tab==="account"){try{cosmetics=await api.cosmetics()}catch(e){notice(errorText(e))}}render();if(tab==="chat"){void loadPlayers();if(selected)void loadMessages()}}
 function bindGlobal(){
  document.querySelector("#join-season")!.addEventListener("click",async()=>{try{const result=await api.join("main");await loadProfile();await loadGame();notice("وارد فصل شدی؛ موجودی دائمی: "+fa(result.gold_balance)+" سکه");await activate("city")}catch(e){notice(errorText(e))}});
  document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b=>b.onclick=()=>void activate(b.dataset.tab as Tab));
