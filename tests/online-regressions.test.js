@@ -444,3 +444,11 @@ test('boot progress messages do not set the error state or dim the loading art',
   assert.match(bootstrap,/classList\.toggle\("has-error",\s*!!isError\)/);
   assert.match(bootstrap,/bootStatus\("اطلاعات دریافت شد؛ در حال ساخت نقشه بازی…"\)/);
 });
+
+test('PvP march settlement credits both players with enemy casualties exactly once',()=>{
+  assert.match(worker,/function writeBattleKills\(state, count\)/);
+  assert.match(worker,/const defNext=writeBattleKills\(writeArmyState\([\s\S]*?armyCount\(result\.attackerLosses\)\)/);
+  assert.match(worker,/const attNext=writeBattleKills\(attackerWounds\.state,armyCount\(result\.defenderLosses\)\)/);
+  assert.match(worker,/attackerLosses:attackerWounds\.dead/);
+  assert.match(worker,/defenderLosses:defenderWounds\.dead/);
+});
