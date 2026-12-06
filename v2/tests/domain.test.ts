@@ -32,9 +32,9 @@ describe("commander abilities",()=>{
  it("does not assign a commander that is already busy",()=>{expect(freeCommanders(["lagerta","ariana"],["lagerta"])).toEqual(["ariana"])});
 });
 
-import {createSeason,bossPhase,bossWeakness,calculateBossHit,deterministicNpcBossScore,seasonRewardFor,BOSS_MAX_HITS} from "../packages/domain/src/season.js";
+import {createSeason,bossPhase,bossWeakness,calculateBossHit,deterministicNpcBossScore,seasonRewardFor,BOSS_MAX_HITS,weightedSeasonScore,SEASON_SCORE_WEIGHTS} from "../packages/domain/src/season.js";
 describe("45-day season and boss",()=>{
- it("uses a 45-day season and a 48-hour final boss window",()=>{const s=createSeason(1,0);expect(s.end).toBe(45*86400000);expect(s.bossStart).toBe(s.end-48*3600000);expect(bossPhase(s,s.bossStart-1)).toBe("before");expect(bossPhase(s,s.bossStart)).toBe("active");expect(bossPhase(s,s.end)).toBe("ended")});
+ it("uses a 45-day season and a 72-hour day 42-44 boss window",()=>{const s=createSeason(1,0);expect(s.end).toBe(45*86400000);expect(s.bossStart).toBe(s.end-72*3600000);expect(bossPhase(s,s.bossStart-1)).toBe("before");expect(bossPhase(s,s.bossStart)).toBe("active");expect(bossPhase(s,s.end)).toBe("ended")});
  it("rotates boss weakness every six hours",()=>{const s=createSeason(1,0);expect(bossWeakness(s,s.bossStart).weak).toBe("cav");expect(bossWeakness(s,s.bossStart+6*3600000).weak).toBe("archer")});
  it("applies boss weakness, resistance and commander bonuses",()=>{const s=createSeason(1,0);const hit=calculateBossHit({royal:1000},{atk:.1,boss:.2,cls:{cav:.2}},s,s.bossStart);expect(hit.damage).toBeGreaterThan(0);expect(hit.weak).toBe("cav");expect(hit.lossFraction).toBeGreaterThanOrEqual(.12)});
  it("caps deterministic NPC boss contribution at sixteen hits",()=>{expect(deterministicNpcBossScore({id:"n",name:"N",color:"#000",power:100,k:1,h:1},1)).toBe(1600);expect(BOSS_MAX_HITS).toBe(16)});
@@ -76,5 +76,16 @@ describe("shared battle input validation",()=>{
   expect(()=>resolveAuthoritativeBattle({attacker:{swordsman:1.5},defender:{},wallLevel:0,commanderCode:null,commanderLevel:null})).toThrow("invalid_army");
   expect(()=>resolveAuthoritativeBattle({attacker:{unknown:1} as never,defender:{},wallLevel:0,commanderCode:null,commanderLevel:null})).toThrow("invalid_army");
   expect(()=>resolveAuthoritativeBattle({attacker:{swordsman:10000001},defender:{},wallLevel:0,commanderCode:null,commanderLevel:null})).toThrow("army_limit_exceeded");
+ });
+});
+
+describe("weighted final season score",()=>{
+ it("applies exactly 70/15/15 to normalized season leaders",()=>{
+  expect(SEASON_SCORE_WEIGHTS).toEqual({boss:0.70,kills:0.15,clanCaptures:0.15});
+  expect(weightedSeasonScore({bossDamage:100,kills:50,clanCaptures:20},{bossDamage:100,kills:100,clanCaptures:20})).toBe(925000);
+ });
+ it("gives no points for an empty category and rejects invalid metrics",()=>{
+  expect(weightedSeasonScore({bossDamage:0,kills:0,clanCaptures:0},{bossDamage:0,kills:0,clanCaptures:0})).toBe(0);
+  expect(()=>weightedSeasonScore({bossDamage:-1,kills:0,clanCaptures:0},{bossDamage:1,kills:1,clanCaptures:1})).toThrow("invalid_season_metrics");
  });
 });
