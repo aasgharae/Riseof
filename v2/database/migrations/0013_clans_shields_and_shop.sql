@@ -129,7 +129,7 @@ BEGIN
  IF NOT FOUND THEN RETURN false; END IF;
  UPDATE seasonal_shields SET expires_at=now(),updated_at=now() WHERE membership_id=p_membership;
  RETURN COALESCE(v_was_active,false);
-END $;
+END $$;
 
 CREATE OR REPLACE FUNCTION buy_season_resource_pack(p_membership uuid,p_resource text,p_reference text)
 RETURNS TABLE(gold_balance bigint,resource_added bigint) LANGUAGE plpgsql AS $$
