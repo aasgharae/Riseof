@@ -1,6 +1,6 @@
 import {neon} from "@neondatabase/serverless";
 import {clampPageSize} from "../../../packages/domain/src/chat.js";
-import {isRecord,isNonEmptyString} from "../../../packages/shared/src/contracts.js";
+import {isRecord,isNonEmptyString} from "@rise/shared/contracts";
 import type {Env} from "./env.js";
 import {verifyTelegramInitData} from "./telegram-auth.js";
 type Actor={accountId:string;telegramId:string;isOwner:boolean};
