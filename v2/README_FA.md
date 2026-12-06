@@ -1,24 +1,94 @@
 # RISE OF CLANS v2
 
-بازسازی مستقل TypeScript با Cloudflare Workers و PostgreSQL/Neon.
+بازسازی مستقل بازی با TypeScript، Cloudflare Workers، Telegram Mini App و PostgreSQL/Neon. شاخه فعال توسعه: `rebuild-v2`.
 
-## وضعیت
-این شاخه اسکلت اجرایی و هسته اولیه دامنه را دارد؛ هنوز جایگزین کامل همه قابلیت‌های نسخه قدیمی نیست و برای انتشار بازیکنان آماده نیست.
+## بخش‌های پیاده‌سازی‌شده در این شاخه
 
-## راه‌اندازی
-1. در پوشه v2 وابستگی‌ها را نصب کنید: npm install
-2. مهاجرت database/migrations/0001_core.sql را روی دیتابیس مستقل و خالی v2 اجرا کنید.
-3. Secretهای DATABASE_URL و BOT_TOKEN را در تنظیمات Worker قرار دهید.
-4. npm test و npm run typecheck را اجرا کنید.
-5. npm run dev برای اجرای محلی.
+- حساب تلگرام و کیف پول دائمی سکه با دفترکل تغییرناپذیر.
+- شارژ حداقل ۳۰۰۰ سکه در اولین ورود هر حساب به هر فصل؛ فقط کسری موجودی جبران می‌شود و موجودی ۳۰۰۰ یا بیشتر تغییر نمی‌کند.
+- جداسازی موجودی آیتم‌های دائمی، فصلی و مناسبتی در جدول‌ها و triggerهای جداگانه.
+- فصل‌های ۴۵ روزه، ساخت فصل بعد، آرشیو و پاداش‌های فصل با عملیات idempotent.
+- منابع فصلی، ساختمان‌ها، صف ارتقا، آموزش نیرو، سقف کل ۱۰ میلیون سرباز و تولید بدون سقف ذخیره‌سازی.
+- کاتالوگ ۱۳ نوع نیرو، ۱۰ نوع ساختمان، ۱۲ فرمانده و ۵ جناح NPC.
+- ۶۰۰ سکونتگاه NPC برای فصل اولیه و تخصیص مختصات قلعه بازیکن بدون هم‌پوشانی.
+- قبیله‌های فصلی، درخواست عضویت و چت قبیله.
+- پیام خصوصی، فهرست قابل جست‌وجوی بازیکنان و مرتب‌سازی پیام‌ها از جدید به قدیم.
+- چهار آواتار پایهٔ ثابت، اسکین‌های فصلی و قاب‌های دائمی پروفایل.
+- پنل مالک، تنظیم سکه و مسدودسازی بازیکن، ثبت رخدادهای مدیریتی و صف اعلان عضو جدید به تلگرام مالک.
+- رابط واکنش‌گرا برای قلعه، نقشه، ارتش، فرماندهان، قبیله، پیام‌رسان، حساب و مدیریت.
+- پاسخ‌های API با `no-store` و غیرفعال بودن cache application-level برای داده‌های بازیکن.
 
-## API پایه
-GET /health؛ GET /api/v2/me؛ POST /api/v2/seasons/join؛ GET /api/v2/chat/players؛ POST /api/v2/chat/messages؛ GET /api/v2/chat/messages?with=<account-id>.
-تمام endpointهای بازی به Telegram Mini App initData معتبر نیاز دارند. پاسخ‌ها no-store هستند و پیام خصوصی/وضعیت بازیکن cache نمی‌شود.
+## راه‌اندازی محلی
 
-## موارد تکمیل‌نشده
-موتور کامل اقتصاد، ساختمان، تولید، آموزش، نبرد، NPC، قبیله، نقشه، فرماندهان، مأموریت‌ها، پنل مدیریت، UI کامل Mini App، وضعیت خوانده‌شدن پیام‌ها، چرخه کامل پایان فصل، مهاجرت assetها و تست یکپارچگی Neon هنوز باید پیاده‌سازی و بررسی شوند. Deploy اصلی تا آن زمان ممنوع است.
+از پوشه `v2`:
 
-آخرین تغییرات این شاخه باید از طریق CI بررسی شوند؛ اجرای مهاجرت‌ها فقط روی دیتابیس مستقل و خالی مجاز است.
+```bash
+npm install
+npm run typecheck
+npm test
+npm run build:web
+```
 
-CI اکنون تست‌های طلای فصلی، موجودی شروع فصل، سقف ارتش و جداسازی آیتم‌ها را روی PostgreSQL واقعی اجرا می‌کند.
+برای اجرای Worker:
+
+```bash
+npm run dev
+```
+
+## دیتابیس
+
+**فقط یک دیتابیس Neon مستقل و خالی برای v2 استفاده کن.** دیتابیس نسخه قدیمی را به `DATABASE_URL` نسخه ۲ وصل نکن.
+
+همه migrationها باید به ترتیب نام فایل اجرا شوند:
+
+```bash
+for migration in database/migrations/*.sql; do
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration" || exit 1
+done
+```
+
+CI همین روند را روی PostgreSQL 17 تازه اجرا می‌کند و سپس آزمون‌های یکپارچگی SQL را اجرا می‌کند.
+
+## تنظیمات Worker
+
+در تنظیمات Cloudflare Worker نسخه preview، این secretها را جداگانه ثبت کن:
+
+- `DATABASE_URL`: اتصال دیتابیس مستقل v2 در Neon.
+- `BOT_TOKEN`: توکن ربات تلگرام.
+- `TELEGRAM_WEBHOOK_SECRET`: رشته تصادفی محرمانه برای اعتبارسنجی webhook.
+- `OWNER_TELEGRAM_ID`: شناسه عددی تلگرام مالک برای پنل مدیریت و اعلان‌ها.
+- `TELEGRAM_WEBAPP_URL`: آدرس HTTPS نسخه منتشرشده رابط v2.
+
+نمونه دستورها (مقادیر را خودت وارد کن):
+
+```bash
+wrangler secret put DATABASE_URL --env preview
+wrangler secret put BOT_TOKEN --env preview
+wrangler secret put TELEGRAM_WEBHOOK_SECRET --env preview
+wrangler secret put OWNER_TELEGRAM_ID --env preview
+wrangler secret put TELEGRAM_WEBAPP_URL --env preview
+wrangler deploy --env preview
+```
+
+پس از انتشار رابط وب، webhook ربات باید با همان `TELEGRAM_WEBHOOK_SECRET` و آدرس Worker نسخه preview ثبت شود. قبل از آن، `/start` عمداً دکمه ورود را نشان نمی‌دهد تا کاربر به نسخه قدیمی یا مسیر اشتباه هدایت نشود.
+
+## وضعیت انتشار
+
+این شاخه هنوز جایگزین نسخه زنده نیست. CI و تست دیتابیس باید روی آخرین commit سبز باشند، رابط وب باید در نشانی مستقل v2 منتشر شود، سپس Worker preview به Neon مستقل وصل و سناریوهای ورود، شروع فصل، خرید سکه، پیام‌رسان، مدیریت و عملیات بازی به‌صورت end-to-end آزمایش شوند. تا آن زمان branch قدیمی و دیتابیس قدیمی دست‌نخورده باقی می‌مانند.
+
+## API فعلی
+
+- `GET /health`
+- `POST /telegram/webhook`
+- `GET /api/v2/me`, `GET /api/v2/game/state`, `POST /api/v2/seasons/join`
+- `GET /api/v2/map`
+- `POST /api/v2/buildings/upgrade`, `POST /api/v2/troops/train`
+- `GET /api/v2/commanders`, `POST /api/v2/commanders/unlock`, `POST /api/v2/commanders/upgrade`
+- `GET /api/v2/clans`, `POST /api/v2/clans/*`, `GET/POST /api/v2/clans/messages`
+- `GET /api/v2/chat/players`, `GET /api/v2/chat/conversations`, `GET/POST /api/v2/chat/messages`, `POST /api/v2/chat/read`
+- `GET /api/v2/cosmetics`, `POST /api/v2/profile/*`, `POST /api/v2/shop/profile-frame`
+- مالک: `GET /api/v2/admin/overview`, `GET /api/v2/admin/players`, `POST /api/v2/admin/gold`, `POST /api/v2/admin/ban`
+
+## مواردی که هنوز برای جایگزینی کامل نسخه قدیمی باید تکمیل شوند
+
+موتور لشکرکشی و بازگشت نیرو، نبرد PvP/NPC و گزارش‌های نبرد، جاسوسی، غارت گنج و غار، بیمارستان و درمان، کمپ و کمین، حمله‌های NPC، لیدربورد هفتگی/فصلی کامل، مأموریت‌های روزانه و هفتگی و دستاوردها، خرید و انتقال کامل آیتم‌های فصلی، نمایش گرافیکی کامل نقشه و قلعه، و آزمون‌های end-to-end روی Cloudflare/Neon هنوز نیاز به پیاده‌سازی دارند. هیچ‌کدام از این قابلیت‌ها را نباید صرفاً به‌خاطر وجود جدول یا دکمه، تکمیل‌شده فرض کرد.
