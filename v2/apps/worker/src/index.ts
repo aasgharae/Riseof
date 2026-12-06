@@ -40,9 +40,40 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
  if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({error:"service_not_configured"},503);
  try{const actor=await actorFor(request,env);const sql=neon(env.DATABASE_URL);
   if(request.method==="GET"&&url.pathname==="/api/v2/me"){
-   const rows=await sql`SELECT a.id,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,w.balance AS gold,${actor.isOwner}::boolean AS is_owner
+   const rows=await sql`SELECT a.id,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,a.selected_avatar_code,w.balance AS gold,${actor.isOwner}::boolean AS is_owner
     FROM accounts a JOIN account_wallets w ON w.account_id=a.id WHERE a.id=${actor.accountId}`;
    return json(rows[0]??null);
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/cosmetics"){
+   const account=await sql`SELECT selected_avatar_code FROM accounts WHERE id=${actor.accountId}::uuid`;
+   const avatars=await sql`SELECT code,asset_path,gender FROM base_avatar_catalog WHERE enabled ORDER BY gender,code`;
+   const frames=await sql`SELECT d.code,d.name,d.metadata,ai.quantity FROM account_inventory ai JOIN item_definitions d ON d.code=ai.item_code
+    WHERE ai.account_id=${actor.accountId}::uuid AND d.category='profile_frame' ORDER BY d.code`;
+   const seasonal=await sql`SELECT sm.id,sm.hero_skin_code,c.castle_skin_code FROM season_memberships sm
+    JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
+    LEFT JOIN castles c ON c.membership_id=sm.id WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   const owned=seasonal[0]?.id?await sql`SELECT d.code,d.name,d.category,d.metadata FROM season_inventory si JOIN item_definitions d ON d.code=si.item_code
+    WHERE si.membership_id=${seasonal[0].id}::uuid AND d.scope='seasonal' AND d.category IN('hero_skin','castle_skin') ORDER BY d.category,d.code`:[];
+   const catalog=await sql`SELECT code,name,category,metadata FROM item_definitions WHERE category IN('hero_skin','castle_skin','profile_frame') ORDER BY category,code`;
+   return json({selectedAvatar:account[0]?.selected_avatar_code??null,avatars,frames,season:seasonal[0]??null,ownedSeasonal:owned,catalog});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/profile/avatar"){
+   const body=await request.json() as {code?:string};if(!body.code||!/^[a-z0-9-]{3,48}$/.test(body.code))return json({error:"invalid_avatar"},400);
+   const rows=await sql`SELECT equip_base_avatar(${actor.accountId}::uuid,${body.code}) AS avatar_code`;return json(rows[0]??null);
+  }
+  if(request.method==="POST"&&(url.pathname==="/api/v2/profile/hero-skin"||url.pathname==="/api/v2/profile/castle-skin")){
+   const body=await request.json() as {code?:string};if(!body.code||!/^[a-z0-9-]{3,48}$/.test(body.code))return json({error:"invalid_skin"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const fn=url.pathname.endsWith("hero-skin")?"equip_seasonal_hero_skin":"equip_seasonal_castle_skin";
+   const rows=fn==="equip_seasonal_hero_skin"?await sql`SELECT equip_seasonal_hero_skin(${memberships[0].id}::uuid,${body.code}) AS equipped`:await sql`SELECT equip_seasonal_castle_skin(${memberships[0].id}::uuid,${body.code}) AS equipped`;
+   return json(rows[0]??null);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/shop/profile-frame"){
+   const body=await request.json() as {code?:string;reference?:string};
+   if(!body.code||!/^[a-z0-9-]{3,48}$/.test(body.code)||!body.reference||!/^[a-zA-Z0-9:_-]{8,128}$/.test(body.reference))return json({error:"invalid_frame_purchase"},400);
+   const rows=await sql`SELECT * FROM buy_permanent_profile_frame(${actor.accountId}::uuid,${body.code},${"frame:"+body.reference})`;return json(rows[0]??null,201);
   }
   if(url.pathname.startsWith("/api/v2/admin/")&&!actor.isOwner)return json({error:"admin_required"},403);
   if(request.method==="GET"&&url.pathname==="/api/v2/admin/overview"){
