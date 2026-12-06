@@ -25,6 +25,42 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     FROM accounts a JOIN account_wallets w ON w.account_id=a.id WHERE a.id=${actor.accountId}`;
    return json(rows[0]??null);
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/game/state"){
+   const rows=await sql`SELECT jsonb_build_object(
+    'membershipId',sm.id,'worldSlug',w.slug,'seasonNumber',s.season_number,'seasonEndsAt',s.ends_at,
+    'resources',jsonb_build_object('food',r.food,'wood',r.wood,'stone',r.stone,'iron',r.iron),
+    'buildings',(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',b.building_code,'level',b.level) ORDER BY b.building_code),'[]'::jsonb) FROM seasonal_buildings b WHERE b.membership_id=sm.id),
+    'troops',(SELECT COALESCE(jsonb_object_agg(t.troop_code,t.quantity),'{}'::jsonb) FROM seasonal_troops t WHERE t.membership_id=sm.id),
+    'commanders',(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',c.commander_code,'level',c.level) ORDER BY c.commander_code),'[]'::jsonb) FROM seasonal_commanders c WHERE c.membership_id=sm.id)
+   ) AS state
+   FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
+   JOIN seasonal_resources r ON r.membership_id=sm.id
+   WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'`;
+   return json(rows[0]?.state??null);
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/commanders"){
+   const rows=await sql`SELECT d.code,d.display_name,d.asset_path,d.definition,d.enabled,c.level,p.tokens,p.emblems
+    FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
+    JOIN seasonal_commander_progress p ON p.membership_id=sm.id
+    CROSS JOIN commander_definitions d
+    LEFT JOIN seasonal_commanders c ON c.membership_id=sm.id AND c.commander_code=d.code
+    WHERE sm.account_id=${actor.accountId}::uuid AND s.status='active' ORDER BY d.code`;
+   return json({commanders:rows});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/commanders/unlock"){
+   const body=await request.json() as {code?:string};if(!body.code||!/^[a-z]{3,24}$/.test(body.code))return json({error:"invalid_commander"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT unlock_seasonal_commander(${memberships[0].id}::uuid,${body.code}) AS unlocked`;return json(rows[0]??null);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/commanders/upgrade"){
+   const body=await request.json() as {code?:string};if(!body.code||!/^[a-z]{3,24}$/.test(body.code))return json({error:"invalid_commander"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM upgrade_seasonal_commander(${memberships[0].id}::uuid,${body.code})`;return json(rows[0]??null);
+  }
   if(request.method==="POST"&&url.pathname==="/api/v2/seasons/join"){
    const body=await request.json() as {worldSlug?:string};if(!body.worldSlug||!/^[a-z0-9-]{1,48}$/.test(body.worldSlug))return json({error:"invalid_world"},400);
    const rows=await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${body.worldSlug})`;return json(rows[0]??null);
