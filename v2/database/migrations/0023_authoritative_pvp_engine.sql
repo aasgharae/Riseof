@@ -7,11 +7,11 @@ ALTER TABLE npc_settlements
 
 UPDATE npc_settlements SET capture_base_level=level WHERE capture_base_level=1 AND level<>1;
 
-CREATE OR REPLACE FUNCTION initialize_npc_capture_base_level() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE OR REPLACE FUNCTION initialize_npc_capture_base_level() RETURNS trigger LANGUAGE plpgsql AS $trigger$
 BEGIN
  IF NEW.capture_base_level=1 AND NEW.level>1 THEN NEW.capture_base_level:=NEW.level; END IF;
  RETURN NEW;
-END $;
+END $trigger$;
 DROP TRIGGER IF EXISTS npc_capture_base_level_before_insert ON npc_settlements;
 CREATE TRIGGER npc_capture_base_level_before_insert BEFORE INSERT ON npc_settlements
  FOR EACH ROW EXECUTE FUNCTION initialize_npc_capture_base_level();
