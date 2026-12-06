@@ -1,5 +1,5 @@
-import {commanderBattleModifiers,commanderEffects} from "../../../packages/shared/src/commanders.js";
-import {resolveBattle} from "../../../packages/shared/src/rules.js";
+import {commanderBattleModifiers,commanderEffects} from "@rise/shared/commanders";
+import {resolveBattle} from "@rise/shared/battle";
 import type {Army,BattleResolution} from "../../../packages/shared/src/rules.js";
 
 export type AuthoritativeBattleInput=Readonly<{
