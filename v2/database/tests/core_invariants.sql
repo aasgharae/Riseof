@@ -209,6 +209,7 @@ BEGIN
   OR (SELECT count(*) FROM battle_reports WHERE battle_id=(v_battle_result->>'battleId')::uuid)<>1 THEN
   RAISE EXCEPTION 'player_espionage_resolution_failed: %',v_battle_result;
  END IF;
+ DELETE FROM seasonal_troops WHERE membership_id=v_active_membership AND troop_code='spy';
 
  -- Boss attacks use server-owned troops and commander definitions; the client never supplies damage.
  UPDATE seasons SET starts_at=date_trunc('second',now())-interval '43 days',
