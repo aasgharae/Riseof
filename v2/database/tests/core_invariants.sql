@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid; v_boss_damage bigint; v_boss_hits integer; v_boss_loss numeric; v_boss_weak text; v_boss_resist text;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -128,6 +128,21 @@ BEGIN
  PERFORM settle_due_queues(100);
  SELECT quantity INTO v_troop_count FROM seasonal_troops WHERE membership_id=v_active_membership AND troop_code='swordsman';
  IF v_troop_count<>10 THEN RAISE EXCEPTION 'training_queue_settlement_failed'; END IF;
+
+ -- Boss attacks use server-owned troops and commander definitions; the client never supplies damage.
+ UPDATE seasons SET starts_at=date_trunc('second',now())-interval '44 days',
+  ends_at=date_trunc('second',now())+interval '1 day' WHERE id=v_active_season;
+ PERFORM spawn_due_season_bosses();
+ SELECT damage,total_hits,loss_fraction,weak_class,resist_class
+ INTO v_boss_damage,v_boss_hits,v_boss_loss,v_boss_weak,v_boss_resist
+ FROM launch_season_boss_hit(v_active_membership,NULL);
+ IF v_boss_damage<=0 OR v_boss_hits<>1 OR v_boss_loss<=0 OR v_boss_weak IS NULL OR v_boss_resist IS NULL THEN
+  RAISE EXCEPTION 'server_boss_attack_failed';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM battles b JOIN battle_reports r ON r.battle_id=b.id
+  WHERE b.attacker_membership_id=v_active_membership AND b.battle_type='season_boss') THEN
+  RAISE EXCEPTION 'boss_battle_report_missing';
+ END IF;
 
  -- The total army cap applies across troop types, not independently per row.
  UPDATE seasonal_troops SET quantity=10000000 WHERE membership_id=v_active_membership AND troop_code='swordsman';
