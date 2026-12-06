@@ -132,7 +132,11 @@ BEGIN
  -- Boss attacks use server-owned troops and commander definitions; the client never supplies damage.
  UPDATE seasons SET starts_at=date_trunc('second',now())-interval '43 days',
   ends_at=date_trunc('second',now())+interval '2 days' WHERE id=v_active_season;
- PERFORM spawn_due_season_bosses();
+ SELECT spawn_due_season_bosses() INTO v_count;
+ IF v_count<>1 THEN RAISE EXCEPTION 'boss_spawn_schedule_failed: %',v_count; END IF;
+ IF NOT EXISTS(SELECT 1 FROM season_bosses WHERE season_id=v_active_season AND state='active'
+   AND starts_at=date_trunc('second',now())-interval '2 days'
+   AND ends_at=date_trunc('second',now())+interval '1 day') THEN RAISE EXCEPTION 'boss_day_42_44_window_failed'; END IF;
  SELECT damage,total_hits,loss_fraction,weak_class,resist_class
  INTO v_boss_damage,v_boss_hits,v_boss_loss,v_boss_weak,v_boss_resist
  FROM launch_season_boss_hit(v_active_membership,NULL);
