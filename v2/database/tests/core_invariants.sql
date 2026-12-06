@@ -68,7 +68,7 @@ BEGIN
  SELECT queue_id,target_level INTO v_message,v_target
  FROM start_building_upgrade(v_active_membership,v_building_id,'ci-build-upgrade-0001');
  IF v_message<>v_queue OR v_target<>2 THEN RAISE EXCEPTION 'building_upgrade_idempotency_failed'; END IF;
- UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+ UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
  PERFORM settle_due_queues(100);
  IF (SELECT level FROM seasonal_buildings WHERE id=v_building_id)<>2 THEN RAISE EXCEPTION 'building_queue_settlement_failed'; END IF;
 
