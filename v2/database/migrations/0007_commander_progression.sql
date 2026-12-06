@@ -7,10 +7,6 @@ CREATE TABLE seasonal_commander_progress (
 );
 INSERT INTO seasonal_commander_progress(membership_id)
 SELECT id FROM season_memberships ON CONFLICT(membership_id) DO NOTHING;
-CREATE TRIGGER season_membership_commander_progress_after_insert
- AFTER INSERT ON season_memberships FOR EACH ROW
- EXECUTE FUNCTION initialize_commander_progress();
-
 CREATE OR REPLACE FUNCTION initialize_commander_progress() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  INSERT INTO seasonal_commander_progress(membership_id) VALUES(NEW.id) ON CONFLICT(membership_id) DO NOTHING;
