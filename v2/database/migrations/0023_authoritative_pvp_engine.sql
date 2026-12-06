@@ -7,6 +7,15 @@ ALTER TABLE npc_settlements
 
 UPDATE npc_settlements SET capture_base_level=level WHERE capture_base_level=1 AND level<>1;
 
+CREATE OR REPLACE FUNCTION initialize_npc_capture_base_level() RETURNS trigger LANGUAGE plpgsql AS $
+BEGIN
+ IF NEW.capture_base_level=1 AND NEW.level>1 THEN NEW.capture_base_level:=NEW.level; END IF;
+ RETURN NEW;
+END $;
+DROP TRIGGER IF EXISTS npc_capture_base_level_before_insert ON npc_settlements;
+CREATE TRIGGER npc_capture_base_level_before_insert BEFORE INSERT ON npc_settlements
+ FOR EACH ROW EXECUTE FUNCTION initialize_npc_capture_base_level();
+
 CREATE INDEX IF NOT EXISTS npc_settlements_capture_owner
  ON npc_settlements(owner_membership_id,capture_lock_until)
  WHERE owner_membership_id IS NOT NULL;
@@ -71,7 +80,7 @@ DECLARE
  v_loot jsonb:='{}'::jsonb;v_loot_food bigint:=0;v_loot_wood bigint:=0;v_loot_stone bigint:=0;v_loot_iron bigint:=0;
  v_battle uuid;v_result jsonb;v_shield_broken boolean:=false;v_target_protected boolean:=false;
  v_lock_until timestamptz;v_npc_state jsonb;v_npc_id uuid;v_capture boolean:=false;
- v_old_level integer;v_new_level integer;v_base_power bigint;v_new_power bigint;
+ v_old_level integer;v_new_level integer;v_base_power bigint;v_new_power bigint;v_capture_base_level integer;v_npc_new_garrison jsonb:='{}'::jsonb;
  v_resource record;v_kills bigint:=0;v_owner uuid;v_target_account uuid;
  v_target_shield timestamptz;v_carry bigint;v_wanted bigint;v_taken bigint;
  v_now timestamptz:=now();
@@ -106,10 +115,7 @@ BEGIN
  IF p_action='attack' AND EXISTS(SELECT 1 FROM jsonb_object_keys(p_troops) AS keys(code) JOIN troop_definitions d ON d.code=keys.code AND d.troop_class='spy')
  THEN RAISE EXCEPTION 'spies_not_allowed_in_attack'; END IF;
 
- -- A hostile action immediately breaks the attacker's active shield. A protected
- -- target returns a committed result, so the attacker still loses their shield.
- v_shield_broken:=break_seasonal_shield(p_attacker);
-
+ -- Resolve the target first so own settlements and friendly targets are not hostile actions.
  SELECT id,level,wall,name,state,owner_membership_id,capture_lock_until,base_power,x,y
  INTO v_npc_id,v_target_level,v_wall,v_target_name,v_npc_state,v_owner,v_lock_until,v_base_power,v_target_x,v_target_y
  FROM npc_settlements
@@ -124,6 +130,7 @@ BEGIN
    VALUES(p_attacker,p_reference,p_action,v_result);
    RETURN v_result;
   END IF;
+  v_shield_broken:=break_seasonal_shield(p_attacker);
   IF v_lock_until IS NOT NULL AND v_lock_until>v_now AND v_owner IS NOT NULL AND v_owner<>p_attacker THEN
    v_result:=jsonb_build_object('status','capture_locked','captureLockUntil',v_lock_until,'attackerShieldBroken',v_shield_broken);
    INSERT INTO battle_action_requests(attacker_membership_id,reference_key,action_type,result)
@@ -161,6 +168,7 @@ BEGIN
    WHERE t.membership_id=v_target AND d.troop_class='spy';
   SELECT expires_at INTO v_target_shield FROM seasonal_shields WHERE membership_id=v_target FOR UPDATE;
   v_target_protected:=FOUND AND v_target_shield>v_now;
+  v_shield_broken:=break_seasonal_shield(p_attacker);
   IF v_target_protected THEN
    v_result:=jsonb_build_object('status','target_protected','attackerShieldBroken',v_shield_broken,'targetShieldExpiresAt',v_target_shield);
    INSERT INTO battle_action_requests(attacker_membership_id,reference_key,action_type,result)
@@ -278,7 +286,7 @@ BEGIN
   IF v_win THEN
    v_npc_state:=jsonb_set(v_npc_state,'{loot}','{"food":0,"wood":0,"stone":0,"iron":0}'::jsonb,true);
   END IF;
-  IF v_win AND COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_defender_army)),0)=0 THEN
+  IF v_win AND COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_npc_survivors)),0)=0 THEN
    v_capture:=true;v_old_level:=v_target_level;v_new_level:=LEAST(30,v_old_level+1);
    v_new_power=GREATEST(0,floor(v_base_power*power(v_new_level::numeric/GREATEST(1,v_capture_base_level),2.3))::bigint);
    FOR v_code,v_requested IN SELECT key,value::text::bigint FROM jsonb_each(v_defender_army) LOOP
