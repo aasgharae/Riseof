@@ -2,7 +2,7 @@ import {neon} from "@neondatabase/serverless";
 import {clampPageSize} from "../../../packages/domain/src/chat.js";
 import type {Env} from "./env.js";
 import {verifyTelegramInitData} from "./telegram-auth.js";
-type Actor={accountId:string};
+type Actor={accountId:string;telegramId:string;isOwner:boolean};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store, no-cache, must-revalidate, private","pragma":"no-cache","expires":"0","x-content-type-options":"nosniff","access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"content-type, x-telegram-init-data","access-control-max-age":"600","vary":"Origin"}});
 async function actorFor(request:Request,env:Env):Promise<Actor>{
  const user=await verifyTelegramInitData(request.headers.get("x-telegram-init-data")??"",env);
@@ -10,10 +10,10 @@ async function actorFor(request:Request,env:Env):Promise<Actor>{
  const rows=await sql`INSERT INTO accounts(telegram_id,first_name,last_name,username,photo_url)
  VALUES(${String(user.id)},${user.first_name},${user.last_name??null},${user.username??null},${user.photo_url??null})
  ON CONFLICT(telegram_id) DO UPDATE SET first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,
- username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now() RETURNING id` as Array<{id:string}>;
- const accountId=rows[0]?.id;if(!accountId)throw new Error("account_upsert_failed");
- await sql`INSERT INTO account_wallets(account_id,balance) VALUES(${accountId}::uuid,0) ON CONFLICT(account_id) DO NOTHING`;
- return {accountId};
+ username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now() RETURNING id,telegram_id,is_banned` as Array<{id:string;telegram_id:string;is_banned:boolean}>;
+ const row=rows[0];if(!row?.id)throw new Error("account_upsert_failed");if(row.is_banned)throw new Error("account_banned");
+ await sql`INSERT INTO account_wallets(account_id,balance) VALUES(${row.id}::uuid,0) ON CONFLICT(account_id) DO NOTHING`;
+ return {accountId:row.id,telegramId:row.telegram_id,isOwner:!!env.OWNER_TELEGRAM_ID&&row.telegram_id===env.OWNER_TELEGRAM_ID};
 }
 export default {async fetch(request:Request,env:Env):Promise<Response>{
  const url=new URL(request.url);
@@ -24,6 +24,47 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const rows=await sql`SELECT a.id,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,w.balance AS gold
     FROM accounts a JOIN account_wallets w ON w.account_id=a.id WHERE a.id=${actor.accountId}`;
    return json(rows[0]??null);
+  }
+  if(url.pathname.startsWith("/api/v2/admin/")&&!actor.isOwner)return json({error:"admin_required"},403);
+  if(request.method==="GET"&&url.pathname==="/api/v2/admin/overview"){
+   const rows=await sql`SELECT
+    (SELECT count(*) FROM accounts)::bigint AS accounts,
+    (SELECT count(*) FROM accounts WHERE created_at>=now()-interval '24 hours')::bigint AS new_accounts_24h,
+    (SELECT count(*) FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id WHERE s.status='active')::bigint AS active_memberships,
+    (SELECT count(*) FROM seasonal_clans c JOIN seasons s ON s.id=c.season_id WHERE s.status='active')::bigint AS active_clans,
+    (SELECT count(*) FROM accounts WHERE is_banned)::bigint AS banned_accounts`;
+   return json(rows[0]??{});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/admin/players"){
+   const q=(url.searchParams.get("q")??"").trim().slice(0,80);
+   const rows=await sql`SELECT a.id,a.telegram_id,a.first_name,a.last_name,a.username,a.is_banned,w.balance AS gold
+    FROM accounts a JOIN account_wallets w ON w.account_id=a.id
+    WHERE ${q}='' OR a.telegram_id=${q} OR a.first_name ILIKE ${"%"+q+"%"} OR COALESCE(a.username,'') ILIKE ${"%"+q+"%"}
+    ORDER BY a.created_at DESC LIMIT 50`;
+   return json({players:rows});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/admin/gold"){
+   const body=await request.json() as {telegramId?:string;delta?:number;reason?:string;referenceKey?:string};
+   if(!body.telegramId||!/^[0-9]{5,24}$/.test(body.telegramId)||!Number.isSafeInteger(body.delta)||!body.delta||Math.abs(body.delta!)>10000000||!body.reason?.trim()||body.reason.length>120||!body.referenceKey||!/^[a-zA-Z0-9:_-]{8,128}$/.test(body.referenceKey))return json({error:"invalid_admin_gold_adjustment"},400);
+   const target=await sql`SELECT id FROM accounts WHERE telegram_id=${body.telegramId} LIMIT 1`;
+   if(!target[0]?.id)return json({error:"player_not_found"},404);
+   const result=await sql`SELECT * FROM change_account_gold(${target[0].id}::uuid,${body.delta!},${body.reason.trim()},${"admin:"+body.referenceKey})`;
+   await sql`INSERT INTO admin_audit_log(actor_account_id,target_account_id,action,details,idempotency_key)
+    VALUES(${actor.accountId}::uuid,${target[0].id}::uuid,'gold_adjustment',jsonb_build_object('delta',${body.delta!},'reason',${body.reason.trim()}),${"admin-gold:"+body.referenceKey})
+    ON CONFLICT(idempotency_key) DO NOTHING`;
+   return json(result[0]??null);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/admin/ban"){
+   const body=await request.json() as {telegramId?:string;banned?:boolean;referenceKey?:string};
+   if(!body.telegramId||!/^[0-9]{5,24}$/.test(body.telegramId)||typeof body.banned!=="boolean"||!body.referenceKey||!/^[a-zA-Z0-9:_-]{8,128}$/.test(body.referenceKey))return json({error:"invalid_admin_ban"},400);
+   const target=await sql`SELECT id FROM accounts WHERE telegram_id=${body.telegramId} LIMIT 1`;
+   if(!target[0]?.id)return json({error:"player_not_found"},404);
+   if(target[0].id===actor.accountId)return json({error:"cannot_ban_self"},409);
+   await sql`UPDATE accounts SET is_banned=${body.banned},banned_at=CASE WHEN ${body.banned} THEN now() ELSE NULL END,updated_at=now() WHERE id=${target[0].id}::uuid`;
+   await sql`INSERT INTO admin_audit_log(actor_account_id,target_account_id,action,details,idempotency_key)
+    VALUES(${actor.accountId}::uuid,${target[0].id}::uuid,'ban_change',jsonb_build_object('banned',${body.banned}),${"admin-ban:"+body.referenceKey})
+    ON CONFLICT(idempotency_key) DO NOTHING`;
+   return json({ok:true,banned:body.banned});
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/game/state"){
    const rows=await sql`SELECT jsonb_build_object(
@@ -214,4 +255,4 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
   return json({error:"not_found"},404);
  }catch(e){const m=e instanceof Error?e.message:"internal_error";const auth=m.startsWith("telegram_")||m.startsWith("invalid_");return json({error:auth?m:"internal_error"},auth?401:500)}
-},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil(Promise.resolve(sql`SELECT settle_due_queues(100),produce_season_resources(500),finish_due_seasons()`));}};
+},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil((async()=>{await sql`SELECT settle_due_queues(100),produce_season_resources(500),finish_due_seasons()`;if(!env.BOT_TOKEN||!env.OWNER_TELEGRAM_ID)return;const pending=await sql`SELECT id,event_type,payload FROM admin_notification_outbox WHERE status IN('pending','failed') AND next_attempt_at<=now() ORDER BY id LIMIT 10`;for(const item of pending as Array<{id:number;event_type:string;payload:{firstName?:string;username?:string;telegramId?:string}}>){const msg=item.event_type==="new_account"?"🆕 بازیکن جدید در RISE OF CLANS\\nنام: "+(item.payload.firstName??"—")+"\\nنام کاربری: "+(item.payload.username?"@"+item.payload.username:"ندارد")+"\\nشناسه تلگرام: "+(item.payload.telegramId??"—"):"رویداد جدید بازی";try{const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.OWNER_TELEGRAM_ID,text:msg})});if(!sent.ok)throw new Error("telegram_send_failed");await sql`UPDATE admin_notification_outbox SET status='sent',sent_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${item.id}`;}catch{await sql`UPDATE admin_notification_outbox SET status='failed',attempts=attempts+1,next_attempt_at=now()+make_interval(mins=>LEAST(60,power(2,LEAST(attempts,5))::integer)),last_error='delivery_failed' WHERE id=${item.id}`;}}})());}};
