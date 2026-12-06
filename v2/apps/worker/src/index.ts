@@ -222,8 +222,10 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     WHERE c.world_id=${m.world_id}::uuid AND c.season_id=${m.season_id}::uuid
       AND c.x BETWEEN ${x-radius} AND ${x+radius} AND c.y BETWEEN ${y-radius} AND ${y+radius}
     UNION ALL
-    SELECT 'npc'::text,n.x,n.y,n.name,NULL::uuid,NULL::text,n.faction_code,n.level
-    FROM npc_settlements n WHERE n.world_id=${m.world_id}::uuid AND n.season_id=${m.season_id}::uuid
+    SELECT 'npc'::text,n.x,n.y,n.name,NULL::uuid,NULL::text,n.faction_code,n.level,
+     n.owner_membership_id,owner.display_name AS owner_name,n.capture_lock_until
+    FROM npc_settlements n LEFT JOIN season_memberships owner ON owner.id=n.owner_membership_id
+    WHERE n.world_id=${m.world_id}::uuid AND n.season_id=${m.season_id}::uuid
       AND n.x BETWEEN ${x-radius} AND ${x+radius} AND n.y BETWEEN ${y-radius} AND ${y+radius}
     ORDER BY y,x LIMIT 500`;
    const own=await sql`SELECT x,y FROM castles WHERE membership_id=${m.id}::uuid`;
@@ -236,11 +238,11 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const targetX=input.targetX,targetY=input.targetY;
    const reference=input.reference;
    const troops=input.troops;
-   if((action!=="attack"&&action!=="spy")||!Number.isInteger(targetX)||!Number.isInteger(targetY)
+   if((action!=="attack"&&action!=="spy")||typeof targetX!=="number"||!Number.isInteger(targetX)||typeof targetY!=="number"||!Number.isInteger(targetY)
     ||(targetX as number)<0||(targetX as number)>799||(targetY as number)<0||(targetY as number)>559
     ||!isNonEmptyString(reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(reference)
     ||!isRecord(troops)||Object.keys(troops).length<1||Object.keys(troops).length>13
-    ||Object.entries(troops).some(([code,count])=>!/^[a-z]{3,24}$/.test(code)||!Number.isSafeInteger(count)||(count as number)<1||(count as number)>10000000))
+    ||Object.entries(troops).some(([code,count])=>!/^[a-z]{3,24}$/.test(code)||typeof count!=="number"||!Number.isSafeInteger(count)||count<1||count>10000000))
     return json({error:"invalid_battle_action"},400);
    const memberships=await sql`SELECT sm.id FROM season_memberships sm
     JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
