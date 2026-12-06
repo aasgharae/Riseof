@@ -232,6 +232,48 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const own=await sql`SELECT x,y FROM castles WHERE membership_id=${m.id}::uuid`;
    return json({center:{x,y},radius,own:own[0]??null,tiles:rows});
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/marches"){
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm
+    JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM active_marches(${memberships[0].id}::uuid)`;
+   return json({marches:rows});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/marches/launch"){
+   const input:unknown=await request.json();
+   if(!isRecord(input))return json({error:"invalid_march_request"},400);
+   const {targetX,targetY,troops,commanderCode,reference}=input;
+   if(typeof targetX!=="number"||!Number.isInteger(targetX)||targetX<0||targetX>799
+    ||typeof targetY!=="number"||!Number.isInteger(targetY)||targetY<0||targetY>559
+    ||!isNonEmptyString(reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(reference)
+    ||(commanderCode!==undefined&&commanderCode!==null&&(!isNonEmptyString(commanderCode,24)||!/^[a-z]{3,24}$/.test(commanderCode)))
+    ||!isRecord(troops)||Object.keys(troops).length<1||Object.keys(troops).length>12
+    ||Object.entries(troops).some(([code,count])=>!/^[a-z]{3,24}$/.test(code)||typeof count!=="number"||!Number.isSafeInteger(count)||count<1||count>10000000))
+    return json({error:"invalid_march_request"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm
+    JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'
+     AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT launch_march(${memberships[0].id}::uuid,${targetX as number},${targetY as number},
+    ${JSON.stringify(troops)}::jsonb,${commanderCode??null},${reference}) AS result`;
+   const result=rows[0]?.result as Record<string,unknown>|undefined;
+   return json(result??null,201);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/marches/speed-up"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.marchId,64)||!isNonEmptyString(input.reference,128)
+    ||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference)||![5,15,30,60].includes(Number(input.minutes)))
+    return json({error:"invalid_speedup_request"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm
+    JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT speed_up_march(${memberships[0].id}::uuid,${input.marchId}::uuid,
+    ${Number(input.minutes)},${input.reference}) AS result`;
+   return json(rows[0]?.result??null);
+  }
   if(request.method==="POST"&&url.pathname==="/api/v2/battle/action"){
    const input:unknown=await request.json();
    if(!isRecord(input))return json({error:"invalid_battle_action"},400);
@@ -457,10 +499,10 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   return json({error:"not_found"},404);
  }catch(e){
   const m=e instanceof Error?e.message:"internal_error";
-  const badRequest=new Set(["invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander"]);
-  const conflict=new Set(["insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded"]);
+  const badRequest=new Set(["invalid_march_request","invalid_speedup_request","invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander"]);
+  const conflict=new Set(["march_not_active","march_already_arrived","already_owned","capture_locked","insufficient_gold","insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded"]);
   const auth=m.startsWith("telegram_")||m==="invalid_telegram_init_data";
   const status=badRequest.has(m)?400:conflict.has(m)?409:auth?401:500;
   return json({error:status===500?"internal_error":m},status);
  }
-},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil((async()=>{await sql`SELECT settle_due_queues(100),produce_season_resources(500),spawn_due_season_bosses(),finish_due_seasons(),expire_event_inventory(500)`;if(!env.BOT_TOKEN||!env.OWNER_TELEGRAM_ID)return;const pending=await sql`SELECT id,event_type,payload FROM admin_notification_outbox WHERE status IN('pending','failed') AND next_attempt_at<=now() ORDER BY id LIMIT 10`;for(const item of pending as Array<{id:number;event_type:string;payload:{firstName?:string;username?:string;telegramId?:string}}>){const msg=item.event_type==="new_account"?"🆕 بازیکن جدید در RISE OF CLANS\\nنام: "+(item.payload.firstName??"—")+"\\nنام کاربری: "+(item.payload.username?"@"+item.payload.username:"ندارد")+"\\nشناسه تلگرام: "+(item.payload.telegramId??"—"):"رویداد جدید بازی";try{const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.OWNER_TELEGRAM_ID,text:msg})});if(!sent.ok)throw new Error("telegram_send_failed");await sql`UPDATE admin_notification_outbox SET status='sent',sent_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${item.id}`;}catch{await sql`UPDATE admin_notification_outbox SET status='failed',attempts=attempts+1,next_attempt_at=now()+make_interval(mins=>LEAST(60,power(2,LEAST(attempts,5))::integer)),last_error='delivery_failed' WHERE id=${item.id}`;}}})());}};
+},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil((async()=>{await sql`SELECT settle_due_queues(100),settle_due_marches(50),produce_season_resources(500),spawn_due_season_bosses(),finish_due_seasons(),expire_event_inventory(500)`;if(!env.BOT_TOKEN||!env.OWNER_TELEGRAM_ID)return;const pending=await sql`SELECT id,event_type,payload FROM admin_notification_outbox WHERE status IN('pending','failed') AND next_attempt_at<=now() ORDER BY id LIMIT 10`;for(const item of pending as Array<{id:number;event_type:string;payload:{firstName?:string;username?:string;telegramId?:string}}>){const msg=item.event_type==="new_account"?"🆕 بازیکن جدید در RISE OF CLANS\\nنام: "+(item.payload.firstName??"—")+"\\nنام کاربری: "+(item.payload.username?"@"+item.payload.username:"ندارد")+"\\nشناسه تلگرام: "+(item.payload.telegramId??"—"):"رویداد جدید بازی";try{const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.OWNER_TELEGRAM_ID,text:msg})});if(!sent.ok)throw new Error("telegram_send_failed");await sql`UPDATE admin_notification_outbox SET status='sent',sent_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${item.id}`;}catch{await sql`UPDATE admin_notification_outbox SET status='failed',attempts=attempts+1,next_attempt_at=now()+make_interval(mins=>LEAST(60,power(2,LEAST(attempts,5))::integer)),last_error='delivery_failed' WHERE id=${item.id}`;}}})());}};
