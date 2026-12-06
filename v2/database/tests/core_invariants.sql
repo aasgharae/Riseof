@@ -130,8 +130,8 @@ BEGIN
  IF v_troop_count<>10 THEN RAISE EXCEPTION 'training_queue_settlement_failed'; END IF;
 
  -- Boss attacks use server-owned troops and commander definitions; the client never supplies damage.
- UPDATE seasons SET starts_at=date_trunc('second',now())-interval '44 days',
-  ends_at=date_trunc('second',now())+interval '1 day' WHERE id=v_active_season;
+ UPDATE seasons SET starts_at=date_trunc('second',now())-interval '43 days',
+  ends_at=date_trunc('second',now())+interval '2 days' WHERE id=v_active_season;
  PERFORM spawn_due_season_bosses();
  SELECT damage,total_hits,loss_fraction,weak_class,resist_class
  INTO v_boss_damage,v_boss_hits,v_boss_loss,v_boss_weak,v_boss_resist
@@ -142,6 +142,27 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM battles b JOIN battle_reports r ON r.battle_id=b.id
   WHERE b.attacker_membership_id=v_active_membership AND b.battle_type='season_boss') THEN
   RAISE EXCEPTION 'boss_battle_report_missing';
+ END IF;
+
+ -- Weighted competitive metrics are idempotent and use the exact 70/15/15 split.
+ IF season_competitive_score(100,50,20,100,100,20)<>925000 THEN
+  RAISE EXCEPTION 'weighted_season_score_formula_failed';
+ END IF;
+ PERFORM record_season_kills(v_active_membership,100,'ci-kills-event-0001');
+ PERFORM record_season_kills(v_active_membership,100,'ci-kills-event-0001');
+ PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0001');
+ PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0001');
+ PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0002');
+ IF (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='kills')<>100
+   OR (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='clan_capture')<>2 THEN
+  RAISE EXCEPTION 'season_competitive_event_idempotency_failed';
+ END IF;
+ INSERT INTO season_rewards(season_id,account_id,membership_id,rank,total,score,gold,emblems,reward_label)
+ VALUES(v_active_season,v_account1,v_active_membership,99,99,0,100,0,'CI weighted rank')
+ ON CONFLICT(account_id,season_id) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM season_rewards WHERE season_id=v_active_season AND membership_id=v_active_membership
+  AND rank=1 AND score=1000000) THEN
+  RAISE EXCEPTION 'weighted_final_reward_rank_failed';
  END IF;
 
  -- The total army cap applies across troop types, not independently per row.
