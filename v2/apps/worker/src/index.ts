@@ -131,6 +131,41 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'`;
    return json(rows[0]?.state??null);
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/leaderboard"){
+   const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")??50)||50));
+   const rows=await sql`SELECT row_number() OVER(ORDER BY ss.score DESC,sm.joined_at,sm.id)::integer AS rank,
+    sm.id AS membership_id,sm.display_name,ss.score,c.x,c.y
+    FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
+    JOIN season_scores ss ON ss.membership_id=sm.id LEFT JOIN castles c ON c.membership_id=sm.id
+    WHERE w.slug='main' AND s.status='active' ORDER BY ss.score DESC,sm.joined_at,sm.id LIMIT ${limit}`;
+   return json({players:rows});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/seasons/history"){
+   const rows=await sql`SELECT s.season_number,s.starts_at,s.ends_at,r.rank,r.total,r.score,r.gold,r.emblems,r.reward_label
+    FROM season_rewards r JOIN seasons s ON s.id=r.season_id JOIN worlds w ON w.id=s.world_id
+    WHERE r.account_id=${actor.accountId}::uuid AND w.slug='main' ORDER BY s.season_number DESC LIMIT 50`;
+   return json({seasons:rows});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/boss"){
+   const rows=await sql`SELECT s.id AS season_id,s.season_number,s.ends_at,b.starts_at AS boss_starts_at,b.state,
+    CASE WHEN b.state='active' THEN (SELECT row_to_json(wk) FROM current_boss_weakness(s.id) wk) ELSE NULL END AS weakness,
+    (SELECT COALESCE(sum(damage),0) FROM season_boss_damage d WHERE d.season_id=s.id) AS player_damage,
+    (SELECT COALESCE(sum(score),0) FROM season_boss_npc_snapshot n WHERE n.season_id=s.id) AS npc_score,
+    (SELECT count(*) FROM season_boss_npc_snapshot n WHERE n.season_id=s.id) AS npc_count
+    FROM seasons s JOIN worlds w ON w.id=s.world_id LEFT JOIN season_bosses b ON b.season_id=s.id
+    WHERE w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!rows[0])return json({active:false});
+   const row=rows[0] as Record<string,unknown>;
+   return json({...row,active:row.state==="active"&&Date.now()<new Date(String(row.ends_at)).getTime()});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/boss/board"){
+   const rows=await sql`SELECT sm.display_name,d.damage,d.hits
+    FROM season_boss_damage d JOIN season_memberships sm ON sm.id=d.membership_id
+    JOIN seasons s ON s.id=d.season_id JOIN worlds w ON w.id=s.world_id
+    WHERE w.slug='main' AND s.status='active' AND d.hits>0
+    ORDER BY d.damage DESC,sm.joined_at,sm.id LIMIT 100`;
+   return json({players:rows});
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/map"){
    const x=Math.max(0,Math.min(799,Number(url.searchParams.get("x")??400)||400));
    const y=Math.max(0,Math.min(559,Number(url.searchParams.get("y")??280)||280));
