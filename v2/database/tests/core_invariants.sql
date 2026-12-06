@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -57,5 +57,21 @@ BEGIN
  EXCEPTION WHEN raise_exception THEN
    IF SQLERRM='seasonal_item_wrongly_entered_permanent_inventory' THEN RAISE; END IF;
  END;
-END $$;
+
+ -- The total army cap applies across troop types, not independently per row.
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_membership,'swordsman',10000000);
+ BEGIN
+   INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_membership,'spearman',1);
+   RAISE EXCEPTION 'global_army_cap_not_enforced';
+ EXCEPTION WHEN raise_exception THEN
+   IF SQLERRM='global_army_cap_not_enforced' THEN RAISE; END IF;
+ END;
+
+ -- Private message read state is recipient-only and idempotent.
+ SELECT message_id INTO v_message FROM send_direct_message(v_account1,v_account2,'CI private message');
+ SELECT mark_direct_messages_read(v_account2,v_account1) INTO v_count;
+ IF v_count<>1 THEN RAISE EXCEPTION 'message_read_receipt_failed'; END IF;
+ SELECT mark_direct_messages_read(v_account2,v_account1) INTO v_count;
+ IF v_count<>0 THEN RAISE EXCEPTION 'message_read_receipt_not_idempotent'; END IF;
+END $;
 ROLLBACK;
