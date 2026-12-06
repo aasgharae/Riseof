@@ -449,6 +449,6 @@ test('PvP march settlement credits both players with enemy casualties exactly on
   assert.match(worker,/function writeBattleKills\(state, count\)/);
   assert.match(worker,/const defNext=writeBattleKills\(writeArmyState\([\s\S]*?armyCount\(result\.attackerLosses\)\)/);
   assert.match(worker,/const attNext=writeBattleKills\(attackerWounds\.state,armyCount\(result\.defenderLosses\)\)/);
-  assert.match(worker,/attackerLosses:attackerWounds\.dead/);
-  assert.match(worker,/defenderLosses:defenderWounds\.dead/);
+  assert.match(worker,/attackerDead:attackerWounds\.dead/);
+  assert.match(worker,/defenderDead:defenderWounds\.dead/);
 });
