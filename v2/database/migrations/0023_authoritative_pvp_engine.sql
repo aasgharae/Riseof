@@ -2,7 +2,10 @@
 ALTER TABLE npc_settlements
  ADD COLUMN IF NOT EXISTS owner_membership_id uuid REFERENCES season_memberships(id) ON DELETE SET NULL,
  ADD COLUMN IF NOT EXISTS capture_lock_until timestamptz,
+ ADD COLUMN IF NOT EXISTS capture_base_level integer NOT NULL DEFAULT 1 CHECK(capture_base_level BETWEEN 1 AND 30),
  ADD COLUMN IF NOT EXISTS capture_count integer NOT NULL DEFAULT 0 CHECK(capture_count>=0);
+
+UPDATE npc_settlements SET capture_base_level=level WHERE capture_base_level=1 AND level<>1;
 
 CREATE INDEX IF NOT EXISTS npc_settlements_capture_owner
  ON npc_settlements(owner_membership_id,capture_lock_until)
@@ -114,6 +117,13 @@ BEGIN
  FOR UPDATE;
  IF FOUND THEN
   v_target_type:='npc';
+  SELECT capture_base_level INTO v_capture_base_level FROM npc_settlements WHERE id=v_npc_id;
+  IF v_owner=p_attacker THEN
+   v_result:=jsonb_build_object('status','already_owned','ownerMembershipId',v_owner);
+   INSERT INTO battle_action_requests(attacker_membership_id,reference_key,action_type,result)
+   VALUES(p_attacker,p_reference,p_action,v_result);
+   RETURN v_result;
+  END IF;
   IF v_lock_until IS NOT NULL AND v_lock_until>v_now AND v_owner IS NOT NULL AND v_owner<>p_attacker THEN
    v_result:=jsonb_build_object('status','capture_locked','captureLockUntil',v_lock_until,'attackerShieldBroken',v_shield_broken);
    INSERT INTO battle_action_requests(attacker_membership_id,reference_key,action_type,result)
@@ -270,10 +280,14 @@ BEGIN
   END IF;
   IF v_win AND COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_defender_army)),0)=0 THEN
    v_capture:=true;v_old_level:=v_target_level;v_new_level:=LEAST(30,v_old_level+1);
-   v_new_power=GREATEST(0,floor(v_base_power*power(v_new_level::numeric/GREATEST(1,v_old_level),2.3))::bigint);
+   v_new_power=GREATEST(0,floor(v_base_power*power(v_new_level::numeric/GREATEST(1,v_capture_base_level),2.3))::bigint);
+   FOR v_code,v_requested IN SELECT key,value::text::bigint FROM jsonb_each(v_defender_army) LOOP
+    v_loss:=GREATEST(1,ceil(v_requested*power(v_new_level::numeric/GREATEST(1,v_old_level),2.3))::bigint);
+    v_npc_new_garrison:=v_npc_new_garrison||jsonb_build_object(v_code,v_loss);
+   END LOOP;
+   v_npc_state:=jsonb_set(v_npc_state,'{garrison}',v_npc_new_garrison,true);
    UPDATE npc_settlements SET owner_membership_id=p_attacker,capture_lock_until=v_now+interval '6 hours',
-    capture_count=capture_count+1,level=v_new_level,power=v_new_power,
-    base_power=v_new_power WHERE id=v_npc_id;
+    capture_count=capture_count+1,level=v_new_level,power=v_new_power WHERE id=v_npc_id;
   END IF;
   UPDATE npc_settlements SET state=v_npc_state,kills=kills+v_kills,
    power=CASE WHEN v_capture THEN power ELSE GREATEST(0,v_defender_power*(1-v_def_loss))::bigint END
