@@ -13,4 +13,5 @@ export class Api {
  players(q="",before?:string){const p=new URLSearchParams({limit:"40"});if(q)p.set("q",q);if(before)p.set("before",before);return this.request<Page<Player>>("/api/v2/chat/players?"+p)}
  messages(peer:string,before?:{before:string;beforeId:string}){const p=new URLSearchParams({with:peer,limit:"40"});if(before){p.set("before",before.before);p.set("beforeId",before.beforeId)}return this.request<Page<Message>>("/api/v2/chat/messages?"+p)}
  send(recipientId:string,text:string){return this.request("/api/v2/chat/messages",{method:"POST",body:JSON.stringify({recipientId,text})})}
+ markRead(senderId:string){return this.request<{updated:number}>("/api/v2/chat/read",{method:"POST",body:JSON.stringify({senderId})})}
 }
