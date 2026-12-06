@@ -190,6 +190,24 @@ BEGIN
  INTO v_battle_result;
  IF v_battle_result->>'status'<>'capture_locked' THEN RAISE EXCEPTION 'npc_six_hour_capture_lock_failed'; END IF;
 
+ -- Player-vs-player attacks settle both sides, preserve private reports, and steal only server-priced resources.
+ SELECT x,y INTO v_npc_x,v_npc_y FROM castles WHERE membership_id=v_member2;
+ SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":3}'::jsonb,'attack','ci-player-pvp-0001')
+ INTO v_battle_result;
+ IF v_battle_result->>'status'<>'resolved' OR v_battle_result->>'win'<>'true'
+  OR (SELECT count(*) FROM battle_reports WHERE battle_id=(v_battle_result->>'battleId')::uuid)<>2 THEN
+  RAISE EXCEPTION 'player_pvp_or_private_reports_failed: %',v_battle_result;
+ END IF;
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES
+  (v_active_membership,'spy',10),(v_member2,'spy',2)
+ ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=GREATEST(seasonal_troops.quantity,EXCLUDED.quantity);
+ SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"spy":10}'::jsonb,'spy','ci-player-spy-0001')
+ INTO v_battle_result;
+ IF v_battle_result->>'status'<>'resolved' OR v_battle_result->>'success'<>'true'
+  OR (SELECT count(*) FROM battle_reports WHERE battle_id=(v_battle_result->>'battleId')::uuid)<>1 THEN
+  RAISE EXCEPTION 'player_espionage_resolution_failed: %',v_battle_result;
+ END IF;
+
  -- Boss attacks use server-owned troops and commander definitions; the client never supplies damage.
  UPDATE seasons SET starts_at=date_trunc('second',now())-interval '43 days',
   ends_at=date_trunc('second',now())+interval '2 days' WHERE id=v_active_season;
@@ -218,7 +236,7 @@ BEGIN
  PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0001');
  PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0001');
  PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0002');
- IF (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='kills')<>101
+ IF (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='kills')<>102
    OR (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='clan_capture')<>3 THEN
   RAISE EXCEPTION 'season_competitive_event_idempotency_failed';
  END IF;
