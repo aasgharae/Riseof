@@ -82,9 +82,10 @@ function bindScreen(){
   let troops:Record<string,number>;
   try{const parsed:unknown=JSON.parse(raw);if(typeof parsed!=="object"||parsed===null||Array.isArray(parsed))throw new Error("JSON باید یک شیء باشد.");troops=parsed as Record<string,number>}
   catch(e){notice(e instanceof Error?e.message:"ترکیب نیروها نامعتبر است.");return}
+  const commanderCode=prompt("کد فرمانده آزادشده (اختیاری؛ مانند lagerta):","")?.trim()||null;
   if(!confirm(spy?"عملیات جاسوسی انجام شود؟ شیلد خودت از بین می‌رود.":"حمله انجام شود؟ شیلد خودت از بین می‌رود."))return;
   try{
-   const result=await api.battleAction(spy?"spy":"attack",selectedTile.x,selectedTile.y,troops,idempotency());
+   const result=await api.battleAction(spy?"spy":"attack",selectedTile.x,selectedTile.y,troops,idempotency(),commanderCode);
    notice(result.status==="resolved"?(spy?(result.success?"جاسوسی موفق شد.":"جاسوسی ناموفق بود."):(result.win?"پیروزی!":"شکست!")):String(result.status??"عملیات انجام شد."));
    await refreshGame();
    const page=await api.map(mapCenter.x,mapCenter.y,18);mapTiles=page.tiles;selectedTile=mapTiles.find(t=>t.x===selectedTile?.x&&t.y===selectedTile?.y)??null;render();
