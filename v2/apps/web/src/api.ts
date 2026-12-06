@@ -31,7 +31,8 @@ export class Api {
 
  leaderboard(){return this.request<{players:LeaderboardEntry[]}>("/api/v2/leaderboard?limit=100")}
  seasonHistory(){return this.request<{seasons:Array<{season_number:number;rank:number;total:number;score:number|string;gold:number|string;emblems:number;reward_label:string;ends_at:string}>}>("/api/v2/seasons/history")}
- hitBoss(commanderCode?:string){return this.request<{damage:number|string;total_damage:number|string;total_hits:number;loss_fraction:number;weak_class:string;resist_class:string}>("/api/v2/boss/hit",{method:"POST",body:JSON.stringify({commanderCode:commanderCode??null})})}\n boss(){return this.request<BossState>("/api/v2/boss")}
+ hitBoss(commanderCode?:string){return this.request<{damage:number|string;total_damage:number|string;total_hits:number;loss_fraction:number;weak_class:string;resist_class:string}>("/api/v2/boss/hit",{method:"POST",body:JSON.stringify({commanderCode:commanderCode??null})})}
+ boss(){return this.request<BossState>("/api/v2/boss")}
  bossBoard(){return this.request<{players:Array<{display_name:string;damage:number|string;hits:number}>}>("/api/v2/boss/board")}
  cosmetics(){return this.request<{selectedAvatar:string|null;avatars:Array<{code:string;asset_path:string;gender:string}>;frames:Array<{code:string;name:string;metadata:Record<string,unknown>;quantity:number}>;season:{id:string;hero_skin_code:string|null;castle_skin_code:string|null}|null;ownedSeasonal:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>;catalog:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>}>("/api/v2/cosmetics")}
  setAvatar(code:string){return this.request("/api/v2/profile/avatar",{method:"POST",body:JSON.stringify({code})})}
