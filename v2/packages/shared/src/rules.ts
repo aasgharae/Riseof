@@ -103,3 +103,5 @@ export function carryLoot(wanted:Record<ResourceKey,bigint>,survivors:number,bon
  for(const k of ["food","wood","stone","iron"] as const)result[k]=total>cap?wanted[k]*cap/total:wanted[k];
  return {loot:result,capacity:cap,wanted:total,capped:total>cap};
 }
+
+export type BattleResolution=ReturnType<typeof resolveBattle>;
