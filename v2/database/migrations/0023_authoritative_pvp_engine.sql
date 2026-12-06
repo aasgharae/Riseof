@@ -63,7 +63,7 @@ DECLARE
  v_defender_army jsonb:='{}'::jsonb;v_attacker_power numeric:=0;v_defender_power numeric:=0;
  v_attack numeric:=0;v_defence numeric:=0;v_win boolean:=false;
  v_atk_loss numeric:=0;v_def_loss numeric:=0;v_spy_count bigint:=0;v_def_spies bigint:=0;
- v_spy_success boolean:=false;v_attacker_losses jsonb:='{}'::jsonb;v_defender_losses jsonb:='{}'::jsonb;
+ v_spy_success boolean:=false;v_attacker_losses jsonb:='{}'::jsonb;v_defender_losses jsonb:='{}'::jsonb;v_npc_survivors jsonb:='{}'::jsonb;
  v_code text;v_requested bigint;v_available bigint;v_loss bigint;v_survivors bigint:=0;
  v_loot jsonb:='{}'::jsonb;v_loot_food bigint:=0;v_loot_wood bigint:=0;v_loot_stone bigint:=0;v_loot_iron bigint:=0;
  v_battle uuid;v_result jsonb;v_shield_broken boolean:=false;v_target_protected boolean:=false;
@@ -214,6 +214,7 @@ BEGIN
   v_defender_losses:=v_defender_losses||jsonb_build_object(v_code,v_loss);
   UPDATE seasonal_troops SET quantity=GREATEST(wounded,quantity-v_loss),updated_at=v_now
    WHERE membership_id=v_target AND troop_code=v_code;
+  IF v_requested-v_loss>0 THEN v_npc_survivors:=v_npc_survivors||jsonb_build_object(v_code,v_requested-v_loss); END IF;
  END LOOP;
  v_kills:=COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_defender_losses)),0);
 
@@ -258,14 +259,15 @@ BEGIN
  END IF;
 
  IF v_target_type='npc' THEN
-  v_npc_state:=jsonb_set(v_npc_state,'{garrison}',COALESCE(v_defender_army,'{}'::jsonb),true);
+  v_npc_state:=jsonb_set(v_npc_state,'{garrison}',COALESCE(v_npc_survivors,'{}'::jsonb),true);
   v_npc_state:=jsonb_set(v_npc_state,'{kills}',to_jsonb(COALESCE((v_npc_state->>'kills')::bigint,0)+v_kills),true);
   IF v_win AND COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_defender_army)),0)=0 THEN
    v_capture:=true;v_old_level:=v_target_level;v_new_level:=LEAST(30,v_old_level+1);
    v_new_power=GREATEST(0,floor(v_base_power*power(v_new_level::numeric/GREATEST(1,v_old_level),2.3))::bigint);
    UPDATE npc_settlements SET owner_membership_id=p_attacker,capture_lock_until=v_now+interval '6 hours',
     capture_count=capture_count+1,level=v_new_level,power=v_new_power,
-    base_power=v_new_power,updated_at=v_now WHERE id=v_npc_id;
+    base_power=v_new_power WHERE id=v_npc_id;
+   v_npc_state:=jsonb_set(v_npc_state,'{loot}','{"food":0,"wood":0,"stone":0,"iron":0}'::jsonb,true);
   END IF;
   UPDATE npc_settlements SET state=v_npc_state,kills=kills+v_kills,
    power=CASE WHEN v_capture THEN power ELSE GREATEST(0,v_defender_power*(1-v_def_loss))::bigint END
