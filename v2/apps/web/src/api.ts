@@ -1,5 +1,6 @@
 import type {Profile,Player,Message,Page,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState,BossHitResult} from "@rise/shared/contracts";
 export type {Profile,Player,Message,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState} from "../../../packages/shared/src/contracts.js";
+export type ShieldState={shield:{active:boolean;expires_at:string|null;source:string;free_claimed:boolean};products:Array<{code:"shield_12h"|"shield_24h";duration:string;gold_cost:number|string|null;enabled:boolean}>};
 export class Api {
  constructor(private base:string,private initData:string){}
  private async request<T>(path:string,init:RequestInit={}):Promise<T>{
