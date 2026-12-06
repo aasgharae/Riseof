@@ -1,0 +1,13 @@
+name="rise-online-api-v2"
+main="src/index.ts"
+compatibility_date="2026-12-06"
+compatibility_flags=["nodejs_compat"]
+[vars]
+APP_ENV="preview"
+TELEGRAM_MAX_AUTH_AGE_SECONDS="86400"
+[env.preview]
+name="rise-online-api-v2-preview"
+[env.preview.vars]
+APP_ENV="preview"
+TELEGRAM_MAX_AUTH_AGE_SECONDS="86400"
+# Configure DATABASE_URL and BOT_TOKEN as encrypted Worker secrets.
