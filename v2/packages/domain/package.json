@@ -1,0 +1,1 @@
+{"name":"@rise/domain","private":true,"type":"module","exports":{"./economy":"./src/economy.ts","./items":"./src/items.ts","./chat":"./src/chat.ts","./cache":"./src/cache.ts"}}
