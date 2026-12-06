@@ -46,8 +46,7 @@ CREATE TABLE item_definitions (
  transfer_policy text NOT NULL CHECK(transfer_policy IN('never','convert','keep_permanent','expire')),
  event_starts_at timestamptz, event_ends_at timestamptz, metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
  CHECK(scope<>'event' OR (event_starts_at IS NOT NULL AND event_ends_at IS NOT NULL AND event_ends_at>event_starts_at)),
- CHECK(scope<>'permanent' OR transfer_policy='keep_permanent'),
-
+ CHECK(scope<>'permanent' OR transfer_policy='keep_permanent')
 );
 CREATE TABLE account_inventory (
  account_id uuid NOT NULL REFERENCES accounts(id), item_code text NOT NULL REFERENCES item_definitions(code),
