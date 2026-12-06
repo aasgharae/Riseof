@@ -100,7 +100,7 @@ BEGIN
   v_attacker_army:=v_attacker_army||jsonb_build_object(v_code,v_requested);
   IF p_action='spy' THEN v_spy_count:=v_spy_count+v_requested; END IF;
  END LOOP;
- IF p_action='attack' AND EXISTS(SELECT 1 FROM jsonb_object_keys(p_troops) k JOIN troop_definitions d ON d.code=k AND d.troop_class='spy')
+ IF p_action='attack' AND EXISTS(SELECT 1 FROM jsonb_object_keys(p_troops) AS keys(code) JOIN troop_definitions d ON d.code=keys.code AND d.troop_class='spy')
  THEN RAISE EXCEPTION 'spies_not_allowed_in_attack'; END IF;
 
  -- A hostile action immediately breaks the attacker's active shield. A protected
@@ -261,13 +261,15 @@ BEGIN
  IF v_target_type='npc' THEN
   v_npc_state:=jsonb_set(v_npc_state,'{garrison}',COALESCE(v_npc_survivors,'{}'::jsonb),true);
   v_npc_state:=jsonb_set(v_npc_state,'{kills}',to_jsonb(COALESCE((v_npc_state->>'kills')::bigint,0)+v_kills),true);
+  IF v_win THEN
+   v_npc_state:=jsonb_set(v_npc_state,'{loot}','{"food":0,"wood":0,"stone":0,"iron":0}'::jsonb,true);
+  END IF;
   IF v_win AND COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_defender_army)),0)=0 THEN
    v_capture:=true;v_old_level:=v_target_level;v_new_level:=LEAST(30,v_old_level+1);
    v_new_power=GREATEST(0,floor(v_base_power*power(v_new_level::numeric/GREATEST(1,v_old_level),2.3))::bigint);
    UPDATE npc_settlements SET owner_membership_id=p_attacker,capture_lock_until=v_now+interval '6 hours',
     capture_count=capture_count+1,level=v_new_level,power=v_new_power,
     base_power=v_new_power WHERE id=v_npc_id;
-   v_npc_state:=jsonb_set(v_npc_state,'{loot}','{"food":0,"wood":0,"stone":0,"iron":0}'::jsonb,true);
   END IF;
   UPDATE npc_settlements SET state=v_npc_state,kills=kills+v_kills,
    power=CASE WHEN v_capture THEN power ELSE GREATEST(0,v_defender_power*(1-v_def_loss))::bigint END
