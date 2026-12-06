@@ -27,6 +27,8 @@ export class Api {
 
 
 
+ shield(){return this.request<ShieldState>("/api/v2/shield")}
+ buyShield(productCode:"shield_12h"|"shield_24h",reference:string){return this.request<{gold_balance:string|number;expires_at:string;extended_hours:number}>("/api/v2/shop/shield",{method:"POST",body:JSON.stringify({productCode,reference})})}
  leaderboard(){return this.request<{players:LeaderboardEntry[]}>("/api/v2/leaderboard?limit=100")}
  seasonHistory(){return this.request<{seasons:Array<{season_number:number;rank:number;total:number;score:number|string;gold:number|string;emblems:number;reward_label:string;ends_at:string}>}>("/api/v2/seasons/history")}
  hitBoss(commanderCode?:string){return this.request<BossHitResult>("/api/v2/boss/hit",{method:"POST",body:JSON.stringify({commanderCode:commanderCode??null})})}
