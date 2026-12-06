@@ -24,13 +24,38 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM seasonal_resources WHERE membership_id=v_membership AND food=100000 AND wood=100000 AND stone=100000 AND iron=100000) THEN
    RAISE EXCEPTION 'starter_resources_failed';
  END IF;
+
+ -- The free shield is granted only during server day one and protects against all hostile actions.
+ IF NOT EXISTS(SELECT 1 FROM seasonal_shield_status(v_membership) WHERE active AND free_claimed AND source='day_one_free') THEN
+  RAISE EXCEPTION 'day_one_free_shield_missing';
+ END IF;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-shield-target','CI shield target') RETURNING id INTO v_account2;
+ UPDATE account_wallets SET balance=3000 WHERE account_id=v_account2;
+ SELECT membership_id INTO v_member2 FROM join_active_season(v_account2,'main');
+ SELECT attacker_shield_consumed,target_is_protected INTO v_broken,v_frame_balance
+ FROM prepare_hostile_action(v_membership,v_member2);
+ IF NOT v_broken OR NOT v_frame_balance THEN RAISE EXCEPTION 'hostile_action_shield_rules_failed'; END IF;
+ IF EXISTS(SELECT 1 FROM seasonal_shield_status(v_membership) WHERE active) THEN
+  RAISE EXCEPTION 'attacker_shield_not_consumed';
+ END IF;
+ PERFORM break_seasonal_shield(v_member2);
+ SELECT target_is_protected INTO v_broken FROM prepare_hostile_action(v_membership,v_member2);
+ IF v_broken THEN RAISE EXCEPTION 'expired_target_shield_still_protects'; END IF;
+ UPDATE seasonal_shield_products SET gold_cost=100 WHERE code='shield_12h';
+ SELECT gold_balance,expires_at INTO v_balance,v_complete
+ FROM purchase_seasonal_shield(v_membership,'shield_12h','ci-shield-purchase-0001');
+ IF v_balance<>2900 OR v_complete<=now()+interval '11 hours' THEN RAISE EXCEPTION 'shield_shop_purchase_failed'; END IF;
+ SELECT gold_balance INTO v_balance FROM purchase_seasonal_shield(v_membership,'shield_12h','ci-shield-purchase-0001');
+ IF v_balance<>2900 OR (SELECT count(*) FROM seasonal_shield_purchases WHERE membership_id=v_membership AND reference_key='ci-shield-purchase-0001')<>1 THEN
+  RAISE EXCEPTION 'shield_shop_idempotency_failed';
+ END IF;
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account1,'main');
  IF v_gold<>3000 OR v_credit<>3000 THEN RAISE EXCEPTION 'gold_floor_not_idempotent'; END IF;
 
- INSERT INTO accounts(telegram_id,first_name) VALUES('ci-gold-exact','CI exact') RETURNING id INTO v_account2;
- UPDATE account_wallets SET balance=3000 WHERE account_id=v_account2;
- INSERT INTO accounts(telegram_id,first_name) VALUES('ci-gold-high','CI high') RETURNING id INTO v_account3;
- UPDATE account_wallets SET balance=6000 WHERE account_id=v_account3;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-gold-exact','CI exact') RETURNING id INTO v_account3;
+ UPDATE account_wallets SET balance=3000 WHERE account_id=v_account3;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-gold-high','CI high') RETURNING id INTO v_account2;
+ UPDATE account_wallets SET balance=6000 WHERE account_id=v_account2;
 
  UPDATE seasons SET status='archived' WHERE id=v_season1;
  INSERT INTO seasons(world_id,season_number,status,starts_at,ends_at)
@@ -48,9 +73,9 @@ BEGIN
 
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account1,'main');
  IF v_gold<>3000 OR v_credit<>1800 THEN RAISE EXCEPTION 'returning_player_gold_floor_refill_failed'; END IF;
- SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account2,'main');
- IF v_gold<>3000 OR v_credit<>0 THEN RAISE EXCEPTION 'exact_floor_balance_changed'; END IF;
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account3,'main');
+ IF v_gold<>3000 OR v_credit<>0 THEN RAISE EXCEPTION 'exact_floor_balance_changed'; END IF;
+ SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account2,'main');
  IF v_gold<>6000 OR v_credit<>0 THEN RAISE EXCEPTION 'above_floor_balance_changed'; END IF;
 
  SELECT count(*) INTO v_count FROM gold_ledger WHERE account_id=v_account1 AND reason='season_start_floor';
