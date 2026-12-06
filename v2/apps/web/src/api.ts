@@ -15,5 +15,21 @@ export class Api {
  players(q="",before?:string){const p=new URLSearchParams({limit:"40"});if(q)p.set("q",q);if(before)p.set("before",before);return this.request<Page<Player>>("/api/v2/chat/players?"+p)}
  messages(peer:string,before?:{before:string;beforeId:string}){const p=new URLSearchParams({with:peer,limit:"40"});if(before){p.set("before",before.before);p.set("beforeId",before.beforeId)}return this.request<Page<Message>>("/api/v2/chat/messages?"+p)}
  send(recipientId:string,text:string){return this.request("/api/v2/chat/messages",{method:"POST",body:JSON.stringify({recipientId,text})})}
+
+ gameState(){return this.request<GameState|null>("/api/v2/game/state")}
+ map(x:number,y:number,radius=12){const p=new URLSearchParams({x:String(x),y:String(y),radius:String(radius)});return this.request<{center:{x:number;y:number};own:{x:number;y:number}|null;tiles:MapTile[]}>("/api/v2/map?"+p)}
+ upgradeBuilding(buildingId:string,idempotencyKey:string){return this.request("/api/v2/buildings/upgrade",{method:"POST",body:JSON.stringify({buildingId,idempotencyKey})})}
+ train(code:string,count:number,idempotencyKey:string){return this.request("/api/v2/troops/train",{method:"POST",body:JSON.stringify({code,count,idempotencyKey})})}
+ commanders(){return this.request<{commanders:Commander[]}>("/api/v2/commanders")}
+ unlockCommander(code:string){return this.request("/api/v2/commanders/unlock",{method:"POST",body:JSON.stringify({code})})}
+ upgradeCommander(code:string){return this.request("/api/v2/commanders/upgrade",{method:"POST",body:JSON.stringify({code})})}
+ clans(){return this.request<{clans:Clan[]}>("/api/v2/clans")}
+ createClan(name:string,tag:string){return this.request("/api/v2/clans",{method:"POST",body:JSON.stringify({name,tag})})}
+ requestClan(clanId:string){return this.request("/api/v2/clans/request",{method:"POST",body:JSON.stringify({clanId})})}
  markRead(senderId:string){return this.request<{updated:number}>("/api/v2/chat/read",{method:"POST",body:JSON.stringify({senderId})})}
 }
+
+export type GameState={membershipId:string;worldSlug:string;seasonNumber:number;seasonEndsAt:string;resources:{food:number|string;wood:number|string;stone:number|string;iron:number|string};buildings:Array<{id:string;code:string;level:number;slot:string;x:number;y:number}>;troops:Record<string,number>;commanders:Array<{code:string;level:number}>;queues:Array<{id:string;type:string;payload:Record<string,unknown>;completesAt:string}>;castle:{x:number;y:number;skin:string|null}|null};
+export type MapTile={kind:"player"|"npc";x:number;y:number;name:string;membership_id:string|null;skin:string|null;faction:string|null;level:number|null};
+export type Commander={code:string;display_name:string;asset_path:string;definition:Record<string,unknown>;enabled:boolean;level:number|null;tokens:number;emblems:number};
+export type Clan={id:string;name:string;tag:string;leader_membership_id:string;member_count:number;my_role:string|null};
