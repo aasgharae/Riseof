@@ -29,3 +29,11 @@ test('shieldLeft safely initializes a missing shield',()=>{
   const s=base();s.shield=null;
   assert.ok(shieldLeft(s)>0);
 });
+
+test('kick notice uses a safe fallback when a member profile is missing',()=>{
+  const s=base();s.clans[0].members.push('ghost');
+  kickClan(s,'ghost');
+  const messages=JSON.stringify(s.sysMsgs);
+  assert.match(messages,/ghost/);
+  assert.doesNotMatch(messages,/undefined/);
+});
