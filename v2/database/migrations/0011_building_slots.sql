@@ -109,3 +109,16 @@ BEGIN
  END LOOP;
  RETURN v_done;
 END $$;
+
+-- Backfill the full multi-instance castle layout for memberships created before this migration.
+INSERT INTO seasonal_buildings(membership_id,building_code,level,slot_key,position_x,position_y)
+SELECT sm.id,v.code,1,v.slot,v.x,v.y
+FROM season_memberships sm CROSS JOIN (VALUES
+ ('keep','keep-1',13,8),('farm','farm-1',8,6),('farm','farm-2',18,6),
+ ('lumber','lumber-1',6,10),('lumber','lumber-2',20,10),('quarry','quarry-1',9,13),
+ ('ironmine','ironmine-1',17,13),('barracks','barracks-1',5,6),('barracks','barracks-2',21,6),
+ ('barracks','barracks-3',13,12),('muster','muster-1',13,15),('wall','wall-1',12,7),
+ ('hospital','hospital-1',22,13),('hideout','hideout-1',22,15)
+) AS v(code,slot,x,y)
+ON CONFLICT(membership_id,slot_key) DO NOTHING;
+DROP FUNCTION start_building_upgrade(uuid,text,text);
