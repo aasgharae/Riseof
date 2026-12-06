@@ -3,6 +3,17 @@ export type JsonPrimitive=string|number|boolean|null;
 export type JsonValue=JsonPrimitive|readonly JsonValue[]|{readonly [key:string]:JsonValue};
 export type ApiError=Readonly<{error:string}>;
 export type GameResourceState=Readonly<Record<ResourceKey,string|number>>;
+export type Profile=Readonly<{id:string;telegram_id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null;gold:string|number;is_owner?:boolean;selected_avatar_code?:string|null}>;
+export type Player=Readonly<{id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null}>;
+export type Message=Readonly<{id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null}>;
+export type Page<T>=Readonly<{players?:readonly T[];messages?:readonly T[];nextCursor:unknown}>;
+export type GameState=Readonly<{membershipId:string;worldSlug:string;seasonNumber:number;seasonEndsAt:string;resources:GameResourceState;buildings:readonly {id:string;code:string;level:number;slot:string;x:number;y:number}[];troops:Readonly<Record<string,number>>;commanders:readonly {code:string;level:number}[];queues:readonly {id:string;type:string;payload:Readonly<Record<string,unknown>>;completesAt:string}[];castle:{x:number;y:number;skin:string|null}|null}>;
+export type MapTile=Readonly<{kind:"player"|"npc";x:number;y:number;name:string;membership_id:string|null;skin:string|null;faction:string|null;level:number|null}>;
+export type Commander=Readonly<{code:string;display_name:string;asset_path:string;definition:Readonly<Record<string,unknown>>;enabled:boolean;level:number|null;tokens:number;emblems:number}>;
+export type Clan=Readonly<{id:string;name:string;tag:string;leader_membership_id:string;member_count:number;my_role:string|null}>;
+export type LeaderboardEntry=Readonly<{rank:number;membership_id:string;display_name:string;score:number|string;x:number|null;y:number|null}>;
+export type BossState=Readonly<{active:boolean;season_number?:number;ends_at?:string;boss_starts_at?:string;state?:string;weakness?:{weak_class:string;resist_class:string;next_rotation_at:string};player_damage?:number|string;npc_score?:number|string;npc_count?:number}>;
+export type BossHitResult=Readonly<{damage:number|string;total_damage:number|string;total_hits:number;loss_fraction:number;weak_class:string;resist_class:string}>;
 export type BattleCommand=Readonly<{targetX:number;targetY:number;commanderCode:string|null;idempotencyKey:string}>;
 export type BattleReport=Readonly<{
  battleId:string;won:boolean;attack:number;defence:number;
