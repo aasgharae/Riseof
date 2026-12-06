@@ -17,6 +17,25 @@ async function actorFor(request:Request,env:Env):Promise<Actor>{
 }
 export default {async fetch(request:Request,env:Env):Promise<Response>{
  const url=new URL(request.url);
+ if(request.method==="POST"&&url.pathname==="/telegram/webhook"){
+  if(!env.TELEGRAM_WEBHOOK_SECRET||request.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.TELEGRAM_WEBHOOK_SECRET)return json({error:"unauthorized"},401);
+  if(!env.BOT_TOKEN)return json({error:"bot_not_configured"},503);
+  try{
+   const update=await request.json() as {message?:{chat?:{id:number};text?:string};edited_message?:{chat?:{id:number};text?:string}};
+   const message=update.message??update.edited_message;
+   if(!message?.chat?.id||typeof message.text!=="string")return json({ok:true});
+   const command=message.text.trim();
+   let payload:Record<string,unknown>={chat_id:message.chat.id,text:"به RISE OF CLANS خوش آمدی. برای ورود به بازی از دکمه زیر استفاده کن."};
+   if(command.startsWith("/start")){
+    if(env.TELEGRAM_WEBAPP_URL)payload.reply_markup={inline_keyboard:[[{text:"⚔️ ورود به RISE",web_app:{url:env.TELEGRAM_WEBAPP_URL}}]]};
+    else payload.text="نسخه جدید بازی هنوز به نشانی وب متصل نشده است. به‌زودی در دسترس قرار می‌گیرد.";
+   }else if(command==="/help")payload.text="برای ورود به بازی از دکمه «ورود به RISE» استفاده کن. اطلاعات حساب با احراز هویت امن تلگرام بررسی می‌شود.";
+   const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+   if(!sent.ok)return json({error:"telegram_send_failed"},502);
+   return json({ok:true});
+  }catch{return json({error:"webhook_failed"},500)}
+ }
+
  if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,service:"rise-online-api-v2",environment:env.APP_ENV});
  if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({error:"service_not_configured"},503);
  try{const actor=await actorFor(request,env);const sql=neon(env.DATABASE_URL);
