@@ -1,4 +1,4 @@
-export type Profile={id:string;telegram_id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null;gold:string|number};
+export type Profile={id:string;telegram_id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null;gold:string|number;is_owner?:boolean};
 export type Player={id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null};
 export type Message={id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null};
 type Page<T>={players?:T[];messages?:T[];nextCursor:unknown};
@@ -26,6 +26,11 @@ export class Api {
  clans(){return this.request<{clans:Clan[]}>("/api/v2/clans")}
  createClan(name:string,tag:string){return this.request("/api/v2/clans",{method:"POST",body:JSON.stringify({name,tag})})}
  requestClan(clanId:string){return this.request("/api/v2/clans/request",{method:"POST",body:JSON.stringify({clanId})})}
+
+ adminOverview(){return this.request<Record<string,number|string>>("/api/v2/admin/overview")}
+ adminPlayers(q=""){return this.request<{players:Array<{id:string;telegram_id:string;first_name:string;username:string|null;is_banned:boolean;gold:string|number}>}>("/api/v2/admin/players?q="+encodeURIComponent(q))}
+ adminGold(telegramId:string,delta:number,reason:string,referenceKey:string){return this.request("/api/v2/admin/gold",{method:"POST",body:JSON.stringify({telegramId,delta,reason,referenceKey})})}
+ adminBan(telegramId:string,banned:boolean,referenceKey:string){return this.request("/api/v2/admin/ban",{method:"POST",body:JSON.stringify({telegramId,banned,referenceKey})})}
  markRead(senderId:string){return this.request<{updated:number}>("/api/v2/chat/read",{method:"POST",body:JSON.stringify({senderId})})}
 }
 
