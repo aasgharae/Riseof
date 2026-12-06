@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
