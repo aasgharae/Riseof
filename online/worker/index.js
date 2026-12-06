@@ -85,6 +85,13 @@ function writeArmyState(state, army, trackDelta=false) {
 }
 // Deduct a dispatched army from the stored raw troop count while keeping any pending
 // battle delta intact, so the client's next sync (its own count + delta) stays correct.
+function writeBattleKills(state, count) {
+  const next={...(state||{})};
+  const kills=Math.max(0,Number(next.kills??next.leaderboard?.kills)||0)+Math.max(0,Number(count)||0);
+  next.kills=kills;
+  next.leaderboard={...(next.leaderboard||{}),kills};
+  return next;
+}
 function dispatchArmyState(state,sent) {
   const next={...(state||{})};
   const raw={...(next.leaderboard?.troops||next.troops||{})};
@@ -438,8 +445,8 @@ async function settleDueMarches(env) {
         defender:{army:defArmy,wall:Number(wall?.level)||0,mods:{home:defenderFx.home,lossMul:Math.max(.1,1-defenderFx.loss)},counter:counterMult}});
       const attackerWounds=addBattleWounds(attState,result.attackerLosses,attackerFx.heal||0);
       const defenderWounds=addBattleWounds(defState,result.defenderLosses,defenderFx.heal);
-      const defNext=writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors,true);
-      const attNext=attackerWounds.state;
+      const defNext=writeBattleKills(writeArmyState({...defenderWounds.state,pvpPendingDelta:{}},result.defenderSurvivors,true),armyCount(result.attackerLosses));
+      const attNext=writeBattleKills(attackerWounds.state,armyCount(result.defenderLosses));
       const returnSeconds=backSeconds({x:march.target_x,y:march.target_y},{x:march.return_to_x??march.origin_x,y:march.return_to_y??march.origin_y});
       const details={attackerPower:result.attackerPower,defenderPower:result.defenderPower,
         attackerSurvivors:result.attackerSurvivors,defenderSurvivors:result.defenderSurvivors,
