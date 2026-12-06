@@ -48,7 +48,7 @@ BEGIN
  SELECT sm.season_id INTO v_season
  FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
  WHERE sm.id=p_membership AND s.status='active'
-   AND now()<s.ends_at FOR UPDATE OF sm;
+   AND now()<s.starts_at+interval '44 days' FOR UPDATE OF sm;
  IF NOT FOUND THEN RAISE EXCEPTION 'active_season_membership_required'; END IF;
  INSERT INTO season_competitive_events(season_id,membership_id,event_type,amount,reference_key)
  VALUES(v_season,p_membership,'clan_capture',1,p_capture_reference)
