@@ -197,6 +197,7 @@ BEGIN
     WHERE membership_id=p_attacker AND troop_code=v_code;
   END LOOP;
   v_result:=jsonb_build_object('status','resolved','action','spy','success',v_spy_success,
+   'targetType',v_target_type,'targetName',v_target_name,'targetX',p_target_x,'targetY',p_target_y,
    'attackerShieldBroken',v_shield_broken,'attackerLosses',v_attacker_losses,'commander',p_commander_code,'commanderLevel',v_commander_level,
    'intel',CASE WHEN v_spy_success AND v_target_type='npc' THEN jsonb_build_object('garrison',v_npc_state->'garrison','spies',v_def_spies,'level',v_target_level)
     WHEN v_spy_success AND v_target_type='player' THEN jsonb_build_object('army',v_defender_army,'spies',v_def_spies,'wall',v_wall)
@@ -204,7 +205,7 @@ BEGIN
   INSERT INTO battles(world_id,season_id,attacker_membership_id,defender_membership_id,target_x,target_y,battle_type,status,result,resolved_at)
   VALUES(v_world,v_season,p_attacker,v_target,p_target_x,p_target_y,'spy','resolved',v_result,v_now) RETURNING id INTO v_battle;
   INSERT INTO battle_reports(battle_id,owner_membership_id,report) VALUES(v_battle,p_attacker,v_result);
-  IF v_target IS NOT NULL THEN
+  IF v_target IS NOT NULL AND NOT v_spy_success THEN
    INSERT INTO battle_reports(battle_id,owner_membership_id,report)
    VALUES(v_battle,v_target,jsonb_build_object('type','spy_detected','attackerMembershipId',p_attacker,'attackerName',(SELECT display_name FROM season_memberships WHERE id=p_attacker)));
   END IF;
