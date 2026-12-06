@@ -288,6 +288,24 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    if(!memberships[0]?.id)return json({error:"clan_membership_required"},409);
    const rows=await sql`SELECT send_seasonal_clan_message(${memberships[0].id}::uuid,${message}) AS message_id`;return json(rows[0]??null,201);
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/shield"){
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons se ON se.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND se.status='active' AND se.starts_at<=now() AND se.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const status=await sql`SELECT * FROM seasonal_shield_status(${memberships[0].id}::uuid)`;
+   const products=await sql`SELECT code,duration,gold_cost,enabled FROM seasonal_shield_products ORDER BY duration`;
+   return json({shield:status[0]??{active:false,expires_at:null,source:"none",free_claimed:false},products});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/shop/shield"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.productCode,24)||!["shield_12h","shield_24h"].includes(input.productCode)
+    ||!isNonEmptyString(input.reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference))return json({error:"invalid_shield_purchase"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons se ON se.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND se.status='active' AND se.starts_at<=now() AND se.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM purchase_seasonal_shield(${memberships[0].id}::uuid,${input.productCode},${input.reference})`;
+   return json(rows[0]??null,201);
+  }
   if(request.method==="POST"&&url.pathname==="/api/v2/shop/resources"){
    const body=await request.json() as {resource?:string;reference?:string};
    if(!body.resource||!body.reference||!/^[0-9a-f-]{36}$/i.test(body.reference))return json({error:"invalid_purchase"},400);
