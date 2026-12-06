@@ -29,6 +29,17 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const body=await request.json() as {worldSlug?:string};if(!body.worldSlug||!/^[a-z0-9-]{1,48}$/.test(body.worldSlug))return json({error:"invalid_world"},400);
    const rows=await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${body.worldSlug})`;return json(rows[0]??null);
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/chat/conversations"){
+   const rows=await sql`SELECT c.id AS conversation_id,peer.id AS peer_id,peer.first_name,peer.last_name,peer.username,peer.photo_url,
+    last.body AS last_message,last.created_at AS last_message_at,
+    (SELECT count(*) FROM direct_messages unread WHERE unread.sender_id=peer.id AND unread.recipient_id=${actor.accountId}::uuid AND unread.read_at IS NULL) AS unread_count
+    FROM direct_conversations c
+    JOIN accounts peer ON peer.id=CASE WHEN c.account_low=${actor.accountId}::uuid THEN c.account_high ELSE c.account_low END
+    LEFT JOIN direct_messages last ON last.id=c.last_message_id
+    WHERE c.account_low=${actor.accountId}::uuid OR c.account_high=${actor.accountId}::uuid
+    ORDER BY c.updated_at DESC,c.id DESC LIMIT 100`;
+   return json({conversations:rows});
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/chat/players"){
    const q=(url.searchParams.get("q")??"").trim().slice(0,60);const limit=clampPageSize(Number(url.searchParams.get("limit")??30));const cursor=url.searchParams.get("before");
    const rows=await sql`SELECT id,first_name,last_name,username,photo_url FROM accounts WHERE id<>${actor.accountId}
@@ -40,6 +51,12 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const body=await request.json() as {recipientId?:string;text?:string};const content=body.text?.trim()??"";
    if(!body.recipientId||!/^[0-9a-f-]{36}$/i.test(body.recipientId)||!content||content.length>4000)return json({error:"invalid_message"},400);
    const rows=await sql`SELECT * FROM send_direct_message(${actor.accountId}::uuid,${body.recipientId}::uuid,${content})`;return json(rows[0]??null,201);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/chat/read"){
+   const body=await request.json() as {senderId?:string};
+   if(!body.senderId||!/^[0-9a-f-]{36}$/i.test(body.senderId))return json({error:"invalid_sender"},400);
+   const rows=await sql`SELECT mark_direct_messages_read(${actor.accountId}::uuid,${body.senderId}::uuid) AS updated`;
+   return json(rows[0]??{updated:0});
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/chat/messages"){
    const peer=url.searchParams.get("with");const before=url.searchParams.get("before");const beforeId=url.searchParams.get("beforeId");const limit=clampPageSize(Number(url.searchParams.get("limit")??30));
