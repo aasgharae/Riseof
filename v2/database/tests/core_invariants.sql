@@ -177,7 +177,7 @@ BEGIN
  END IF;
  IF NOT EXISTS(SELECT 1 FROM npc_settlements WHERE id=v_npc_id AND owner_membership_id=v_active_membership
   AND capture_lock_until>now()+interval '5 hours' AND level=2 AND power>base_power
-  AND jsonb_object_length(state->'garrison')>0) THEN
+  AND (SELECT count(*) FROM jsonb_object_keys(state->'garrison'))>0) THEN
   RAISE EXCEPTION 'npc_capture_lock_or_strength_upgrade_failed';
  END IF;
  SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":1}'::jsonb,'attack','ci-npc-capture-0001')
