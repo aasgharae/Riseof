@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -66,6 +66,28 @@ BEGIN
  END;
 
  SELECT sm.id INTO v_active_membership FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id WHERE sm.account_id=v_account1 AND s.status='active';
+ INSERT INTO item_definitions(code,name,category,scope,transfer_policy,metadata) VALUES
+ ('ci.transfer.permanent','CI permanent transfer','hero_skin','seasonal','keep_permanent','{}'),
+ ('ci.transfer.convert','CI convert transfer','hero_skin','seasonal','convert','{"convertGold":75}'),
+ ('ci.transfer.discard','CI discard transfer','hero_skin','seasonal','never','{}');
+ SELECT season_id INTO v_active_season FROM season_memberships WHERE id=v_active_membership;
+ PERFORM grant_season_cosmetic(v_active_membership,'ci.transfer.permanent');
+ PERFORM grant_season_cosmetic(v_active_membership,'ci.transfer.convert');
+ PERFORM grant_season_cosmetic(v_active_membership,'ci.transfer.discard');
+ PERFORM process_season_item_transfers(v_active_season);
+ PERFORM process_season_item_transfers(v_active_season);
+ IF NOT EXISTS(SELECT 1 FROM account_inventory WHERE account_id=v_account1 AND item_code='ci.transfer.permanent') THEN
+  RAISE EXCEPTION 'season_item_permanent_transfer_failed';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM season_item_transfers WHERE account_id=v_account1 AND from_season_id=v_active_season AND item_code='ci.transfer.discard' AND outcome='discarded') THEN
+  RAISE EXCEPTION 'season_item_discard_policy_failed';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM gold_ledger WHERE account_id=v_account1 AND reason='season_item_conversion' AND delta=75) THEN
+  RAISE EXCEPTION 'season_item_convert_policy_failed';
+ END IF;
+ SELECT count(*) INTO v_owned FROM gold_ledger WHERE account_id=v_account1 AND reason='season_item_conversion' AND delta=75;
+ IF v_owned<>1 THEN RAISE EXCEPTION 'season_item_convert_not_idempotent'; END IF;
+
  -- Permanent profile assets stay on the account; seasonal skins stay in this season only.
  SELECT equip_base_avatar(v_account1,'sarbadar-king') INTO v_avatar;
  IF v_avatar<>'sarbadar-king' THEN RAISE EXCEPTION 'base_avatar_equip_failed'; END IF;
