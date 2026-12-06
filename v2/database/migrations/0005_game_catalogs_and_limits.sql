@@ -43,6 +43,7 @@ INSERT INTO npc_factions(code,display_name,map_color,emblem) VALUES
  ('bavandid','باوندیان','#8b5a2b','sun')
 ON CONFLICT(code) DO NOTHING;
 
+ALTER TABLE seasons ADD CONSTRAINT seasons_id_world_unique UNIQUE(id,world_id);
 CREATE TABLE npc_settlements (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(), world_id uuid NOT NULL REFERENCES worlds(id),
  season_id uuid NOT NULL REFERENCES seasons(id), faction_code text NOT NULL REFERENCES npc_factions(code),
@@ -51,8 +52,6 @@ CREATE TABLE npc_settlements (
  UNIQUE(world_id,season_id,x,y),
  FOREIGN KEY(season_id,world_id) REFERENCES seasons(id,world_id)
 );
-ALTER TABLE seasons ADD CONSTRAINT seasons_id_world_unique UNIQUE(id,world_id);
-
 -- Enforce the army ceiling across all troop types for a player, under a membership-row lock.
 CREATE FUNCTION enforce_total_army_limit() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE v_total bigint;
