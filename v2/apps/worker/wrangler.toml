@@ -2,6 +2,8 @@ name="rise-online-api-v2"
 main="src/index.ts"
 compatibility_date="2026-12-06"
 compatibility_flags=["nodejs_compat"]
+[triggers]
+crons=["* * * * *"]
 [vars]
 APP_ENV="preview"
 TELEGRAM_MAX_AUTH_AGE_SECONDS="86400"
