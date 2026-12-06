@@ -59,3 +59,37 @@ END $$;
 -- The first world starts with 600 NPC castles. Later season creation must call the same seeder.
 SELECT seed_npc_settlements(world_id,id,600) FROM seasons WHERE status='active';
 
+
+CREATE INDEX npc_settlements_faction_power ON npc_settlements(season_id,faction_code,power DESC);
+CREATE INDEX npc_settlements_world_position ON npc_settlements(world_id,season_id,x,y);
+
+-- Player castle allocation must avoid the already-seeded NPC tiles as well as other players.
+CREATE OR REPLACE FUNCTION initialize_season_buildings_and_castle() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE v_x integer; v_y integer; v_inserted integer; i integer;
+BEGIN
+ INSERT INTO seasonal_buildings(membership_id,building_code,level,slot_key,position_x,position_y) VALUES
+ (NEW.id,'keep',1,'keep-1',13,8),
+ (NEW.id,'farm',1,'farm-1',8,6),(NEW.id,'farm',1,'farm-2',18,6),
+ (NEW.id,'lumber',1,'lumber-1',6,10),(NEW.id,'lumber',1,'lumber-2',20,10),
+ (NEW.id,'quarry',1,'quarry-1',9,13),(NEW.id,'ironmine',1,'ironmine-1',17,13),
+ (NEW.id,'barracks',1,'barracks-1',5,6),(NEW.id,'barracks',1,'barracks-2',21,6),(NEW.id,'barracks',1,'barracks-3',13,12),
+ (NEW.id,'muster',1,'muster-1',13,15),(NEW.id,'wall',1,'wall-1',12,7),
+ (NEW.id,'hospital',1,'hospital-1',22,13),(NEW.id,'hideout',1,'hideout-1',22,15)
+ ON CONFLICT(membership_id,slot_key) DO NOTHING;
+ FOR i IN 1..50000 LOOP
+   v_x:=mod(abs(hashtextextended(NEW.id::text||':'||i::text,0)),800)::integer;
+   v_y:=mod(abs(hashtextextended(NEW.id::text||':y:'||i::text,0)),560)::integer;
+   IF EXISTS(SELECT 1 FROM npc_settlements WHERE world_id=NEW.world_id AND season_id=NEW.season_id AND x=v_x AND y=v_y) THEN
+     CONTINUE;
+   END IF;
+   INSERT INTO map_occupancy(world_id,season_id,x,y,membership_id)
+   VALUES(NEW.world_id,NEW.season_id,v_x,v_y,NEW.id) ON CONFLICT DO NOTHING;
+   GET DIAGNOSTICS v_inserted=ROW_COUNT;
+   IF v_inserted=1 THEN
+     INSERT INTO castles(membership_id,world_id,season_id,x,y)
+     VALUES(NEW.id,NEW.world_id,NEW.season_id,v_x,v_y) ON CONFLICT(membership_id) DO NOTHING;
+     RETURN NEW;
+   END IF;
+ END LOOP;
+ RAISE EXCEPTION 'map_position_allocation_failed';
+END $$;
