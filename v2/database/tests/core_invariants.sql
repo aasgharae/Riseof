@@ -190,11 +190,13 @@ BEGIN
  INTO v_battle_result;
  IF v_battle_result->>'status'<>'capture_locked' THEN RAISE EXCEPTION 'npc_six_hour_capture_lock_failed'; END IF;
 
- -- Player-vs-player attacks settle both sides, preserve private reports, and steal only server-priced resources.
+ -- Player-vs-player attacks settle both sides, preserve private reports, and apply an unlocked commander.
+ PERFORM unlock_seasonal_commander(v_active_membership,'lagerta');
  SELECT x,y INTO v_npc_x,v_npc_y FROM castles WHERE membership_id=v_member2;
- SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":3}'::jsonb,'attack','ci-player-pvp-0001')
+ SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":3}'::jsonb,'attack','ci-player-pvp-0001','lagerta')
  INTO v_battle_result;
  IF v_battle_result->>'status'<>'resolved' OR v_battle_result->>'win'<>'true'
+  OR v_battle_result->>'commander'<>'lagerta' OR (v_battle_result->>'attackPower')::numeric<=36
   OR (SELECT count(*) FROM battle_reports WHERE battle_id=(v_battle_result->>'battleId')::uuid)<>2 THEN
   RAISE EXCEPTION 'player_pvp_or_private_reports_failed: %',v_battle_result;
  END IF;
