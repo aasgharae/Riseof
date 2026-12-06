@@ -141,12 +141,34 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/leaderboard"){
    const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")??50)||50));
-   const rows=await sql`SELECT row_number() OVER(ORDER BY ss.score DESC,sm.joined_at,sm.id)::integer AS rank,
-    sm.id AS membership_id,sm.display_name,ss.score,c.x,c.y
+   const rows=await sql`WITH metrics AS (
+    SELECT sm.id AS membership_id,sm.display_name,sm.joined_at,c.x,c.y,
+     COALESCE(bd.damage,0)::bigint AS boss_damage,
+     COALESCE(ev.kills,0)::bigint AS kills,
+     COALESCE(ev.captures,0)::bigint AS clan_captures
     FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
-    JOIN season_scores ss ON ss.membership_id=sm.id LEFT JOIN castles c ON c.membership_id=sm.id
-    WHERE w.slug='main' AND s.status='active' ORDER BY ss.score DESC,sm.joined_at,sm.id LIMIT ${limit}`;
-   return json({players:rows});
+    LEFT JOIN castles c ON c.membership_id=sm.id
+    LEFT JOIN season_boss_damage bd ON bd.membership_id=sm.id AND bd.season_id=s.id
+    LEFT JOIN LATERAL (
+     SELECT COALESCE(sum(amount) FILTER(WHERE event_type='kills'),0)::bigint AS kills,
+      COALESCE(sum(amount) FILTER(WHERE event_type='clan_capture'),0)::bigint AS captures
+     FROM season_competitive_events e WHERE e.membership_id=sm.id AND e.season_id=s.id
+    ) ev ON true
+    WHERE w.slug='main' AND s.status='active'
+   ), maxima AS (
+    SELECT COALESCE(max(boss_damage),0)::bigint AS mb,COALESCE(max(kills),0)::bigint AS mk,
+     COALESCE(max(clan_captures),0)::bigint AS mc FROM metrics
+   ), scored AS (
+    SELECT m.*,season_competitive_score(m.boss_damage,m.kills,m.clan_captures,x.mb,x.mk,x.mc)::bigint AS score,
+     round(700000::numeric*CASE WHEN x.mb>0 THEN m.boss_damage::numeric/x.mb ELSE 0 END)::bigint AS boss_points,
+     round(150000::numeric*CASE WHEN x.mk>0 THEN m.kills::numeric/x.mk ELSE 0 END)::bigint AS kill_points,
+     round(150000::numeric*CASE WHEN x.mc>0 THEN m.clan_captures::numeric/x.mc ELSE 0 END)::bigint AS capture_points
+    FROM metrics m CROSS JOIN maxima x
+   )
+   SELECT row_number() OVER(ORDER BY score DESC,boss_damage DESC,kills DESC,clan_captures DESC,joined_at,membership_id)::integer AS rank,
+    membership_id,display_name,score,boss_damage,kills,clan_captures,boss_points,kill_points,capture_points,x,y
+   FROM scored ORDER BY score DESC,boss_damage DESC,kills DESC,clan_captures DESC,joined_at,membership_id LIMIT ${limit}`;
+   return json({players:rows,weights:{boss:70,kills:15,clanCaptures:15}});
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/seasons/history"){
    const rows=await sql`SELECT s.season_number,s.starts_at,s.ends_at,r.rank,r.total,r.score,r.gold,r.emblems,r.reward_label
