@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_protected boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid; v_boss_damage bigint; v_boss_hits integer; v_boss_loss numeric; v_boss_weak text; v_boss_resist text; v_counter numeric; v_npc_x integer; v_npc_y integer; v_npc_id uuid; v_battle_result jsonb;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_protected boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid; v_boss_damage bigint; v_boss_hits integer; v_boss_loss numeric; v_boss_weak text; v_boss_resist text; v_counter numeric; v_npc_x integer; v_npc_y integer; v_npc_id uuid; v_march_id uuid; v_battle_result jsonb;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -243,6 +243,25 @@ BEGIN
    OR (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='clan_capture')<>3 THEN
   RAISE EXCEPTION 'season_competitive_event_idempotency_failed';
  END IF;
+ -- Timed marches reserve troops, consume the sender shield at launch and can be accelerated with permanent gold.
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity)
+  VALUES(v_active_membership,'swordsman',20)
+  ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=GREATEST(seasonal_troops.quantity,20);
+ SELECT x,y INTO v_npc_x,v_npc_y FROM castles WHERE membership_id=v_member2;
+ SELECT (launch_march(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":5}'::jsonb,'lagerta','ci-march-launch-0001')->>'marchId')::uuid
+  INTO v_march_id;
+ IF NOT EXISTS(SELECT 1 FROM marches WHERE id=v_march_id AND status='marching' AND commander_code='lagerta')
+  OR EXISTS(SELECT 1 FROM seasonal_shield_status(v_active_membership) WHERE active) THEN
+  RAISE EXCEPTION 'march_launch_reservation_or_shield_failed';
+ END IF;
+ SELECT (speed_up_march(v_active_membership,v_march_id,5,'ci-march-speedup-0001')->>'reducedSeconds')::integer INTO v_npc_y;
+ IF v_npc_y<=0 OR (SELECT count(*) FROM march_speedup_requests WHERE membership_id=v_active_membership AND reference_key='ci-march-speedup-0001')<>1
+  THEN RAISE EXCEPTION 'march_speedup_failed'; END IF;
+ UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march_id;
+ PERFORM settle_due_marches(50);
+ IF NOT EXISTS(SELECT 1 FROM marches WHERE id=v_march_id AND status='completed' AND result->>'status'='resolved')
+  THEN RAISE EXCEPTION 'march_arrival_resolution_failed'; END IF;
+
  INSERT INTO season_rewards(season_id,account_id,membership_id,rank,total,score,gold,emblems,reward_label)
  VALUES(v_active_season,v_account1,v_active_membership,99,99,0,100,0,'CI weighted rank')
  ON CONFLICT(account_id,season_id) DO NOTHING;
