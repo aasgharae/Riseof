@@ -433,3 +433,8 @@ test('authoritative engine supports atomic troop training and gold speed-up/canc
  assert.ok(app.includes("ONLINE.api.train(tid,count,barId,'main',false)"));assert.ok(app.includes("ONLINE.api.train(tid,count,barId,'main',true)"));
  assert.ok(app.includes('ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedUpgrade('));assert.ok(app.includes('ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedAll('));assert.match(engine,/v_queue := v_queue - 0/);assert.match(batchLimit,/v_count>100000/);assert.doesNotMatch(batchLimit,/v_count>500\\b/);
 });
+
+test('recall rejects marches that have already arrived and malformed JSON maps to 400',()=>{
+  assert.match(worker,/m\.arrives_at>now\(\)/);
+  assert.match(worker,/error instanceof SyntaxError\) return json\(\{ error: "invalid_json" \}, 400/);
+});
