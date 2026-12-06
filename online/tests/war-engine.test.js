@@ -22,3 +22,14 @@ test('march duration uses server coordinates and clamps implausible speeds',()=>
   assert.equal(marchDurationSeconds({x:0,y:0},{x:3,y:4},{speed:.1,minSeconds:1}),50);
   assert.equal(marchDurationSeconds({x:0,y:0},{x:3,y:4},{speed:100,minSeconds:30}),30);
 });
+
+test('commander weakness scales with the exposed share of the weak class (matches client combat.js)',()=>{
+  const mods={weakTo:'archer',weakPenalty:0.4};
+  const pure=resolvePlayerBattle({swordsman:1000},{archer:1000},{attackerMods:mods});
+  const mixed=resolvePlayerBattle({swordsman:1000},{guard:999,archer:1},{attackerMods:mods});
+  const plain=resolvePlayerBattle({swordsman:1000},{guard:999,archer:1});
+  assert.ok(mixed.attackerPower>plain.attackerPower*0.99,'single archer should barely affect attacker power');
+  const base=resolvePlayerBattle({swordsman:1000},{archer:1000});
+  assert.ok(pure.attackerPower<base.attackerPower);
+  assert.ok(pure.attackerPower>=base.attackerPower*0.55-1e-9);
+});
