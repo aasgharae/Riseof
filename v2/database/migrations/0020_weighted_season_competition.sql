@@ -1,5 +1,9 @@
 -- Season 45-day competitive format: boss on days 42-44; weighted final ranking.
 ALTER TABLE season_rewards ALTER COLUMN score TYPE bigint;
+ALTER TABLE season_bosses ADD COLUMN ends_at timestamptz;
+UPDATE season_bosses b SET starts_at=s.starts_at+interval '41 days',ends_at=s.starts_at+interval '44 days'
+ FROM seasons s WHERE s.id=b.season_id;
+ALTER TABLE season_bosses ALTER COLUMN ends_at SET NOT NULL;
 
 CREATE TABLE season_competitive_events (
  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -26,7 +30,7 @@ BEGIN
  SELECT sm.season_id INTO v_season
  FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
  WHERE sm.id=p_membership AND s.status='active'
-   AND now()<s.ends_at FOR UPDATE OF sm;
+   AND now()<s.starts_at+interval '44 days' FOR UPDATE OF sm;
  IF NOT FOUND THEN RAISE EXCEPTION 'active_season_membership_required'; END IF;
  INSERT INTO season_competitive_events(season_id,membership_id,event_type,amount,reference_key)
  VALUES(v_season,p_membership,'kills',p_kills,p_reference)
@@ -57,13 +61,14 @@ CREATE OR REPLACE FUNCTION spawn_due_season_bosses()
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE s seasons%ROWTYPE;v_count integer:=0;
 BEGIN
+ UPDATE season_bosses SET state='ended' WHERE state='active' AND ends_at<=now();
  FOR s IN SELECT * FROM seasons WHERE status='active' AND starts_at<=now()
-   AND ends_at<=now()+interval '72 hours' AND ends_at>now()
+   AND starts_at+interval '41 days'<=now() AND starts_at+interval '44 days'>now()
    ORDER BY ends_at FOR UPDATE SKIP LOCKED
  LOOP
-  INSERT INTO season_bosses(season_id,starts_at)
-  VALUES(s.id,s.ends_at-interval '72 hours')
-  ON CONFLICT(season_id) DO UPDATE SET starts_at=EXCLUDED.starts_at;
+  INSERT INTO season_bosses(season_id,starts_at,ends_at)
+  VALUES(s.id,s.starts_at+interval '41 days',s.starts_at+interval '44 days')
+  ON CONFLICT(season_id) DO UPDATE SET starts_at=EXCLUDED.starts_at,ends_at=EXCLUDED.ends_at,state='active';
   INSERT INTO season_boss_npc_snapshot(season_id,npc_settlement_id,name,color,power,k,h,score)
   SELECT s.id,n.id,COALESCE(n.name,n.settlement_type),f.map_color,n.power,
    .5+(.4*((abs(hashtextextended(n.id::text||':k',0))%10000)::numeric/10000)),
@@ -118,3 +123,41 @@ END $$;
 CREATE TRIGGER season_rewards_weighted_rank
  BEFORE INSERT ON season_rewards
  FOR EACH ROW EXECUTE FUNCTION apply_weighted_season_reward_rank();
+
+-- Boss hit recording is bounded by the day-44 cutoff, not the season's day-45 archive.
+CREATE OR REPLACE FUNCTION record_season_boss_hit(p_membership uuid,p_damage bigint)
+RETURNS TABLE(total_damage bigint,total_hits integer) LANGUAGE plpgsql AS $$
+DECLARE v_season uuid;v_hits integer;
+BEGIN
+ IF p_damage<=0 THEN RAISE EXCEPTION 'invalid_boss_damage';END IF;
+ SELECT sm.season_id INTO v_season FROM season_memberships sm
+ JOIN seasons s ON s.id=sm.season_id
+ JOIN season_bosses b ON b.season_id=s.id AND b.state='active'
+ WHERE sm.id=p_membership AND s.status='active'
+  AND now()>=b.starts_at AND now()<b.ends_at FOR UPDATE OF sm;
+ IF NOT FOUND THEN RAISE EXCEPTION 'boss_not_active';END IF;
+ SELECT hits INTO v_hits FROM season_boss_damage WHERE season_id=v_season AND membership_id=p_membership FOR UPDATE;
+ IF NOT FOUND THEN
+  INSERT INTO season_boss_damage(season_id,membership_id,damage,hits)
+  VALUES(v_season,p_membership,p_damage,1) RETURNING damage,hits INTO total_damage,total_hits;
+ ELSE
+  IF v_hits>=16 THEN RAISE EXCEPTION 'boss_hit_limit_reached';END IF;
+  UPDATE season_boss_damage SET damage=damage+p_damage,hits=hits+1,updated_at=now()
+   WHERE season_id=v_season AND membership_id=p_membership
+   RETURNING damage,hits INTO total_damage,total_hits;
+ END IF;
+ RETURN NEXT;
+END $$;
+
+CREATE OR REPLACE FUNCTION current_boss_weakness(p_season uuid)
+RETURNS TABLE(weak_class text,resist_class text,next_rotation_at timestamptz)
+LANGUAGE plpgsql AS $$
+DECLARE v_start timestamptz;v_index integer;v_order text[]:=ARRAY['cav','archer','inf','spear','siege'];
+BEGIN
+ SELECT starts_at INTO v_start FROM season_bosses
+ WHERE season_id=p_season AND state='active' AND now()>=starts_at AND now()<ends_at;
+ IF NOT FOUND THEN RAISE EXCEPTION 'boss_not_active';END IF;
+ v_index:=GREATEST(0,floor(extract(epoch FROM now()-v_start)/21600)::integer);
+ RETURN QUERY SELECT v_order[(v_index%5)+1],v_order[((v_index+2)%5)+1],
+  v_start+make_interval(hours=>((v_index+1)*6));
+END $$;
