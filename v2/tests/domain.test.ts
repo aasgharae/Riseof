@@ -43,6 +43,7 @@ describe("45-day season and boss",()=>{
 
 import {parseBattleCommand,isRecord,isSafeInteger} from "../packages/shared/src/contracts.js";
 import {resolveAuthoritativeBattle} from "../apps/worker/src/battle-engine.js";
+import {previewBattle} from "../apps/web/src/battle-preview.js";
 describe("shared contracts and authoritative battle engine",()=>{
  it("accepts only a minimal battle intent and strips client-supplied results",()=>{
   const parsed=parseBattleCommand({targetX:12,targetY:18,commanderCode:null,idempotencyKey:"123e4567-e89b-12d3-a456-426614174000",attackerCasualties:{royal:999},resources:{food:0},shield:false});
@@ -59,6 +60,7 @@ describe("shared contracts and authoritative battle engine",()=>{
   const shared=resolveBattle(attacker,defender,8);
   const worker=resolveAuthoritativeBattle({attacker,defender,wallLevel:8,commanderCode:null,commanderLevel:null});
   expect(worker).toEqual(shared);
+  expect(previewBattle(attacker,defender,8,null,null)).toEqual(worker);
  });
  it("applies the server-loaded commander level, knight bonus and wall interaction",()=>{
   const plain=resolveAuthoritativeBattle({attacker:{knight:1000},defender:{swordsman:700},wallLevel:12,commanderCode:null,commanderLevel:null});
