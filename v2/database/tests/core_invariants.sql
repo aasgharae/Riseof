@@ -161,15 +161,15 @@ BEGIN
  INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_member2,'swordsman',1)
  ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=GREATEST(seasonal_troops.quantity,1);
  SELECT x,y INTO v_npc_x,v_npc_y
- FROM generate_series(0,799) x CROSS JOIN generate_series(0,559) y
- WHERE NOT EXISTS(SELECT 1 FROM npc_settlements n WHERE n.world_id=v_world AND n.season_id=v_active_season AND n.x=x AND n.y=y)
-  AND NOT EXISTS(SELECT 1 FROM map_occupancy m WHERE m.world_id=v_world AND m.season_id=v_active_season AND m.x=x AND m.y=y)
+ FROM generate_series(0,799) AS xs(x) CROSS JOIN generate_series(0,559) AS ys(y)
+ WHERE NOT EXISTS(SELECT 1 FROM npc_settlements n WHERE n.world_id=v_world AND n.season_id=v_active_season AND n.x=xs.x AND n.y=ys.y)
+  AND NOT EXISTS(SELECT 1 FROM map_occupancy m WHERE m.world_id=v_world AND m.season_id=v_active_season AND m.x=xs.x AND m.y=ys.y)
  LIMIT 1;
  INSERT INTO npc_settlements(world_id,season_id,faction_code,x,y,settlement_type,power,state,name,level,wall,base_power)
  VALUES(v_world,v_active_season,'siah-jamegan',v_npc_x,v_npc_y,'castle',100,
   '{"garrison":{"swordsman":1},"loot":{"food":100,"wood":100,"stone":100,"iron":100},"spies":0,"kills":0}',
   'CI capture target',1,0,100) RETURNING id INTO v_npc_id;
- SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":1}'::jsonb,'attack','ci-npc-capture-0001')
+ SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":2}'::jsonb,'attack','ci-npc-capture-0001')
  INTO v_battle_result;
  IF v_battle_result->>'status'<>'resolved' OR v_battle_result->>'captured'<>'true'
   OR (v_battle_result->>'npcLevelAfter')::integer<>2 THEN
