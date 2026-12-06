@@ -3,6 +3,17 @@
   "private": true,
   "type": "module",
   "workspaces": ["apps/*", "packages/*"],
-  "scripts": {"typecheck":"tsc -b","test":"vitest run","dev":"wrangler dev --config apps/worker/wrangler.toml"},
-  "devDependencies": {"@cloudflare/workers-types":"^5.20261203.1","typescript":"^5.9.3","vitest":"^3.2.4","wrangler":"^4.45.0"}
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run",
+    "dev": "wrangler dev --config apps/worker/wrangler.toml",
+    "dev:web": "npm run dev --workspace @rise/web",
+    "build:web": "npm run build --workspace @rise/web"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.45.0"
+  }
 }
