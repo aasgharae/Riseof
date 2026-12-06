@@ -125,4 +125,4 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
   return json({error:"not_found"},404);
  }catch(e){const m=e instanceof Error?e.message:"internal_error";const auth=m.startsWith("telegram_")||m.startsWith("invalid_");return json({error:auth?m:"internal_error"},auth?401:500)}
-},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil(Promise.resolve(sql`SELECT settle_due_queues(100)`));}};
+},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil(Promise.resolve(sql`SELECT settle_due_queues(100),produce_season_resources(500)`));}};
