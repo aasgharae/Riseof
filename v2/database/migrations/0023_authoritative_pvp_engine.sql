@@ -135,6 +135,10 @@ BEGIN
   FOR UPDATE OF sm,c;
   IF NOT FOUND THEN RAISE EXCEPTION 'target_not_found'; END IF;
   v_target_type:='player';
+  IF EXISTS(SELECT 1 FROM seasonal_clan_members a JOIN seasonal_clan_members b ON b.clan_id=a.clan_id
+    WHERE a.membership_id=p_attacker AND b.membership_id=v_target) THEN
+   RAISE EXCEPTION 'cannot_attack_alliance_member';
+  END IF;
   SELECT COALESCE(level,0) INTO v_wall FROM seasonal_buildings
    WHERE membership_id=v_target AND building_code='wall';
   IF p_action='attack' THEN
