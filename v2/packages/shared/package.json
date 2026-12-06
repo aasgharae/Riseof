@@ -1,0 +1,1 @@
+{"name":"@rise/shared","private":true,"type":"module","exports":{"./gameplay":"./src/gameplay.ts","./battle":"./src/rules.ts","./commanders":"./src/commanders.ts","./contracts":"./src/contracts.ts"}}
