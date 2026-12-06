@@ -438,3 +438,9 @@ test('recall rejects marches that have already arrived and malformed JSON maps t
   assert.match(worker,/m\.arrives_at>now\(\)/);
   assert.match(worker,/error instanceof SyntaxError\) return json\(\{ error: "invalid_json" \}, 400/);
 });
+
+test('boot progress messages do not set the error state or dim the loading art',()=>{
+  const bootstrap=fs.readFileSync(new URL('../online/client/bootstrap.js',import.meta.url),'utf8');
+  assert.match(bootstrap,/classList\.toggle\("has-error",\s*!!isError\)/);
+  assert.match(bootstrap,/bootStatus\("اطلاعات دریافت شد؛ در حال ساخت نقشه بازی…"\)/);
+});
