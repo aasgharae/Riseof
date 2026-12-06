@@ -65,7 +65,7 @@ BEGIN
    IF SQLERRM='seasonal_item_wrongly_entered_permanent_inventory' THEN RAISE; END IF;
  END;
 
- SELECT id INTO v_active_membership FROM season_memberships WHERE account_id=v_account1 AND season_id=v_season2;
+ SELECT sm.id INTO v_active_membership FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id WHERE sm.account_id=v_account1 AND s.status='active';
  -- Permanent profile assets stay on the account; seasonal skins stay in this season only.
  SELECT equip_base_avatar(v_account1,'sarbadar-king') INTO v_avatar;
  IF v_avatar<>'sarbadar-king' THEN RAISE EXCEPTION 'base_avatar_equip_failed'; END IF;
