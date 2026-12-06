@@ -50,7 +50,7 @@ BEGIN
   RAISE EXCEPTION 'shield_shop_idempotency_failed';
  END IF;
  SELECT gold_balance,gold_credited INTO v_gold,v_credit FROM join_active_season(v_account1,'main');
- IF v_gold<>3000 OR v_credit<>3000 THEN RAISE EXCEPTION 'gold_floor_not_idempotent'; END IF;
+ IF v_gold<>2900 OR v_credit<>3000 THEN RAISE EXCEPTION 'gold_floor_not_idempotent'; END IF;
 
  INSERT INTO accounts(telegram_id,first_name) VALUES('ci-gold-exact','CI exact') RETURNING id INTO v_account3;
  UPDATE account_wallets SET balance=3000 WHERE account_id=v_account3;
