@@ -43,7 +43,6 @@ describe("45-day season and boss",()=>{
 
 import {parseBattleCommand,isRecord,isSafeInteger} from "../packages/shared/src/contracts.js";
 import {resolveAuthoritativeBattle} from "../apps/worker/src/battle-engine.js";
-import {resolveBattle} from "../packages/shared/src/rules.js";
 describe("shared contracts and authoritative battle engine",()=>{
  it("accepts only a minimal battle intent and strips client-supplied results",()=>{
   const parsed=parseBattleCommand({targetX:12,targetY:18,commanderCode:null,idempotencyKey:"123e4567-e89b-12d3-a456-426614174000",attackerCasualties:{royal:999},resources:{food:0},shield:false});
