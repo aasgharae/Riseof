@@ -6,13 +6,13 @@ export const BOSS_ROTATION_HOURS=6;
 export const BOSS_MAX_HITS=16;
 export const BOSS_WEAK_ORDER=["cav","archer","inf","spear","siege"] as const;
 export type BossClass=typeof BOSS_WEAK_ORDER[number];
-export type SeasonWindow=Readonly<{id:number;start:number;end:number;bossStart:number}>;
+export type SeasonWindow=Readonly<{id:number;start:number;end:number;bossStart:number;bossEnd:number}>;
 export function createSeason(id:number,now:number):SeasonWindow{
  if(!Number.isSafeInteger(id)||id<1||!Number.isFinite(now))throw new RangeError("invalid_season");
- const end=now+SEASON_LENGTH_DAYS*86400000;return {id,start:now,end,bossStart:end-BOSS_WINDOW_HOURS*3600000};
+ const end=now+SEASON_LENGTH_DAYS*86400000;return {id,start:now,end,bossStart:now+41*86400000,bossEnd:now+44*86400000};
 }
 export function bossPhase(season:SeasonWindow,now:number):"before"|"active"|"ended"{
- return now<season.bossStart?"before":now<season.end?"active":"ended";
+ return now<season.bossStart?"before":now<season.bossEnd?"active":"ended";
 }
 export function bossWeakness(season:SeasonWindow,now:number){
  const index=Math.max(0,Math.floor((now-season.bossStart)/(BOSS_ROTATION_HOURS*3600000)));
