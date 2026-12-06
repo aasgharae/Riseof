@@ -178,7 +178,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/boss"){
    const rows=await sql`SELECT s.id AS season_id,s.season_number,s.ends_at,b.starts_at AS boss_starts_at,b.ends_at AS boss_ends_at,b.state,
-    CASE WHEN b.state='active' THEN (SELECT row_to_json(wk) FROM current_boss_weakness(s.id) wk) ELSE NULL END AS weakness,
+    CASE WHEN b.state='active' AND now()>=b.starts_at AND now()<b.ends_at THEN (SELECT row_to_json(wk) FROM current_boss_weakness(s.id) wk) ELSE NULL END AS weakness,
     (SELECT COALESCE(sum(damage),0) FROM season_boss_damage d WHERE d.season_id=s.id) AS player_damage,
     (SELECT COALESCE(sum(score),0) FROM season_boss_npc_snapshot n WHERE n.season_id=s.id) AS npc_score,
     (SELECT count(*) FROM season_boss_npc_snapshot n WHERE n.season_id=s.id) AS npc_count
