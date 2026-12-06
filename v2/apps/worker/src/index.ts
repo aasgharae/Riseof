@@ -29,7 +29,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const rows=await sql`SELECT jsonb_build_object(
     'membershipId',sm.id,'worldSlug',w.slug,'seasonNumber',s.season_number,'seasonEndsAt',s.ends_at,
     'resources',jsonb_build_object('food',r.food,'wood',r.wood,'stone',r.stone,'iron',r.iron),
-    'buildings',(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',b.building_code,'level',b.level) ORDER BY b.building_code),'[]'::jsonb) FROM seasonal_buildings b WHERE b.membership_id=sm.id),
+    'buildings',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',b.id,'code',b.building_code,'level',b.level,'slot',b.slot_key,'x',b.position_x,'y',b.position_y) ORDER BY b.building_code),'[]'::jsonb) FROM seasonal_buildings b WHERE b.membership_id=sm.id),
     'troops',(SELECT COALESCE(jsonb_object_agg(t.troop_code,t.quantity),'{}'::jsonb) FROM seasonal_troops t WHERE t.membership_id=sm.id),
     'commanders',(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',c.commander_code,'level',c.level) ORDER BY c.commander_code),'[]'::jsonb) FROM seasonal_commanders c WHERE c.membership_id=sm.id),
     'queues',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',q.id,'type',q.queue_type,'payload',q.payload,'completesAt',q.completes_at) ORDER BY q.completes_at),'[]'::jsonb) FROM seasonal_queues q WHERE q.membership_id=sm.id AND q.status IN('queued','running')),
@@ -41,12 +41,12 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    return json(rows[0]?.state??null);
   }
   if(request.method==="POST"&&url.pathname==="/api/v2/buildings/upgrade"){
-   const body=await request.json() as {code?:string;idempotencyKey?:string};
-   if(!body.code||!/^[a-z]{2,24}$/.test(body.code)||!body.idempotencyKey||!/^[0-9a-f-]{36}$/i.test(body.idempotencyKey))return json({error:"invalid_upgrade_request"},400);
+   const body=await request.json() as {buildingId?:string;idempotencyKey?:string};
+   if(!body.buildingId||!/^[0-9a-f-]{36}$/i.test(body.buildingId)||!body.idempotencyKey||!/^[0-9a-f-]{36}$/i.test(body.idempotencyKey))return json({error:"invalid_upgrade_request"},400);
    const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
     WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
-   const rows=await sql`SELECT * FROM start_building_upgrade(${memberships[0].id}::uuid,${body.code},${body.idempotencyKey})`;return json(rows[0]??null,201);
+   const rows=await sql`SELECT * FROM start_building_upgrade(${memberships[0].id}::uuid,${body.buildingId}::uuid,${body.idempotencyKey})`;return json(rows[0]??null,201);
   }
   if(request.method==="POST"&&url.pathname==="/api/v2/troops/train"){
    const body=await request.json() as {code?:string;count?:number;idempotencyKey?:string};
