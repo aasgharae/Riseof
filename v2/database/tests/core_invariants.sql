@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -58,8 +58,29 @@ BEGIN
    IF SQLERRM='seasonal_item_wrongly_entered_permanent_inventory' THEN RAISE; END IF;
  END;
 
+ -- Building upgrades are server-priced, idempotent and settled by the worker cron.
+ SELECT id INTO v_building_id FROM seasonal_buildings
+ WHERE membership_id=v_membership AND building_code='farm' ORDER BY slot_key LIMIT 1;
+ SELECT queue_id,target_level,completes_at INTO v_queue,v_target,v_complete
+ FROM start_building_upgrade(v_membership,v_building_id,'ci-build-upgrade-0001');
+ IF v_target<>2 THEN RAISE EXCEPTION 'building_upgrade_target_failed'; END IF;
+ SELECT queue_id,target_level INTO v_message,v_target
+ FROM start_building_upgrade(v_membership,v_building_id,'ci-build-upgrade-0001');
+ IF v_message<>v_queue OR v_target<>2 THEN RAISE EXCEPTION 'building_upgrade_idempotency_failed'; END IF;
+ UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+ PERFORM settle_due_queues(100);
+ IF (SELECT level FROM seasonal_buildings WHERE id=v_building_id)<>2 THEN RAISE EXCEPTION 'building_queue_settlement_failed'; END IF;
+
+ -- Troop costs/time are catalog-driven and completed queues add units server-side.
+ SELECT queue_id,completes_at INTO v_queue,v_complete
+ FROM start_troop_training(v_membership,'swordsman',10,'ci-training-0001');
+ UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+ PERFORM settle_due_queues(100);
+ SELECT quantity INTO v_troop_count FROM seasonal_troops WHERE membership_id=v_membership AND troop_code='swordsman';
+ IF v_troop_count<>10 THEN RAISE EXCEPTION 'training_queue_settlement_failed'; END IF;
+
  -- The total army cap applies across troop types, not independently per row.
- INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_membership,'swordsman',10000000);
+ UPDATE seasonal_troops SET quantity=10000000 WHERE membership_id=v_membership AND troop_code='swordsman';
  BEGIN
    INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_membership,'spearman',1);
    RAISE EXCEPTION 'global_army_cap_not_enforced';
