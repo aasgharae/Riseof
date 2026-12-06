@@ -66,7 +66,7 @@ $$;
 
 CREATE OR REPLACE FUNCTION resolve_battle_action(
  p_attacker uuid,p_target_x integer,p_target_y integer,p_troops jsonb,
- p_action text,p_reference text
+ p_action text,p_reference text,p_commander_code text DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
  v_world uuid;v_season uuid;v_attacker_account uuid;v_target uuid;
@@ -83,6 +83,7 @@ DECLARE
  v_old_level integer;v_new_level integer;v_base_power bigint;v_new_power bigint;v_capture_base_level integer;v_npc_new_garrison jsonb:='{}'::jsonb;
  v_resource record;v_kills bigint:=0;v_owner uuid;v_target_account uuid;
  v_target_shield timestamptz;v_carry bigint;v_wanted bigint;v_taken bigint;
+ v_commander_fx jsonb:='{}'::jsonb;v_commander_level integer;v_commander_scale numeric:=1;v_weak_share numeric:=0;v_siege_share numeric:=0;
  v_now timestamptz:=now();
 BEGIN
  IF p_action NOT IN('attack','spy') THEN RAISE EXCEPTION 'invalid_battle_action'; END IF;
@@ -99,6 +100,13 @@ BEGIN
  SELECT result INTO v_result FROM battle_action_requests
  WHERE attacker_membership_id=p_attacker AND reference_key=p_reference;
  IF FOUND THEN RETURN v_result; END IF;
+ IF p_commander_code IS NOT NULL THEN
+  SELECT sc.level,cd.definition INTO v_commander_level,v_commander_fx
+  FROM seasonal_commanders sc JOIN commander_definitions cd ON cd.code=sc.commander_code AND cd.enabled
+  WHERE sc.membership_id=p_attacker AND sc.commander_code=p_commander_code;
+  IF NOT FOUND THEN RAISE EXCEPTION 'commander_not_unlocked'; END IF;
+  v_commander_scale:=1+.12*(v_commander_level-1);
+ END IF;
 
  -- Validate the complete requested army before consuming the march.
  FOR v_code,v_requested IN SELECT key,value::text::bigint FROM jsonb_each(p_troops) LOOP
@@ -179,6 +187,7 @@ BEGIN
 
  -- Espionage is a distinct action and never causes combat or resource theft.
  IF p_action='spy' THEN
+  v_spy_count:=floor(v_spy_count*(1+COALESCE((v_commander_fx->>'spy')::numeric,0)*v_commander_scale))::bigint;
   v_spy_success:=v_spy_count>=GREATEST(1,v_def_spies);
   v_atk_loss:=CASE WHEN v_spy_success THEN .1 ELSE LEAST(.95,.35+.6*(v_def_spies::numeric/GREATEST(1,v_spy_count))) END;
   FOR v_code,v_requested IN SELECT key,value::text::bigint FROM jsonb_each(p_troops) LOOP
@@ -188,7 +197,7 @@ BEGIN
     WHERE membership_id=p_attacker AND troop_code=v_code;
   END LOOP;
   v_result:=jsonb_build_object('status','resolved','action','spy','success',v_spy_success,
-   'attackerShieldBroken',v_shield_broken,'attackerLosses',v_attacker_losses,
+   'attackerShieldBroken',v_shield_broken,'attackerLosses',v_attacker_losses,'commander',p_commander_code,'commanderLevel',v_commander_level,
    'intel',CASE WHEN v_spy_success AND v_target_type='npc' THEN jsonb_build_object('garrison',v_npc_state->'garrison','spies',v_def_spies,'level',v_target_level)
     WHEN v_spy_success AND v_target_type='player' THEN jsonb_build_object('army',v_defender_army,'spies',v_def_spies,'wall',v_wall)
     ELSE NULL END);
@@ -209,12 +218,29 @@ BEGIN
 
  -- The attacker's requested troops are committed as a single march. Survivors
  -- return immediately; only server-calculated casualties are removed permanently.
- SELECT COALESCE(sum((e.value::text)::numeric*d.power),0) INTO v_attacker_power
+ SELECT COALESCE(sum((e.value::text)::numeric*d.power*
+  (1+COALESCE((v_commander_fx->'cls'->>d.troop_class)::numeric,0)*v_commander_scale)),0)
+ INTO v_attacker_power
  FROM jsonb_each(v_attacker_army) e JOIN troop_definitions d ON d.code=e.key;
+ v_attacker_power:=v_attacker_power*(1+COALESCE((v_commander_fx->>'atk')::numeric,0)*v_commander_scale);
+ IF COALESCE((v_attacker_army->>'royal')::bigint,0)>0 THEN v_attacker_power:=v_attacker_power*1.15;
+ ELSIF COALESCE((v_attacker_army->>'knight')::bigint,0)>0 THEN v_attacker_power:=v_attacker_power*1.1;
+ END IF;
  SELECT COALESCE(sum((e.value::text)::numeric*d.power),0) INTO v_defender_power
  FROM jsonb_each(v_defender_army) e JOIN troop_definitions d ON d.code=e.key;
- v_attack:=floor(v_attacker_power*battle_counter_multiplier(v_attacker_army,v_defender_army));
- v_defence:=floor((v_defender_power+GREATEST(0,v_wall)*15)*battle_counter_multiplier(v_defender_army,v_attacker_army));
+ SELECT COALESCE(sum((e.value::text)::numeric*d.power) FILTER(WHERE d.troop_class='siege'),0)
+  /NULLIF(COALESCE(sum((e.value::text)::numeric*d.power),0),0)
+ INTO v_siege_share FROM jsonb_each(v_attacker_army) e JOIN troop_definitions d ON d.code=e.key;
+ IF v_commander_fx ? 'weakTo' THEN
+  SELECT COALESCE(sum((e.value::text)::numeric*d.power) FILTER(WHERE d.troop_class=v_commander_fx->>'weakTo'),0)
+   /NULLIF(COALESCE(sum((e.value::text)::numeric*d.power),0),0)
+  INTO v_weak_share FROM jsonb_each(v_defender_army) e JOIN troop_definitions d ON d.code=e.key;
+ END IF;
+ v_attack:=floor(v_attacker_power*(1-LEAST(.45,COALESCE((v_commander_fx->>'weakPenalty')::numeric,0)*v_commander_scale*COALESCE(v_weak_share,0)))
+  *battle_counter_multiplier(v_attacker_army,v_defender_army));
+ v_defence:=floor((v_defender_power+GREATEST(0,v_wall)*15*(1-LEAST(.7,COALESCE(v_siege_share,0)*.9))
+  *(1-LEAST(.9,COALESCE((v_commander_fx->>'wall')::numeric,0)*v_commander_scale)))
+  *battle_counter_multiplier(v_defender_army,v_attacker_army));
  v_win:=v_attack>v_defence*1.02;
  IF v_win THEN
   v_atk_loss:=LEAST(.6,.03+.5*power(LEAST(1,v_defence/GREATEST(1,v_attack)),1.5));
@@ -223,7 +249,7 @@ BEGIN
   v_atk_loss:=LEAST(.9,.45+.5*(1-LEAST(1,v_attack/GREATEST(1,v_defence))));
   v_def_loss:=LEAST(.6,.6*LEAST(1,v_attack/GREATEST(1,v_defence)));
  END IF;
- v_atk_loss:=GREATEST(.01,LEAST(.95,v_atk_loss));
+ v_atk_loss:=GREATEST(.01,LEAST(.95,v_atk_loss*(1-COALESCE((v_commander_fx->>'loss')::numeric,0)*v_commander_scale+COALESCE((v_commander_fx->>'lossUp')::numeric,0)*v_commander_scale)));
  FOR v_code,v_requested IN SELECT key,value::text::bigint FROM jsonb_each(v_attacker_army) LOOP
   v_loss:=LEAST(v_requested,floor(v_requested*v_atk_loss+.5)::bigint);
   v_attacker_losses:=v_attacker_losses||jsonb_build_object(v_code,v_loss);
@@ -247,7 +273,7 @@ BEGIN
    SELECT jsonb_build_object('food',floor(food*.2),'wood',floor(wood*.2),'stone',floor(stone*.2),'iron',floor(iron*.2))
    INTO v_loot FROM seasonal_resources WHERE membership_id=v_target FOR UPDATE;
   END IF;
-  v_carry:=GREATEST(1,v_survivors)*40;
+  v_carry:=GREATEST(1,floor(GREATEST(1,v_survivors)*40*(1+COALESCE((v_commander_fx->>'loot')::numeric,0)*v_commander_scale))::bigint);
   v_wanted:=COALESCE((v_loot->>'food')::bigint,0)+COALESCE((v_loot->>'wood')::bigint,0)+COALESCE((v_loot->>'stone')::bigint,0)+COALESCE((v_loot->>'iron')::bigint,0);
   v_taken:=LEAST(v_wanted,v_carry);
   IF v_wanted>0 THEN
@@ -309,7 +335,7 @@ BEGIN
   'targetName',v_target_name,'targetX',p_target_x,'targetY',p_target_y,'win',v_win,
   'attackPower',v_attack,'defencePower',v_defence,'attackerLosses',v_attacker_losses,
   'defenderLosses',v_defender_losses,'loot',CASE WHEN v_win THEN v_loot ELSE '{}'::jsonb END,
-  'attackerShieldBroken',v_shield_broken,'captured',v_capture,
+  'attackerShieldBroken',v_shield_broken,'captured',v_capture,'commander',p_commander_code,'commanderLevel',v_commander_level,
   'captureLockUntil',CASE WHEN v_capture THEN v_now+interval '6 hours' ELSE NULL END,
   'npcLevelBefore',CASE WHEN v_target_type='npc' THEN v_old_level ELSE NULL END,
   'npcLevelAfter',CASE WHEN v_capture THEN v_new_level ELSE NULL END,
