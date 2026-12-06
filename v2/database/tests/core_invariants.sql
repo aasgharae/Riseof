@@ -65,6 +65,7 @@ BEGIN
    IF SQLERRM='seasonal_item_wrongly_entered_permanent_inventory' THEN RAISE; END IF;
  END;
 
+ SELECT id INTO v_active_membership FROM season_memberships WHERE account_id=v_account1 AND season_id=v_season2;
  -- Permanent profile assets stay on the account; seasonal skins stay in this season only.
  SELECT equip_base_avatar(v_account1,'sarbadar-king') INTO v_avatar;
  IF v_avatar<>'sarbadar-king' THEN RAISE EXCEPTION 'base_avatar_equip_failed'; END IF;
@@ -86,7 +87,6 @@ BEGIN
  IF v_owned<>1 THEN RAISE EXCEPTION 'new_account_notification_missing'; END IF;
 
  -- Building upgrades are server-priced, idempotent and settled by the worker cron.
- SELECT id INTO v_active_membership FROM season_memberships WHERE account_id=v_account1 AND season_id=v_season2;
  SELECT id INTO v_building_id FROM seasonal_buildings
  WHERE membership_id=v_active_membership AND building_code='farm' ORDER BY slot_key LIMIT 1;
  SELECT queue_id,target_level,completes_at INTO v_queue,v_target,v_complete
