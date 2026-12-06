@@ -30,13 +30,26 @@ export function commanderEffects(id:string,level:number):CommanderFx{
  for(const [key,value] of Object.entries(commander.fx)){
   if(key==="cls"){out.cls={};for(const [cls,n] of Object.entries(value as Record<CombatClass,number>))out.cls[cls as CombatClass]=n*scale}
   else if(key==="energy")out.energy=level>=6?2:1;
-  else if(typeof value==="number")out[key as keyof CommanderFx]=value*scale;
+  else if(key==="weakTo")out.weakTo=value as CombatClass;
+  else if(typeof value==="number"){
+   const n=value*scale;
+   switch(key){
+    case "atk":out.atk=n;break;case "weakPenalty":out.weakPenalty=n;break;case "speed":out.speed=n;break;
+    case "camp":out.camp=n;break;case "loss":out.loss=n;break;case "home":out.home=n;break;
+    case "loot":out.loot=n;break;case "cap":out.cap=n;break;case "wall":out.wall=n;break;
+    case "spy":out.spy=n;break;case "boss":out.boss=n;break;case "item":out.item=n;break;
+    case "heal":out.heal=n;break;case "lossUp":out.lossUp=n;break;
+   }
+  }
  }
  return out;
 }
 export function commanderBattleModifiers(fx:CommanderFx,extra:{atk?:number;wall?:number}={}):BattleModifiers{
  const cls:Partial<Record<CombatClass,number>>={};for(const [k,v] of Object.entries(fx.cls??{}))cls[k as CombatClass]=1+v;
- return {atk:(1+(fx.atk??0))*(1+(extra.atk??0)),cls,wallIgnore:Math.min(.9,(fx.wall??0)+(extra.wall??0)),lossMul:1-(fx.loss??0)+(fx.lossUp??0),weakTo:fx.weakTo,weakPenalty:fx.weakPenalty};
+ const result:BattleModifiers={atk:(1+(fx.atk??0))*(1+(extra.atk??0)),cls,wallIgnore:Math.min(.9,(fx.wall??0)+(extra.wall??0)),lossMul:1-(fx.loss??0)+(fx.lossUp??0)};
+ if(fx.weakTo)result.weakTo=fx.weakTo;
+ if(fx.weakPenalty!==undefined)result.weakPenalty=fx.weakPenalty;
+ return result;
 }
 export function commanderEnergyCost(moveCost:number,fx:CommanderFx):number{return Math.max(2,moveCost-(fx.energy??0))}
 export function commanderMarchCapacity(base:number,fx:CommanderFx):number{return Math.min(70000,Math.floor(base*(1+(fx.cap??0))))}
