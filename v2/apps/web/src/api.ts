@@ -1,7 +1,4 @@
-export type Profile={id:string;telegram_id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null;gold:string|number;is_owner?:boolean;selected_avatar_code?:string|null};
-export type Player={id:string;first_name:string;last_name:string|null;username:string|null;photo_url:string|null};
-export type Message={id:string;sender_id:string;recipient_id:string;body:string;created_at:string;read_at:string|null};
-type Page<T>={players?:T[];messages?:T[];nextCursor:unknown};
+import type {Profile,Player,Message,Page,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState,BossHitResult} from "../../../packages/shared/src/contracts.js";
 export class Api {
  constructor(private base:string,private initData:string){}
  private async request<T>(path:string,init:RequestInit={}):Promise<T>{
@@ -31,7 +28,7 @@ export class Api {
 
  leaderboard(){return this.request<{players:LeaderboardEntry[]}>("/api/v2/leaderboard?limit=100")}
  seasonHistory(){return this.request<{seasons:Array<{season_number:number;rank:number;total:number;score:number|string;gold:number|string;emblems:number;reward_label:string;ends_at:string}>}>("/api/v2/seasons/history")}
- hitBoss(commanderCode?:string){return this.request<{damage:number|string;total_damage:number|string;total_hits:number;loss_fraction:number;weak_class:string;resist_class:string}>("/api/v2/boss/hit",{method:"POST",body:JSON.stringify({commanderCode:commanderCode??null})})}
+ hitBoss(commanderCode?:string){return this.request<BossHitResult>("/api/v2/boss/hit",{method:"POST",body:JSON.stringify({commanderCode:commanderCode??null})})}
  boss(){return this.request<BossState>("/api/v2/boss")}
  bossBoard(){return this.request<{players:Array<{display_name:string;damage:number|string;hits:number}>}>("/api/v2/boss/board")}
  cosmetics(){return this.request<{selectedAvatar:string|null;avatars:Array<{code:string;asset_path:string;gender:string}>;frames:Array<{code:string;name:string;metadata:Record<string,unknown>;quantity:number}>;season:{id:string;hero_skin_code:string|null;castle_skin_code:string|null}|null;ownedSeasonal:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>;catalog:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>}>("/api/v2/cosmetics")}
@@ -46,10 +43,4 @@ export class Api {
  markRead(senderId:string){return this.request<{updated:number}>("/api/v2/chat/read",{method:"POST",body:JSON.stringify({senderId})})}
 }
 
-export type GameState={membershipId:string;worldSlug:string;seasonNumber:number;seasonEndsAt:string;resources:{food:number|string;wood:number|string;stone:number|string;iron:number|string};buildings:Array<{id:string;code:string;level:number;slot:string;x:number;y:number}>;troops:Record<string,number>;commanders:Array<{code:string;level:number}>;queues:Array<{id:string;type:string;payload:Record<string,unknown>;completesAt:string}>;castle:{x:number;y:number;skin:string|null}|null};
-export type MapTile={kind:"player"|"npc";x:number;y:number;name:string;membership_id:string|null;skin:string|null;faction:string|null;level:number|null};
-export type Commander={code:string;display_name:string;asset_path:string;definition:Record<string,unknown>;enabled:boolean;level:number|null;tokens:number;emblems:number};
-export type Clan={id:string;name:string;tag:string;leader_membership_id:string;member_count:number;my_role:string|null};
 
-export type LeaderboardEntry={rank:number;membership_id:string;display_name:string;score:number|string;x:number|null;y:number|null};
-export type BossState={active:boolean;season_number?:number;ends_at?:string;boss_starts_at?:string;state?:string;weakness?:{weak_class:string;resist_class:string;next_rotation_at:string};player_damage?:number|string;npc_score?:number|string;npc_count?:number};
