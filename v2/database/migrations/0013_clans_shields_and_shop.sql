@@ -4,7 +4,8 @@ CREATE TABLE seasonal_clan_requests (
  membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
  status text NOT NULL DEFAULT 'pending' CHECK(status IN('pending','approved','rejected','cancelled')),
  requested_at timestamptz NOT NULL DEFAULT now(), reviewed_by uuid REFERENCES season_memberships(id), reviewed_at timestamptz,
- FOREIGN KEY(clan_id,season_id) REFERENCES seasonal_clans(id,season_id) ON DELETE CASCADE
+ FOREIGN KEY(clan_id,season_id) REFERENCES seasonal_clans(id,season_id) ON DELETE CASCADE,
+ FOREIGN KEY(membership_id,season_id) REFERENCES season_memberships(id,season_id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX one_pending_clan_request ON seasonal_clan_requests(clan_id,membership_id) WHERE status='pending';
 CREATE TABLE seasonal_clan_messages (
@@ -124,10 +125,11 @@ CREATE OR REPLACE FUNCTION break_seasonal_shield(p_membership uuid)
 RETURNS boolean LANGUAGE plpgsql AS $$
 DECLARE v_was_active boolean;
 BEGIN
- UPDATE seasonal_shields SET v_was_active=(expires_at>now()),expires_at=now(),updated_at=now()
- WHERE membership_id=p_membership RETURNING v_was_active INTO v_was_active;
+ SELECT expires_at>now() INTO v_was_active FROM seasonal_shields WHERE membership_id=p_membership FOR UPDATE;
+ IF NOT FOUND THEN RETURN false; END IF;
+ UPDATE seasonal_shields SET expires_at=now(),updated_at=now() WHERE membership_id=p_membership;
  RETURN COALESCE(v_was_active,false);
-END $$;
+END $;
 
 CREATE OR REPLACE FUNCTION buy_season_resource_pack(p_membership uuid,p_resource text,p_reference text)
 RETURNS TABLE(gold_balance bigint,resource_added bigint) LANGUAGE plpgsql AS $$
@@ -149,3 +151,13 @@ BEGIN
  USING v_amount,p_membership;
  RETURN QUERY SELECT v_balance,v_amount;
 END $$;
+
+CREATE FUNCTION validate_clan_message_sender() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM seasonal_clan_members WHERE clan_id=NEW.clan_id AND membership_id=NEW.sender_membership_id) THEN
+   RAISE EXCEPTION 'clan_membership_required';
+ END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER clan_message_membership_guard BEFORE INSERT ON seasonal_clan_messages
+ FOR EACH ROW EXECUTE FUNCTION validate_clan_message_sender();
