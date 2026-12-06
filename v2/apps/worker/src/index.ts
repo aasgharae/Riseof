@@ -217,7 +217,8 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
    const m=memberships[0];
    const rows=await sql`SELECT 'player'::text AS kind,c.x,c.y,sm.display_name AS name,
-     sm.id AS membership_id,c.castle_skin_code AS skin,NULL::text AS faction,NULL::integer AS level
+     sm.id AS membership_id,c.castle_skin_code AS skin,NULL::text AS faction,NULL::integer AS level,
+     NULL::uuid AS owner_membership_id,NULL::text AS owner_name,NULL::timestamptz AS capture_lock_until
     FROM castles c JOIN season_memberships sm ON sm.id=c.membership_id
     WHERE c.world_id=${m.world_id}::uuid AND c.season_id=${m.season_id}::uuid
       AND c.x BETWEEN ${x-radius} AND ${x+radius} AND c.y BETWEEN ${y-radius} AND ${y+radius}
@@ -254,6 +255,23 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     ${JSON.stringify(troops)}::jsonb,${action},${reference}
    ) AS result`;
    const result=rows[0]?.result as Record<string,unknown>|undefined;
+   if(result?.status==="resolved"&&result.targetType==="player"){
+    try{
+     const defenders=await sql`SELECT a.telegram_id FROM castles c
+      JOIN season_memberships sm ON sm.id=c.membership_id JOIN accounts a ON a.id=sm.account_id
+      JOIN seasons s ON s.id=sm.season_id
+      WHERE c.world_id=(SELECT world_id FROM season_memberships WHERE id=${memberships[0].id}::uuid)
+       AND c.season_id=(SELECT season_id FROM season_memberships WHERE id=${memberships[0].id}::uuid)
+       AND c.x=${targetX as number} AND c.y=${targetY as number} LIMIT 1`;
+     if(defenders[0]?.telegram_id){
+      const label=action==="spy"?"عملیات جاسوسی":"حمله نظامی";
+      await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",
+       headers:{"content-type":"application/json"},
+       body:JSON.stringify({chat_id:defenders[0].telegram_id,
+        text:"⚔️ "+label+" علیه قلعه شما در RISE OF CLANS انجام شد. برای دیدن گزارش محرمانه وارد بازی شوید."})});
+     }
+    }catch{/* Battle settlement is final even if Telegram delivery is unavailable. */}
+   }
    const status=result?.status==="target_protected"||result?.status==="capture_locked"?409:201;
    return json(result??null,status);
   }
