@@ -13,7 +13,6 @@ BEGIN
  RETURN NEW;
 END $$;
 -- Recreate trigger after function definition to ensure fresh installs use the function.
-DROP TRIGGER season_membership_commander_progress_after_insert ON season_memberships;
 CREATE TRIGGER season_membership_commander_progress_after_insert
  AFTER INSERT ON season_memberships FOR EACH ROW
  EXECUTE FUNCTION initialize_commander_progress();
