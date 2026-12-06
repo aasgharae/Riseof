@@ -257,7 +257,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     ${JSON.stringify(troops)}::jsonb,${action},${reference},${commanderCode??null}
    ) AS result`;
    const result=rows[0]?.result as Record<string,unknown>|undefined;
-   if(result?.status==="resolved"&&result.targetType==="player"){
+   if(result?.status==="resolved"&&result.targetType==="player"&&(action==="attack"||(action==="spy"&&result.success===false))){
     try{
      const defenders=await sql`SELECT a.telegram_id FROM castles c
       JOIN season_memberships sm ON sm.id=c.membership_id JOIN accounts a ON a.id=sm.account_id
