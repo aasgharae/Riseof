@@ -24,7 +24,10 @@ CREATE FUNCTION enforce_account_inventory_scope() RETURNS trigger LANGUAGE plpgs
 DECLARE v_scope text;v_policy text;v_transfer boolean:=false;
 BEGIN
  SELECT scope,transfer_policy INTO v_scope,v_policy FROM item_definitions WHERE code=NEW.item_code;
- IF v_scope<>'permanent' AND NOT(v_scope='seasonal' AND v_policy='keep_permanent') THEN RAISE EXCEPTION 'item_scope_mismatch_account_inventory'; END IF;
+ IF v_scope='seasonal' AND v_policy='keep_permanent' THEN
+  SELECT EXISTS(SELECT 1 FROM season_item_transfers t WHERE t.account_id=NEW.account_id AND t.item_code=NEW.item_code AND t.outcome='permanent') INTO v_transfer;
+ END IF;
+ IF v_scope<>'permanent' AND NOT(v_scope='seasonal' AND v_policy='keep_permanent' AND v_transfer) THEN RAISE EXCEPTION 'item_scope_mismatch_account_inventory'; END IF;
  RETURN NEW;
 END $$;
 CREATE TRIGGER account_inventory_scope_guard BEFORE INSERT OR UPDATE ON account_inventory
