@@ -64,6 +64,12 @@ export const CARRY_PER_UNIT=40;
 export type Army=Partial<Record<TroopId,number>>;
 const damp=(m:number)=>1+(m-1)*COUNTER_STRENGTH;
 export function armyCount(army:Army):number{return Object.values(army).reduce((n,v)=>n+(v??0),0)}
+export function assertValidArmy(army:Army):void{
+ for(const [id,count] of Object.entries(army)){
+  if(!Object.hasOwn(TROOPS,id)||!Number.isSafeInteger(count)||count===undefined||count<0)throw new RangeError("invalid_army");
+ }
+ if(armyCount(army)>MAX_ARMY_PER_PLAYER)throw new RangeError("army_limit_exceeded");
+}
 export function armyPower(army:Army):number{return Object.entries(army).reduce((sum,[id,n])=>sum+(TROOPS[id as TroopId]?.cls==="spy"?0:(TROOPS[id as TroopId]?.power??0)*(n??0)),0)}
 export function classShares(army:Army):Record<Exclude<TroopClass,"spy">,number>{
  const shares={inf:0,spear:0,archer:0,cav:0,siege:0};let total=0;
@@ -80,7 +86,8 @@ function roundedLosses(army:Army,f:number):Army{
 }
 export type BattleModifiers={atk?:number;cls?:Partial<Record<Exclude<TroopClass,"spy">,number>>;weakTo?:Exclude<TroopClass,"spy">;weakPenalty?:number;wallIgnore?:number;lossMul?:number};
 export function resolveBattle(attacker:Army,defender:Army,wall=0,wallPowerPerLevel=15,mods:BattleModifiers={}){
- if(armyCount(attacker)>MAX_ARMY_PER_PLAYER||armyCount(defender)>MAX_ARMY_PER_PLAYER)throw new RangeError("army_limit_exceeded");
+ assertValidArmy(attacker);assertValidArmy(defender);
+ if(!Number.isFinite(wall)||wall<0||wall>30||!Number.isFinite(wallPowerPerLevel)||wallPowerPerLevel<=0)throw new RangeError("invalid_wall");
  let atkRaw=0;for(const [id,n] of Object.entries(attacker)){const t=TROOPS[id as TroopId];if(t&&t.cls!=="spy")atkRaw+=(n??0)*t.power*(mods.cls?.[t.cls]??1)}
  atkRaw*=mods.atk??1;
  if(mods.weakTo&&mods.weakPenalty){const exposed=classShares(defender)[mods.weakTo]??0;atkRaw*=1-Math.min(0.45,mods.weakPenalty*exposed)}
@@ -96,7 +103,8 @@ export function resolveBattle(attacker:Army,defender:Army,wall=0,wallPowerPerLev
  return {win,attack,defence,atkMul,defMul,attackerLoss,defenderLoss,attackerCasualties:roundedLosses(attacker,attackerLoss),defenderCasualties:roundedLosses(defender,defenderLoss)};
 }
 export function carryLoot(wanted:Record<ResourceKey,bigint>,survivors:number,bonus=0){
- if(!Number.isSafeInteger(survivors)||survivors<0||bonus<0)throw new RangeError("invalid_carry_parameters");
+ if(!Number.isSafeInteger(survivors)||survivors<0||!Number.isFinite(bonus)||bonus<0)throw new RangeError("invalid_carry_parameters");
+ for(const value of Object.values(wanted))if(value<0n)throw new RangeError("negative_loot");
  const cap=BigInt(Math.floor(Math.max(1,survivors)*CARRY_PER_UNIT*(1+bonus)));
  const total=Object.values(wanted).reduce((a,b)=>a+b,0n);if(total<0n)throw new RangeError("negative_loot");
  const result={} as Record<ResourceKey,bigint>;
