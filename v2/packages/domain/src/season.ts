@@ -21,7 +21,7 @@ export function bossWeakness(season:SeasonWindow,now:number){
 }
 export function calculateBossHit(army:Army,fx:CommanderFx,season:SeasonWindow,now:number){
  const {weak,resist}=bossWeakness(season,now),shares=classShares(army);let multiplier=0;
- for(const [cls,share] of Object.entries(shares))multiplier+=share*(cls===weak?1.6:cls===resist?.7:1);
+ for(const [cls,share] of Object.entries(shares))multiplier+=share*(cls===weak?1.6:cls===resist?0.7:1);
  if(!multiplier)multiplier=1;
  let raw=0;for(const [id,count] of Object.entries(army)){const troop=TROOPS[id as TroopId];if(!troop||troop.cls==="spy")continue;raw+=(count??0)*troop.power*(1+(fx.cls?.[troop.cls]??0))}
  raw*=(1+(fx.atk??0))*(1+(fx.boss??0));
