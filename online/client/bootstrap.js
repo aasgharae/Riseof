@@ -2,10 +2,10 @@ import { createRiseApi } from "./api.js?v=boot-diagnostics-20261206a";
 
 const API_BASE = "https://rise-online-api.aasgharae.workers.dev";
 
-function bootStatus(message) {
+function bootStatus(message, isError = false) {
   const gate = document.getElementById("onlineGate");
   const node = gate?.querySelector("[data-online-message]");
-  if (gate) gate.classList.add("has-error");
+  if (gate) gate.classList.toggle("has-error", !!isError);
   if (node) { node.hidden = false; node.textContent = message; }
 }
 
