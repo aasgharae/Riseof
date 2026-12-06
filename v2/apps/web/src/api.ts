@@ -28,6 +28,11 @@ export class Api {
  requestClan(clanId:string){return this.request("/api/v2/clans/request",{method:"POST",body:JSON.stringify({clanId})})}
 
 
+
+ leaderboard(){return this.request<{players:LeaderboardEntry[]}>("/api/v2/leaderboard?limit=100")}
+ seasonHistory(){return this.request<{seasons:Array<{season_number:number;rank:number;total:number;score:number|string;gold:number|string;emblems:number;reward_label:string;ends_at:string}>}>("/api/v2/seasons/history")}
+ boss(){return this.request<BossState>("/api/v2/boss")}
+ bossBoard(){return this.request<{players:Array<{display_name:string;damage:number|string;hits:number}>}>("/api/v2/boss/board")}
  cosmetics(){return this.request<{selectedAvatar:string|null;avatars:Array<{code:string;asset_path:string;gender:string}>;frames:Array<{code:string;name:string;metadata:Record<string,unknown>;quantity:number}>;season:{id:string;hero_skin_code:string|null;castle_skin_code:string|null}|null;ownedSeasonal:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>;catalog:Array<{code:string;name:string;category:string;metadata:Record<string,unknown>}>}>("/api/v2/cosmetics")}
  setAvatar(code:string){return this.request("/api/v2/profile/avatar",{method:"POST",body:JSON.stringify({code})})}
  setHeroSkin(code:string){return this.request("/api/v2/profile/hero-skin",{method:"POST",body:JSON.stringify({code})})}
@@ -44,3 +49,6 @@ export type GameState={membershipId:string;worldSlug:string;seasonNumber:number;
 export type MapTile={kind:"player"|"npc";x:number;y:number;name:string;membership_id:string|null;skin:string|null;faction:string|null;level:number|null};
 export type Commander={code:string;display_name:string;asset_path:string;definition:Record<string,unknown>;enabled:boolean;level:number|null;tokens:number;emblems:number};
 export type Clan={id:string;name:string;tag:string;leader_membership_id:string;member_count:number;my_role:string|null};
+
+export type LeaderboardEntry={rank:number;membership_id:string;display_name:string;score:number|string;x:number|null;y:number|null};
+export type BossState={active:boolean;season_number?:number;ends_at?:string;boss_starts_at?:string;state?:string;weakness?:{weak_class:string;resist_class:string;next_rotation_at:string};player_damage?:number|string;npc_score?:number|string;npc_count?:number};
