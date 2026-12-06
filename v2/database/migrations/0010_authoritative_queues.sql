@@ -16,12 +16,15 @@ DECLARE v_level integer;v_max integer;v_base integer;v_food bigint;v_wood bigint
 BEGIN
  IF length(trim(p_idempotency_key)) NOT BETWEEN 8 AND 128 THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
  PERFORM 1 FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
- WHERE sm.id=p_membership AND s.status='active' FOR UPDATE OF sm;
+ WHERE sm.id=p_membership AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() FOR UPDATE OF sm;
  IF NOT FOUND THEN RAISE EXCEPTION 'active_membership_required'; END IF;
  SELECT q.id,(q.payload->>'targetLevel')::integer,q.completes_at
  INTO queue_id,target_level,completes_at FROM seasonal_queues q
  WHERE q.membership_id=p_membership AND q.idempotency_key=p_idempotency_key;
- IF FOUND THEN RETURN NEXT;RETURN;END IF;
+ IF FOUND THEN
+   IF (SELECT q.payload->>'buildingCode' FROM seasonal_queues q WHERE q.idempotency_key=p_idempotency_key AND q.membership_id=p_membership)<>p_building_code THEN RAISE EXCEPTION 'idempotency_conflict'; END IF;
+   RETURN NEXT;RETURN;
+ END IF;
  SELECT b.level,d.max_level,d.base_time_seconds INTO v_level,v_max,v_base
  FROM seasonal_buildings b JOIN building_definitions d ON d.code=b.building_code
  WHERE b.membership_id=p_membership AND b.building_code=p_building_code AND d.enabled
@@ -60,7 +63,11 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'active_membership_required'; END IF;
  SELECT q.id,q.completes_at INTO queue_id,completes_at FROM seasonal_queues q
  WHERE q.membership_id=p_membership AND q.idempotency_key=p_idempotency_key;
- IF FOUND THEN RETURN NEXT;RETURN;END IF;
+ IF FOUND THEN
+   IF (SELECT q.payload->>'troopCode' FROM seasonal_queues q WHERE q.idempotency_key=p_idempotency_key AND q.membership_id=p_membership)<>p_troop_code
+      OR (SELECT (q.payload->>'quantity')::integer FROM seasonal_queues q WHERE q.idempotency_key=p_idempotency_key AND q.membership_id=p_membership)<>p_quantity THEN RAISE EXCEPTION 'idempotency_conflict'; END IF;
+   RETURN NEXT;RETURN;
+ END IF;
  SELECT td.* INTO v_troop FROM troop_definitions td WHERE td.code=p_troop_code AND td.enabled;
  IF NOT FOUND THEN RAISE EXCEPTION 'unknown_troop'; END IF;
  SELECT level INTO v_keep FROM seasonal_buildings WHERE membership_id=p_membership AND building_code='keep';
@@ -92,7 +99,7 @@ RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE q seasonal_queues%ROWTYPE;v_done integer:=0;v_code text;v_level integer;v_quantity bigint;
 BEGIN
  FOR q IN SELECT * FROM seasonal_queues WHERE status='running' AND completes_at<=now()
- ORDER BY completes_at,id FOR UPDATE SKIP LOCKED LIMIT LEAST(GREATEST(p_limit,1),500)
+ ORDER BY completes_at,id LIMIT LEAST(GREATEST(p_limit,1),500) FOR UPDATE SKIP LOCKED
  LOOP
   BEGIN
    IF q.queue_type='building' THEN
