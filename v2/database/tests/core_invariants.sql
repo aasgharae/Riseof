@@ -8,12 +8,19 @@ BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
  IF v_world IS NULL OR v_season1 IS NULL THEN RAISE EXCEPTION 'main_world_seed_missing'; END IF;
+ IF (SELECT count(*) FROM npc_settlements WHERE world_id=v_world AND season_id=v_season1)<>600 THEN
+   RAISE EXCEPTION 'initial_npc_count_mismatch';
+ END IF;
+ IF (SELECT count(*) FROM npc_factions WHERE enabled)<>5 THEN RAISE EXCEPTION 'npc_faction_catalog_mismatch'; END IF;
 
  INSERT INTO accounts(telegram_id,first_name) VALUES('ci-gold-low','CI low') RETURNING id INTO v_account1;
  SELECT membership_id,season_id,gold_balance,gold_credited
  INTO v_membership,v_season1,v_gold,v_credit
  FROM join_active_season(v_account1,'main');
  IF v_gold<>3000 OR v_credit<>3000 THEN RAISE EXCEPTION 'gold_floor_low_balance_failed'; END IF;
+ IF EXISTS(SELECT 1 FROM castles c JOIN npc_settlements n
+   ON n.world_id=c.world_id AND n.season_id=c.season_id AND n.x=c.x AND n.y=c.y
+   WHERE c.membership_id=v_membership) THEN RAISE EXCEPTION 'player_castle_overlaps_npc'; END IF;
  IF NOT EXISTS(SELECT 1 FROM seasonal_resources WHERE membership_id=v_membership AND food=100000 AND wood=100000 AND stone=100000 AND iron=100000) THEN
    RAISE EXCEPTION 'starter_resources_failed';
  END IF;
