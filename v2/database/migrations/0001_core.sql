@@ -85,7 +85,7 @@ BEGIN
  SELECT balance INTO v_balance FROM account_wallets WHERE account_id=p_account_id FOR UPDATE;
  INSERT INTO season_memberships(account_id,world_id,season_id,display_name)
  SELECT p_account_id,v_world,v_season,COALESCE(NULLIF(a.username,''),a.first_name)
- FROM accounts a WHERE a.id=p_account_id ON CONFLICT(account_id,season_id) DO NOTHING;
+ FROM accounts a WHERE a.id=p_account_id ON CONFLICT DO NOTHING;
  SELECT sm.id INTO v_membership FROM season_memberships sm WHERE sm.account_id=p_account_id AND sm.season_id=v_season;
  IF NOT EXISTS(SELECT 1 FROM season_start_gold_grants g WHERE g.account_id=p_account_id AND g.season_id=v_season) THEN
    v_credit:=GREATEST(0,3000-v_balance);
