@@ -40,6 +40,73 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'`;
    return json(rows[0]?.state??null);
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/clans"){
+   const rows=await sql`SELECT c.id,c.name,c.tag,c.leader_membership_id,count(cm.membership_id)::integer AS member_count,
+    (SELECT cm2.role FROM seasonal_clan_members cm2 WHERE cm2.clan_id=c.id AND cm2.membership_id=sm.id) AS my_role
+    FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
+    JOIN seasonal_clans c ON c.world_id=w.id AND c.season_id=s.id
+    LEFT JOIN seasonal_clan_members cm ON cm.clan_id=c.id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'
+    GROUP BY c.id ORDER BY member_count DESC,c.name LIMIT 100`;
+   return json({clans:rows});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/clans"){
+   const body=await request.json() as {name?:string;tag?:string};
+   if(!body.name||!body.tag)return json({error:"invalid_clan"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT create_seasonal_clan(${memberships[0].id}::uuid,${body.name},${body.tag}) AS clan_id`;return json(rows[0]??null,201);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/clans/request"){
+   const body=await request.json() as {clanId?:string};
+   if(!body.clanId||!/^[0-9a-f-]{36}$/i.test(body.clanId))return json({error:"invalid_clan"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT request_seasonal_clan_join(${memberships[0].id}::uuid,${body.clanId}::uuid) AS request_id`;return json(rows[0]??null,201);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/clans/review"){
+   const body=await request.json() as {requestId?:string;approve?:boolean};
+   if(!body.requestId||!/^[0-9a-f-]{36}$/i.test(body.requestId)||typeof body.approve!=="boolean")return json({error:"invalid_clan_review"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT review_seasonal_clan_request(${memberships[0].id}::uuid,${body.requestId}::uuid,${body.approve}) AS reviewed`;return json(rows[0]??null);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/clans/leave"){
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT leave_seasonal_clan(${memberships[0].id}::uuid) AS left_clan`;return json(rows[0]??null);
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/clans/messages"){
+   const memberships=await sql`SELECT cm.clan_id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    JOIN seasonal_clan_members cm ON cm.membership_id=sm.id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.clan_id)return json({messages:[]});
+   const rows=await sql`SELECT m.id,m.body,m.created_at,m.sender_membership_id,sm.display_name
+    FROM seasonal_clan_messages m JOIN season_memberships sm ON sm.id=m.sender_membership_id
+    WHERE m.clan_id=${memberships[0].clan_id}::uuid ORDER BY m.created_at DESC,m.id DESC LIMIT 100`;
+   return json({messages:rows});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/clans/messages"){
+   const body=await request.json() as {text?:string};const message=body.text?.trim()??"";
+   if(!message||message.length>2000)return json({error:"invalid_message"},400);
+   const memberships=await sql`SELECT cm.clan_id,sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    JOIN seasonal_clan_members cm ON cm.membership_id=sm.id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"clan_membership_required"},409);
+   const rows=await sql`SELECT send_seasonal_clan_message(${memberships[0].id}::uuid,${message}) AS message_id`;return json(rows[0]??null,201);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/shop/resources"){
+   const body=await request.json() as {resource?:string;reference?:string};
+   if(!body.resource||!body.reference||!/^[0-9a-f-]{36}$/i.test(body.reference))return json({error:"invalid_purchase"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM buy_season_resource_pack(${memberships[0].id}::uuid,${body.resource},${body.reference})`;return json(rows[0]??null,201);
+  }
   if(request.method==="POST"&&url.pathname==="/api/v2/buildings/upgrade"){
    const body=await request.json() as {buildingId?:string;idempotencyKey?:string};
    if(!body.buildingId||!/^[0-9a-f-]{36}$/i.test(body.buildingId)||!body.idempotencyKey||!/^[0-9a-f-]{36}$/i.test(body.idempotencyKey))return json({error:"invalid_upgrade_request"},400);
