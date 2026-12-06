@@ -1,5 +1,6 @@
 import {neon} from "@neondatabase/serverless";
 import {clampPageSize} from "../../../packages/domain/src/chat.js";
+import {isRecord,isNonEmptyString} from "../../../packages/shared/src/contracts.js";
 import type {Env} from "./env.js";
 import {verifyTelegramInitData} from "./telegram-auth.js";
 type Actor={accountId:string;telegramId:string;isOwner:boolean};
@@ -26,11 +27,13 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   if(!env.TELEGRAM_WEBHOOK_SECRET||request.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.TELEGRAM_WEBHOOK_SECRET)return json({error:"unauthorized"},401);
   if(!env.BOT_TOKEN)return json({error:"bot_not_configured"},503);
   try{
-   const update=await request.json() as {message?:{chat?:{id:number};text?:string};edited_message?:{chat?:{id:number};text?:string}};
-   const message=update.message??update.edited_message;
-   if(!message?.chat?.id||typeof message.text!=="string")return json({ok:true});
-   const command=message.text.trim();
-   let payload:Record<string,unknown>={chat_id:message.chat.id,text:"به RISE OF CLANS خوش آمدی. برای ورود به بازی از دکمه زیر استفاده کن."};
+   const update:unknown=await request.json();
+   if(!isRecord(update))return json({ok:true});
+   const candidate=isRecord(update.message)?update.message:isRecord(update.edited_message)?update.edited_message:null;
+   if(!candidate||!isRecord(candidate.chat)||typeof candidate.chat.id!=="number"||typeof candidate.text!=="string")return json({ok:true});
+   const chatId=candidate.chat.id;
+   const command=candidate.text.trim();
+   let payload:Record<string,unknown>={chat_id:chatId,text:"به RISE OF CLANS خوش آمدی. برای ورود به بازی از دکمه زیر استفاده کن."};
    if(command.startsWith("/start")){
     if(env.TELEGRAM_WEBAPP_URL)payload.reply_markup={inline_keyboard:[[{text:"⚔️ ورود به RISE",web_app:{url:env.TELEGRAM_WEBAPP_URL}}]]};
     else payload.text="نسخه جدید بازی هنوز به نشانی وب متصل نشده است. به‌زودی در دسترس قرار می‌گیرد.";
@@ -164,12 +167,14 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    return json({...row,active:row.state==="active"&&Date.now()<new Date(String(row.ends_at)).getTime()});
   }
   if(request.method==="POST"&&url.pathname==="/api/v2/boss/hit"){
-   const body=await request.json() as {commanderCode?:string|null};
-   if(body.commanderCode!==undefined&&body.commanderCode!==null&&!/^[a-z]{3,24}$/.test(body.commanderCode))return json({error:"invalid_commander"},400);
+   const input:unknown=await request.json();
+   if(!isRecord(input))return json({error:"invalid_commander"},400);
+   const commanderCode=input.commanderCode;
+   if(commanderCode!==undefined&&commanderCode!==null&&(!isNonEmptyString(commanderCode,24)||!/^[a-z]{3,24}$/.test(commanderCode)))return json({error:"invalid_commander"},400);
    const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
     WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
-   const rows=await sql`SELECT * FROM launch_season_boss_hit(${memberships[0].id}::uuid,${body.commanderCode??null})`;
+   const rows=await sql`SELECT * FROM launch_season_boss_hit(${memberships[0].id}::uuid,${commanderCode??null})`;
    return json(rows[0]??null,201);
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/boss/board"){
