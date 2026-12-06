@@ -274,7 +274,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
      }
     }catch{/* Battle settlement is final even if Telegram delivery is unavailable. */}
    }
-   const status=result?.status==="target_protected"||result?.status==="capture_locked"?409:201;
+   const status=result?.status==="target_protected"||result?.status==="capture_locked"||result?.status==="already_owned"?409:201;
    return json(result??null,status);
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/battle/reports"){
