@@ -97,7 +97,7 @@ BEGIN
        ON CONFLICT(account_id,reference_key) DO NOTHING;
    END IF;
    INSERT INTO season_start_gold_grants(account_id,season_id,credited,balance_after)
-     VALUES(p_account_id,v_season,v_credit,v_balance) ON CONFLICT(account_id,season_id) DO NOTHING;
+     VALUES(p_account_id,v_season,v_credit,v_balance) ON CONFLICT DO NOTHING;
  END IF;
  SELECT balance INTO v_balance FROM account_wallets WHERE account_id=p_account_id;
  RETURN QUERY SELECT v_membership,v_season,v_balance,
