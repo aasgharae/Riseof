@@ -1725,15 +1725,20 @@ async function refreshOnlineMap(){
     try{
       const live=await ONLINE.api.marches();
       const serverRows=(live.marches||[]).map(m=>{
-        const left=Math.max(0,Number(m.seconds_left)||0),total=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
-        const returning=m.status==='returning';
+        const left=Math.max(0,Number(m.seconds_left)||0),returning=m.status==='returning';
+        const distance=Math.hypot(Number(m.target_x)-Number(m.origin_x),Number(m.target_y)-Number(m.origin_y));
+        const outboundTotal=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
+        // Return journeys travel from the target back to the origin; reverse both endpoints and route.
+        const total=returning?Math.max(left,Math.ceil(distance/.12),45):outboundTotal;
+        const route=Array.isArray(m.route)?(returning?[...m.route].reverse():m.route):[];
         return{id:m.id,serverManaged:true,cmd:m.command_id||null,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id||m.target_npc_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'هدف'):(m.attacker_name||'مهاجم')),
           tx:Number(returning?m.origin_x:m.target_x),ty:Number(returning?m.origin_y:m.target_y),
-          hx:Number(m.origin_x),hy:Number(m.origin_y),route:Array.isArray(m.route)?m.route:[],
+          hx:Number(returning?m.target_x:m.origin_x),hy:Number(returning?m.target_y:m.origin_y),route,
           travelLeft:left,travelTotal:total,returning,status:m.status,incoming:m.attacker_player_id!==ONLINE.player.id};
       });
       S.marches=[...(S.marches||[]).filter(m=>!m.serverManaged),...serverRows];
       save(S);
+      if(cur==='attack')renderSheet();
     }catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
     try{
       const synced=await syncOnlineProgress();
