@@ -212,6 +212,8 @@ BEGIN
   INSERT INTO domain_events(world_id,season_id,membership_id,event_type,payload,idempotency_key)
   VALUES(v_world,v_season,p_attacker,'spy_mission',v_result,'spy:'||p_attacker::text||':'||p_reference)
   ON CONFLICT(idempotency_key) DO NOTHING;
+  v_result:=v_result||jsonb_build_object('battleId',v_battle);
+  UPDATE battle_reports SET report=v_result WHERE battle_id=v_battle AND owner_membership_id=p_attacker;
   INSERT INTO battle_action_requests(attacker_membership_id,reference_key,action_type,result)
   VALUES(p_attacker,p_reference,p_action,v_result);
   RETURN v_result;
