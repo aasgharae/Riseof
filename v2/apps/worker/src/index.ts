@@ -31,20 +31,38 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     'resources',jsonb_build_object('food',r.food,'wood',r.wood,'stone',r.stone,'iron',r.iron),
     'buildings',(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',b.building_code,'level',b.level) ORDER BY b.building_code),'[]'::jsonb) FROM seasonal_buildings b WHERE b.membership_id=sm.id),
     'troops',(SELECT COALESCE(jsonb_object_agg(t.troop_code,t.quantity),'{}'::jsonb) FROM seasonal_troops t WHERE t.membership_id=sm.id),
-    'commanders',(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',c.commander_code,'level',c.level) ORDER BY c.commander_code),'[]'::jsonb) FROM seasonal_commanders c WHERE c.membership_id=sm.id)
+    'commanders',(SELECT COALESCE(jsonb_agg(jsonb_build_object('code',c.commander_code,'level',c.level) ORDER BY c.commander_code),'[]'::jsonb) FROM seasonal_commanders c WHERE c.membership_id=sm.id),
+    'queues',(SELECT COALESCE(jsonb_agg(jsonb_build_object('id',q.id,'type',q.queue_type,'payload',q.payload,'completesAt',q.completes_at) ORDER BY q.completes_at),'[]'::jsonb) FROM seasonal_queues q WHERE q.membership_id=sm.id AND q.status IN('queued','running')),
+    'castle',(SELECT jsonb_build_object('x',c.x,'y',c.y,'skin',c.castle_skin_code) FROM castles c WHERE c.membership_id=sm.id)
    ) AS state
    FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
    JOIN seasonal_resources r ON r.membership_id=sm.id
    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'`;
    return json(rows[0]?.state??null);
   }
+  if(request.method==="POST"&&url.pathname==="/api/v2/buildings/upgrade"){
+   const body=await request.json() as {code?:string;idempotencyKey?:string};
+   if(!body.code||!/^[a-z]{2,24}$/.test(body.code)||!body.idempotencyKey||!/^[0-9a-f-]{36}$/i.test(body.idempotencyKey))return json({error:"invalid_upgrade_request"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM start_building_upgrade(${memberships[0].id}::uuid,${body.code},${body.idempotencyKey})`;return json(rows[0]??null,201);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/troops/train"){
+   const body=await request.json() as {code?:string;count?:number;idempotencyKey?:string};
+   if(!body.code||!/^[a-z]{3,24}$/.test(body.code)||!body.idempotencyKey||!/^[0-9a-f-]{36}$/i.test(body.idempotencyKey)||!Number.isInteger(body.count))return json({error:"invalid_training_request"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM start_troop_training(${memberships[0].id}::uuid,${body.code},${body.count},${body.idempotencyKey})`;return json(rows[0]??null,201);
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/commanders"){
    const rows=await sql`SELECT d.code,d.display_name,d.asset_path,d.definition,d.enabled,c.level,p.tokens,p.emblems
-    FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
+    FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
     JOIN seasonal_commander_progress p ON p.membership_id=sm.id
     CROSS JOIN commander_definitions d
     LEFT JOIN seasonal_commanders c ON c.membership_id=sm.id AND c.commander_code=d.code
-    WHERE sm.account_id=${actor.accountId}::uuid AND s.status='active' ORDER BY d.code`;
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' ORDER BY d.code`;
    return json({commanders:rows});
   }
   if(request.method==="POST"&&url.pathname==="/api/v2/commanders/unlock"){
@@ -107,4 +125,4 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
   return json({error:"not_found"},404);
  }catch(e){const m=e instanceof Error?e.message:"internal_error";const auth=m.startsWith("telegram_")||m.startsWith("invalid_");return json({error:auth?m:"internal_error"},auth?401:500)}
-}};
+},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil(Promise.resolve(sql`SELECT settle_due_queues(100)`));}};
