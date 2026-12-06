@@ -57,7 +57,12 @@ function modifiedArmyPower(army,mods={},enemyArmy={}) {
   let total=0;
   for(const [cls,power] of Object.entries(shares))total+=power*(Number(mods.cls?.[cls])||1);
   const weak=mods.weakTo;
-  if(weak&&enemyShares[weak]>0)total*=1-Math.max(0,Math.min(.8,Number(mods.weakPenalty)||0));
+  if(weak&&enemyShares[weak]>0){
+    // Match the client: only the exposed share of the weak class applies the penalty.
+    const enemyTotal=Object.values(enemyShares).reduce((a,b)=>a+b,0);
+    const exposed=enemyTotal>0?enemyShares[weak]/enemyTotal:0;
+    total*=1-Math.max(0,Math.min(.45,(Number(mods.weakPenalty)||0)*exposed));
+  }
   return total*Math.max(.25,Number(mods.atk)||1);
 }
 export function resolvePlayerBattle(attacking,defending,{wallLevel=0,attackerMods={},defenderMods={},attackerCounter=1,defenderCounter=1}={}) {
