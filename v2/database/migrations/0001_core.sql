@@ -86,8 +86,8 @@ BEGIN
  INSERT INTO season_memberships(account_id,world_id,season_id,display_name)
  SELECT p_account_id,v_world,v_season,COALESCE(NULLIF(a.username,''),a.first_name)
  FROM accounts a WHERE a.id=p_account_id ON CONFLICT(account_id,season_id) DO NOTHING;
- SELECT id INTO v_membership FROM season_memberships WHERE account_id=p_account_id AND season_id=v_season;
- IF NOT EXISTS(SELECT 1 FROM season_start_gold_grants WHERE account_id=p_account_id AND season_id=v_season) THEN
+ SELECT sm.id INTO v_membership FROM season_memberships sm WHERE sm.account_id=p_account_id AND sm.season_id=v_season;
+ IF NOT EXISTS(SELECT 1 FROM season_start_gold_grants g WHERE g.account_id=p_account_id AND g.season_id=v_season) THEN
    v_credit:=GREATEST(0,3000-v_balance);
    IF v_credit>0 THEN
      UPDATE account_wallets SET balance=balance+v_credit,updated_at=now()
@@ -101,7 +101,7 @@ BEGIN
  END IF;
  SELECT balance INTO v_balance FROM account_wallets WHERE account_id=p_account_id;
  RETURN QUERY SELECT v_membership,v_season,v_balance,
-   COALESCE((SELECT credited FROM season_start_gold_grants WHERE account_id=p_account_id AND season_id=v_season),0);
+   COALESCE((SELECT g.credited FROM season_start_gold_grants g WHERE g.account_id=p_account_id AND g.season_id=v_season),0);
 END $$;
 
 CREATE OR REPLACE FUNCTION send_direct_message(p_sender uuid,p_recipient uuid,p_body text)
