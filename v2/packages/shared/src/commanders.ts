@@ -1,4 +1,5 @@
-import type {BattleModifiers,TroopClass} from "./rules.js";
+import {resolveBattle} from "./rules.js";
+import type {Army,BattleModifiers,BattleResolution,TroopClass} from "./rules.js";
 type CombatClass=Exclude<TroopClass,"spy">;
 export type CommanderFx={
  atk?:number;cls?:Partial<Record<CombatClass,number>>;weakTo?:CombatClass;weakPenalty?:number;
@@ -54,3 +55,14 @@ export function commanderBattleModifiers(fx:CommanderFx,extra:{atk?:number;wall?
 export function commanderEnergyCost(moveCost:number,fx:CommanderFx):number{return Math.max(2,moveCost-(fx.energy??0))}
 export function commanderMarchCapacity(base:number,fx:CommanderFx):number{return Math.min(70000,Math.floor(base*(1+(fx.cap??0))))}
 export function freeCommanders(unlocked:readonly string[],busy:readonly string[]):string[]{const occupied=new Set(busy);return unlocked.filter(id=>!occupied.has(id))}
+
+/** Shared deterministic formula; only the server may persist its result. */
+export function resolveBattleWithCommander(attacker:Army,defender:Army,wallLevel:number,commanderCode:string|null,commanderLevel:number|null):BattleResolution{
+ if(!Number.isSafeInteger(wallLevel)||wallLevel<0||wallLevel>30)throw new RangeError("invalid_wall_level");
+ if(commanderCode===null){
+  if(commanderLevel!==null)throw new RangeError("invalid_commander_state");
+  return resolveBattle(attacker,defender,wallLevel);
+ }
+ if(commanderLevel===null)throw new RangeError("invalid_commander_state");
+ return resolveBattle(attacker,defender,wallLevel,15,commanderBattleModifiers(commanderEffects(commanderCode,commanderLevel)));
+}
