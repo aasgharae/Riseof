@@ -9,7 +9,9 @@ async function actorFor(request:Request,env:Env,sql:ReturnType<typeof neon>):Pro
  VALUES(${String(user.id)},${user.first_name},${user.last_name??null},${user.username??null},${user.photo_url??null})
  ON CONFLICT(telegram_id) DO UPDATE SET first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,
  username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now() RETURNING id`;
- return {accountId:rows[0].id as string};
+ const accountId=rows[0]?.id as string|undefined;if(!accountId)throw new Error("account_upsert_failed");
+ await sql`INSERT INTO account_wallets(account_id,balance) VALUES(${accountId}::uuid,0) ON CONFLICT(account_id) DO NOTHING`;
+ return {accountId};
 }
 export default {async fetch(request:Request,env:Env):Promise<Response>{
  const url=new URL(request.url);
