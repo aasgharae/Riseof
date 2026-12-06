@@ -229,6 +229,41 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const own=await sql`SELECT x,y FROM castles WHERE membership_id=${m.id}::uuid`;
    return json({center:{x,y},radius,own:own[0]??null,tiles:rows});
   }
+  if(request.method==="POST"&&url.pathname==="/api/v2/battle/action"){
+   const input:unknown=await request.json();
+   if(!isRecord(input))return json({error:"invalid_battle_action"},400);
+   const action=input.action;
+   const targetX=input.targetX,targetY=input.targetY;
+   const reference=input.reference;
+   const troops=input.troops;
+   if((action!=="attack"&&action!=="spy")||!Number.isInteger(targetX)||!Number.isInteger(targetY)
+    ||(targetX as number)<0||(targetX as number)>799||(targetY as number)<0||(targetY as number)>559
+    ||!isNonEmptyString(reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(reference)
+    ||!isRecord(troops)||Object.keys(troops).length<1||Object.keys(troops).length>13
+    ||Object.entries(troops).some(([code,count])=>!/^[a-z]{3,24}$/.test(code)||!Number.isSafeInteger(count)||(count as number)<1||(count as number)>10000000))
+    return json({error:"invalid_battle_action"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm
+    JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'
+     AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT resolve_battle_action(
+    ${memberships[0].id}::uuid,${targetX as number},${targetY as number},
+    ${JSON.stringify(troops)}::jsonb,${action},${reference}
+   ) AS result`;
+   const result=rows[0]?.result as Record<string,unknown>|undefined;
+   const status=result?.status==="target_protected"||result?.status==="capture_locked"?409:201;
+   return json(result??null,status);
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/battle/reports"){
+   const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")??30)||30));
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm
+    JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const reports=await sql`SELECT * FROM list_battle_reports(${memberships[0].id}::uuid,${limit})`;
+   return json({reports});
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/clans"){
    const rows=await sql`SELECT c.id,c.name,c.tag,c.leader_membership_id,count(cm.membership_id)::integer AS member_count,
     (SELECT cm2.role FROM seasonal_clan_members cm2 WHERE cm2.clan_id=c.id AND cm2.membership_id=sm.id) AS my_role
