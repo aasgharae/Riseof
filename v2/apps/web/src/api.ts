@@ -1,5 +1,6 @@
 import type {Profile,Player,Message,Page,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState,BossHitResult} from "@rise/shared/contracts";
 export type {Profile,Player,Message,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState} from "../../../packages/shared/src/contracts.js";
+export type MarchState={id:string;target_x:number;target_y:number;troops:Record<string,number>;status:string;arrives_at:string;commander_code:string|null;speedup_seconds:number;result:Record<string,unknown>|null;created_at:string};
 export type ShieldState={shield:{active:boolean;expires_at:string|null;source:string;free_claimed:boolean};products:Array<{code:"shield_12h"|"shield_24h";duration:string;gold_cost:number|string|null;enabled:boolean}>};
 export class Api {
  constructor(private base:string,private initData:string){}
@@ -16,6 +17,9 @@ export class Api {
  send(recipientId:string,text:string){return this.request("/api/v2/chat/messages",{method:"POST",body:JSON.stringify({recipientId,text})})}
 
  gameState(){return this.request<GameState|null>("/api/v2/game/state")}
+ marches(){return this.request<{marches:MarchState[]}>("/api/v2/marches")}
+ launchMarch(targetX:number,targetY:number,troops:Record<string,number>,commanderCode:string|null,reference:string){return this.request<Record<string,unknown>>("/api/v2/marches/launch",{method:"POST",body:JSON.stringify({targetX,targetY,troops,commanderCode,reference})})}
+ speedUpMarch(marchId:string,minutes:5|15|30|60,reference:string){return this.request<Record<string,unknown>>("/api/v2/marches/speed-up",{method:"POST",body:JSON.stringify({marchId,minutes,reference})})}
  battleAction(action:"attack"|"spy",targetX:number,targetY:number,troops:Record<string,number>,reference:string,commanderCode?:string|null){return this.request<Record<string,unknown>>("/api/v2/battle/action",{method:"POST",body:JSON.stringify({action,targetX,targetY,troops,reference,commanderCode:commanderCode??null})})}
  battleReports(limit=20){return this.request<{reports:Array<{battle_id:string;report:Record<string,unknown>;created_at:string}>}>("/api/v2/battle/reports?limit="+limit)}
  map(x:number,y:number,radius=12){const p=new URLSearchParams({x:String(x),y:String(y),radius:String(radius)});return this.request<{center:{x:number;y:number};own:{x:number;y:number}|null;tiles:MapTile[]}>("/api/v2/map?"+p)}
