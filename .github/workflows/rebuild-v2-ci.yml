@@ -50,3 +50,7 @@ jobs:
             echo "Applying $migration"
             psql -h 127.0.0.1 -U rise -d rise_test -v ON_ERROR_STOP=1 -f "$migration"
           done
+      - name: Verify database invariants
+        env:
+          PGPASSWORD: rise_test_password
+        run: psql -h 127.0.0.1 -U rise -d rise_test -v ON_ERROR_STOP=1 -f database/tests/core_invariants.sql
