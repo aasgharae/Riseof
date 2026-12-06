@@ -1,6 +1,5 @@
-import {commanderBattleModifiers,commanderEffects} from "@rise/shared/commanders";
-import {resolveBattle} from "@rise/shared/battle";
-import type {Army,BattleResolution} from "../../../packages/shared/src/rules.js";
+import {resolveBattleWithCommander} from "@rise/shared/commanders";
+import type {Army,BattleResolution} from "@rise/shared/battle";
 
 export type AuthoritativeBattleInput=Readonly<{
  attacker:Army;
@@ -16,13 +15,5 @@ export type AuthoritativeBattleInput=Readonly<{
  * Persistence, shields and troop/resource settlement belong in a DB transaction.
  */
 export function resolveAuthoritativeBattle(input:AuthoritativeBattleInput):BattleResolution{
- const {attacker,defender,wallLevel,commanderCode,commanderLevel}=input;
- if(!Number.isSafeInteger(wallLevel)||wallLevel<0||wallLevel>30)throw new RangeError("invalid_wall_level");
- if(commanderCode===null){
-  if(commanderLevel!==null)throw new RangeError("invalid_commander_state");
-  return resolveBattle(attacker,defender,wallLevel);
- }
- if(commanderLevel===null)throw new RangeError("invalid_commander_state");
- const modifiers=commanderBattleModifiers(commanderEffects(commanderCode,commanderLevel));
- return resolveBattle(attacker,defender,wallLevel,15,modifiers);
+ return resolveBattleWithCommander(input.attacker,input.defender,input.wallLevel,input.commanderCode,input.commanderLevel);
 }
