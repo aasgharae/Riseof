@@ -455,5 +455,12 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    return json({messages,nextCursor:more&&last?{before:last.created_at,beforeId:last.id}:null});
   }
   return json({error:"not_found"},404);
- }catch(e){const m=e instanceof Error?e.message:"internal_error";const auth=m.startsWith("telegram_")||m.startsWith("invalid_");return json({error:auth?m:"internal_error"},auth?401:500)}
+ }catch(e){
+  const m=e instanceof Error?e.message:"internal_error";
+  const badRequest=new Set(["invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander"]);
+  const conflict=new Set(["insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded"]);
+  const auth=m.startsWith("telegram_")||m==="invalid_telegram_init_data";
+  const status=badRequest.has(m)?400:conflict.has(m)?409:auth?401:500;
+  return json({error:status===500?"internal_error":m},status);
+ }
 },async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil((async()=>{await sql`SELECT settle_due_queues(100),produce_season_resources(500),spawn_due_season_bosses(),finish_due_seasons(),expire_event_inventory(500)`;if(!env.BOT_TOKEN||!env.OWNER_TELEGRAM_ID)return;const pending=await sql`SELECT id,event_type,payload FROM admin_notification_outbox WHERE status IN('pending','failed') AND next_attempt_at<=now() ORDER BY id LIMIT 10`;for(const item of pending as Array<{id:number;event_type:string;payload:{firstName?:string;username?:string;telegramId?:string}}>){const msg=item.event_type==="new_account"?"🆕 بازیکن جدید در RISE OF CLANS\\nنام: "+(item.payload.firstName??"—")+"\\nنام کاربری: "+(item.payload.username?"@"+item.payload.username:"ندارد")+"\\nشناسه تلگرام: "+(item.payload.telegramId??"—"):"رویداد جدید بازی";try{const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.OWNER_TELEGRAM_ID,text:msg})});if(!sent.ok)throw new Error("telegram_send_failed");await sql`UPDATE admin_notification_outbox SET status='sent',sent_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${item.id}`;}catch{await sql`UPDATE admin_notification_outbox SET status='failed',attempts=attempts+1,next_attempt_at=now()+make_interval(mins=>LEAST(60,power(2,LEAST(attempts,5))::integer)),last_error='delivery_failed' WHERE id=${item.id}`;}}})());}};
