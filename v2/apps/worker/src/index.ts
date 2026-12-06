@@ -239,6 +239,8 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const targetX=input.targetX,targetY=input.targetY;
    const reference=input.reference;
    const troops=input.troops;
+   const commanderCode=input.commanderCode;
+   if(commanderCode!==undefined&&commanderCode!==null&&(!isNonEmptyString(commanderCode,24)||!/^[a-z]{3,24}$/.test(commanderCode)))return json({error:"invalid_commander"},400);
    if((action!=="attack"&&action!=="spy")||typeof targetX!=="number"||!Number.isInteger(targetX)||typeof targetY!=="number"||!Number.isInteger(targetY)
     ||(targetX as number)<0||(targetX as number)>799||(targetY as number)<0||(targetY as number)>559
     ||!isNonEmptyString(reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(reference)
@@ -252,7 +254,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
    const rows=await sql`SELECT resolve_battle_action(
     ${memberships[0].id}::uuid,${targetX as number},${targetY as number},
-    ${JSON.stringify(troops)}::jsonb,${action},${reference}
+    ${JSON.stringify(troops)}::jsonb,${action},${reference},${commanderCode??null}
    ) AS result`;
    const result=rows[0]?.result as Record<string,unknown>|undefined;
    if(result?.status==="resolved"&&result.targetType==="player"){
