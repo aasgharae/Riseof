@@ -217,11 +217,13 @@ BEGIN
  INSERT INTO season_lifecycle_jobs(season_id,step,status,idempotency_key,started_at,completed_at)
  VALUES(p_season,'rewards','completed',p_season::text||':rewards',now(),now()) ON CONFLICT(idempotency_key) DO NOTHING;
 
+ PERFORM process_season_item_transfers(p_season);
  UPDATE season_bosses SET state='ended' WHERE season_id=p_season;
  UPDATE seasons SET status='archived' WHERE id=p_season;
  INSERT INTO season_lifecycle_jobs(season_id,step,status,idempotency_key,started_at,completed_at)
  VALUES(p_season,'archive','completed',p_season::text||':archive',now(),now()) ON CONFLICT(idempotency_key) DO NOTHING;
  v_next:=create_next_season(s.world_id);
+ UPDATE season_item_transfers SET to_season_id=v_next WHERE from_season_id=p_season AND to_season_id IS NULL;
  INSERT INTO season_lifecycle_jobs(season_id,step,status,idempotency_key,started_at,completed_at)
  VALUES(p_season,'create_next','completed',p_season::text||':create_next',now(),now()) ON CONFLICT(idempotency_key) DO NOTHING;
  RETURN v_rewards;
