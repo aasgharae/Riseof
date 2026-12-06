@@ -66,8 +66,8 @@ BEGIN
    WHERE membership_id=p_membership AND troop_code=r.troop_code;
   END IF;
  END LOOP;
- SELECT total_damage,total_hits INTO v_total_damage,v_hits
- FROM record_season_boss_hit(p_membership,v_damage);
+ SELECT bh.total_damage,bh.total_hits INTO v_total_damage,v_hits
+ FROM record_season_boss_hit(p_membership,v_damage) AS bh;
 
  INSERT INTO battles(world_id,season_id,attacker_membership_id,target_x,target_y,battle_type,status,result,resolved_at)
  VALUES(v_world,v_season,p_membership,v_x,v_y,'season_boss','resolved',
