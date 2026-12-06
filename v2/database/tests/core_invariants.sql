@@ -75,7 +75,7 @@ BEGIN
  -- Troop costs/time are catalog-driven and completed queues add units server-side.
  SELECT queue_id,completes_at INTO v_queue,v_complete
  FROM start_troop_training(v_active_membership,'swordsman',10,'ci-training-0001');
- UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+ UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
  PERFORM settle_due_queues(100);
  SELECT quantity INTO v_troop_count FROM seasonal_troops WHERE membership_id=v_active_membership AND troop_code='swordsman';
  IF v_troop_count<>10 THEN RAISE EXCEPTION 'training_queue_settlement_failed'; END IF;
