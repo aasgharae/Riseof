@@ -40,7 +40,10 @@ function corsHeaders(request, env) {
   const origin = request.headers.get("Origin");
   let allowed = "";
   try { allowed = new URL(env.APP_ORIGIN || "").origin; } catch {}
-  if (!origin || !allowed || new URL(origin).origin !== allowed) return {};
+  if (!origin || !allowed) return {};
+  let originOrigin = "";
+  try { originOrigin = new URL(origin).origin; } catch { return {}; }
+  if (originOrigin !== allowed) return {};
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-methods": "GET,POST,OPTIONS",
@@ -1687,6 +1690,7 @@ export default {
           "UPDATE marches m SET status='returning',arrives_at=now()+(GREATEST(5,LEAST(86400,ceil(LEAST(EXTRACT(EPOCH FROM (now()-m.launched_at)),sqrt(power(m.target_x-m.origin_x,2)+power(m.target_y-m.origin_y,2))/.12))))::int*interval '1 second'),"+
           "updated_at=now() FROM players p JOIN worlds w ON w.id=p.world_id "+
           "WHERE m.id=$1::uuid AND m.attacker_player_id=p.id AND p.user_id=$2::uuid AND w.slug='main' AND m.status='traveling' "+
+          "AND m.arrives_at>now() AND (m.locked_until IS NULL OR m.locked_until<now()) "+
           "RETURNING m.id::text,m.status,m.arrives_at,m.army,EXTRACT(EPOCH FROM (m.arrives_at-now()))::int AS seconds_left",
           [id,user.id]);
         if(!rows.length)return json({error:"march_not_recallable"},409,cors);
@@ -2394,6 +2398,7 @@ export default {
         constraint: error?.constraint || null,
         stack: error?.stack || null
       });
+      if (error instanceof SyntaxError) return json({ error: "invalid_json" }, 400, cors);
       if (error?.code === "23505" && (url.pathname === "/api/game/marches" || url.pathname === "/api/game/npc/attack"))
         return json({error:"commander_busy_or_duplicate_march"},409,cors);
       if (error?.code === "23505") return json({ error: "clan_name_taken_or_membership_conflict" }, 409, cors);
