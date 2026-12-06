@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_protected boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid; v_boss_damage bigint; v_boss_hits integer; v_boss_loss numeric; v_boss_weak text; v_boss_resist text;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_protected boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid; v_boss_damage bigint; v_boss_hits integer; v_boss_loss numeric; v_boss_weak text; v_boss_resist text; v_counter numeric; v_npc_x integer; v_npc_y integer; v_npc_id uuid; v_battle_result jsonb;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -12,6 +12,8 @@ BEGIN
    RAISE EXCEPTION 'initial_npc_count_mismatch';
  END IF;
  IF (SELECT count(*) FROM npc_factions WHERE enabled)<>5 THEN RAISE EXCEPTION 'npc_faction_catalog_mismatch'; END IF;
+ v_counter:=battle_counter_multiplier('{"swordsman":100}'::jsonb,'{"spearman":100}'::jsonb);
+ IF abs(v_counter-1.3)>0.0001 THEN RAISE EXCEPTION 'battle_counter_formula_failed'; END IF;
 
  INSERT INTO accounts(telegram_id,first_name) VALUES('ci-gold-low','CI low') RETURNING id INTO v_account1;
  SELECT membership_id,season_id,gold_balance,gold_credited
@@ -153,6 +155,40 @@ BEGIN
  PERFORM settle_due_queues(100);
  SELECT quantity INTO v_troop_count FROM seasonal_troops WHERE membership_id=v_active_membership AND troop_code='swordsman';
  IF v_troop_count<>10 THEN RAISE EXCEPTION 'training_queue_settlement_failed'; END IF;
+
+ -- NPC capture is atomic, idempotent, grants a six-hour lock and raises faction level/strength.
+ SELECT membership_id INTO v_member2 FROM join_active_season(v_account2,'main');
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_member2,'swordsman',1)
+ ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=GREATEST(seasonal_troops.quantity,1);
+ SELECT x,y INTO v_npc_x,v_npc_y
+ FROM generate_series(0,799) x CROSS JOIN generate_series(0,559) y
+ WHERE NOT EXISTS(SELECT 1 FROM npc_settlements n WHERE n.world_id=v_world AND n.season_id=v_active_season AND n.x=x AND n.y=y)
+  AND NOT EXISTS(SELECT 1 FROM map_occupancy m WHERE m.world_id=v_world AND m.season_id=v_active_season AND m.x=x AND m.y=y)
+ LIMIT 1;
+ INSERT INTO npc_settlements(world_id,season_id,faction_code,x,y,settlement_type,power,state,name,level,wall,base_power)
+ VALUES(v_world,v_active_season,'siah-jamegan',v_npc_x,v_npc_y,'castle',100,
+  '{"garrison":{"swordsman":1},"loot":{"food":100,"wood":100,"stone":100,"iron":100},"spies":0,"kills":0}',
+  'CI capture target',1,0,100) RETURNING id INTO v_npc_id;
+ SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":1}'::jsonb,'attack','ci-npc-capture-0001')
+ INTO v_battle_result;
+ IF v_battle_result->>'status'<>'resolved' OR v_battle_result->>'captured'<>'true'
+  OR (v_battle_result->>'npcLevelAfter')::integer<>2 THEN
+  RAISE EXCEPTION 'npc_capture_resolution_failed: %',v_battle_result;
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM npc_settlements WHERE id=v_npc_id AND owner_membership_id=v_active_membership
+  AND capture_lock_until>now()+interval '5 hours' AND level=2 AND power>base_power
+  AND jsonb_object_length(state->'garrison')>0) THEN
+  RAISE EXCEPTION 'npc_capture_lock_or_strength_upgrade_failed';
+ END IF;
+ SELECT resolve_battle_action(v_active_membership,v_npc_x,v_npc_y,'{"swordsman":1}'::jsonb,'attack','ci-npc-capture-0001')
+ INTO v_battle_result;
+ IF v_battle_result->>'captured'<>'true' OR (SELECT count(*) FROM battle_action_requests
+  WHERE attacker_membership_id=v_active_membership AND reference_key='ci-npc-capture-0001')<>1 THEN
+  RAISE EXCEPTION 'battle_action_idempotency_failed';
+ END IF;
+ SELECT resolve_battle_action(v_member2,v_npc_x,v_npc_y,'{"swordsman":1}'::jsonb,'attack','ci-npc-capture-0002')
+ INTO v_battle_result;
+ IF v_battle_result->>'status'<>'capture_locked' THEN RAISE EXCEPTION 'npc_six_hour_capture_lock_failed'; END IF;
 
  -- Boss attacks use server-owned troops and commander definitions; the client never supplies damage.
  UPDATE seasons SET starts_at=date_trunc('second',now())-interval '43 days',
