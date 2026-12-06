@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid; v_boss_damage bigint; v_boss_hits integer; v_boss_loss numeric; v_boss_weak text; v_boss_resist text;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_protected boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer; v_active_season uuid; v_boss_damage bigint; v_boss_hits integer; v_boss_loss numeric; v_boss_weak text; v_boss_resist text;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -32,15 +32,15 @@ BEGIN
  INSERT INTO accounts(telegram_id,first_name) VALUES('ci-shield-target','CI shield target') RETURNING id INTO v_account2;
  UPDATE account_wallets SET balance=3000 WHERE account_id=v_account2;
  SELECT membership_id INTO v_member2 FROM join_active_season(v_account2,'main');
- SELECT attacker_shield_consumed,target_is_protected INTO v_broken,v_frame_balance
+ SELECT attacker_shield_consumed,target_is_protected INTO v_broken,v_protected
  FROM prepare_hostile_action(v_membership,v_member2);
- IF NOT v_broken OR NOT v_frame_balance THEN RAISE EXCEPTION 'hostile_action_shield_rules_failed'; END IF;
+ IF NOT v_broken OR NOT v_protected THEN RAISE EXCEPTION 'hostile_action_shield_rules_failed'; END IF;
  IF EXISTS(SELECT 1 FROM seasonal_shield_status(v_membership) WHERE active) THEN
   RAISE EXCEPTION 'attacker_shield_not_consumed';
  END IF;
  PERFORM break_seasonal_shield(v_member2);
- SELECT target_is_protected INTO v_broken FROM prepare_hostile_action(v_membership,v_member2);
- IF v_broken THEN RAISE EXCEPTION 'expired_target_shield_still_protects'; END IF;
+ SELECT target_is_protected INTO v_protected FROM prepare_hostile_action(v_membership,v_member2);
+ IF v_protected THEN RAISE EXCEPTION 'expired_target_shield_still_protects'; END IF;
  UPDATE seasonal_shield_products SET gold_cost=100 WHERE code='shield_12h';
  SELECT gold_balance,expires_at INTO v_balance,v_complete
  FROM purchase_seasonal_shield(v_membership,'shield_12h','ci-shield-purchase-0001');
