@@ -31,3 +31,12 @@ describe("commander abilities",()=>{
  it("translates commander class bonuses to battle multipliers",()=>{const mods=commanderBattleModifiers(commanderEffects("ariana",1));expect(mods.cls?.cav).toBeCloseTo(1.38);expect(mods.weakTo).toBe("spear")});
  it("does not assign a commander that is already busy",()=>{expect(freeCommanders(["lagerta","ariana"],["lagerta"])).toEqual(["ariana"])});
 });
+
+import {createSeason,bossPhase,bossWeakness,calculateBossHit,deterministicNpcBossScore,seasonRewardFor,BOSS_MAX_HITS} from "../packages/domain/src/season.js";
+describe("45-day season and boss",()=>{
+ it("uses a 45-day season and a 48-hour final boss window",()=>{const s=createSeason(1,0);expect(s.end).toBe(45*86400000);expect(s.bossStart).toBe(s.end-48*3600000);expect(bossPhase(s,s.bossStart-1)).toBe("before");expect(bossPhase(s,s.bossStart)).toBe("active");expect(bossPhase(s,s.end)).toBe("ended")});
+ it("rotates boss weakness every six hours",()=>{const s=createSeason(1,0);expect(bossWeakness(s,s.bossStart).weak).toBe("cav");expect(bossWeakness(s,s.bossStart+6*3600000).weak).toBe("archer")});
+ it("applies boss weakness, resistance and commander bonuses",()=>{const s=createSeason(1,0);const hit=calculateBossHit({royal:1000},{atk:.1,boss:.2,cls:{cav:.2}},s,s.bossStart);expect(hit.damage).toBeGreaterThan(0);expect(hit.weak).toBe("cav");expect(hit.lossFraction).toBeGreaterThanOrEqual(.12)});
+ it("caps deterministic NPC boss contribution at sixteen hits",()=>{expect(deterministicNpcBossScore({id:"n",name:"N",color:"#000",power:100,k:1,h:1},1)).toBe(1600);expect(BOSS_MAX_HITS).toBe(16)});
+ it("retains season reward tiers",()=>{expect(seasonRewardFor(1,100).gold).toBe(3000);expect(seasonRewardFor(10,100).emblems).toBe(2);expect(seasonRewardFor(11,100).gold).toBe(800);expect(seasonRewardFor(50,100).gold).toBe(300);expect(seasonRewardFor(90,100).gold).toBe(100)});
+});
