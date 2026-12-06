@@ -22,3 +22,12 @@ describe("ported v13 economy and combat rules",()=>{
  it("retains march capacity and class counter cycle",()=>{expect(expeditionCapacity(30)).toBe(70000);expect(COUNTER.inf.spear).toBe(1.5);expect(COUNTER.spear.cav).toBe(1.6)});
  it("resolves battle and limits loot to surviving carry capacity",()=>{const result=resolveBattle({royal:1000},{swordsman:10},0);expect(result.win).toBe(true);const loot=carryLoot({food:100000n,wood:100000n,stone:0n,iron:0n},10);expect(loot.capacity).toBe(400n);expect(loot.loot.food+loot.loot.wood).toBeLessThanOrEqual(400n)});
 });
+
+import {COMMANDERS,commanderEffects,commanderBattleModifiers,commanderUpgradeCost,commanderEnergyCost,commanderMarchCapacity,freeCommanders} from "../packages/domain/src/commanders.js";
+describe("commander abilities",()=>{
+ it("keeps all twelve commanders including Lagertha",()=>{expect(COMMANDERS).toHaveLength(12);expect(COMMANDERS.find(c=>c.id==="lagerta")?.name).toBe("لاگرتا")});
+ it("scales commander powers by level and unlocks energy perk at level six",()=>{expect(commanderEffects("lagerta",2).atk).toBeCloseTo(.3808);expect(commanderEffects("morgana",5).energy).toBe(1);expect(commanderEffects("morgana",6).energy).toBe(2)});
+ it("keeps upgrade, march and energy formulas",()=>{expect(commanderUpgradeCost(1)).toBe(1);expect(commanderUpgradeCost(4)).toBe(2);expect(commanderEnergyCost(5,{energy:1})).toBe(4);expect(commanderMarchCapacity(70000,{cap:.12})).toBe(70000)});
+ it("translates commander class bonuses to battle multipliers",()=>{const mods=commanderBattleModifiers(commanderEffects("ariana",1));expect(mods.cls?.cav).toBeCloseTo(1.38);expect(mods.weakTo).toBe("spear")});
+ it("does not assign a commander that is already busy",()=>{expect(freeCommanders(["lagerta","ariana"],["lagerta"])).toEqual(["ariana"])});
+});
