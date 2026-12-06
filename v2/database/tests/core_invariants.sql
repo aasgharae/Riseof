@@ -218,8 +218,8 @@ BEGIN
  PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0001');
  PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0001');
  PERFORM record_season_clan_capture(v_active_membership,'ci-clan-capture-0002');
- IF (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='kills')<>100
-   OR (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='clan_capture')<>2 THEN
+ IF (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='kills')<>101
+   OR (SELECT sum(amount) FROM season_competitive_events WHERE membership_id=v_active_membership AND event_type='clan_capture')<>3 THEN
   RAISE EXCEPTION 'season_competitive_event_idempotency_failed';
  END IF;
  INSERT INTO season_rewards(season_id,account_id,membership_id,rank,total,score,gold,emblems,reward_label)
