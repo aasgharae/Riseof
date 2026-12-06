@@ -47,7 +47,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     JOIN seasonal_clans c ON c.world_id=w.id AND c.season_id=s.id
     LEFT JOIN seasonal_clan_members cm ON cm.clan_id=c.id
     WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'
-    GROUP BY c.id ORDER BY member_count DESC,c.name LIMIT 100`;
+    GROUP BY c.id,sm.id ORDER BY member_count DESC,c.name LIMIT 100`;
    return json({clans:rows});
   }
   if(request.method==="POST"&&url.pathname==="/api/v2/clans"){
