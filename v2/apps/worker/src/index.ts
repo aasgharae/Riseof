@@ -1,15 +1,17 @@
 import {neon} from "@neondatabase/serverless";
 import {clampPageSize} from "../../../packages/domain/src/chat.js";
-import type {Env} from "./env.js";import {verifyTelegramInitData} from "./telegram-auth.js";
+import type {Env} from "./env.js";
+import {verifyTelegramInitData} from "./telegram-auth.js";
 type Actor={accountId:string};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
-async function actorFor(request:Request,env:Env,sql:ReturnType<typeof neon>):Promise<Actor>{
+async function actorFor(request:Request,env:Env):Promise<Actor>{
  const user=await verifyTelegramInitData(request.headers.get("x-telegram-init-data")??"",env);
+ const sql=neon(env.DATABASE_URL);
  const rows=await sql`INSERT INTO accounts(telegram_id,first_name,last_name,username,photo_url)
  VALUES(${String(user.id)},${user.first_name},${user.last_name??null},${user.username??null},${user.photo_url??null})
  ON CONFLICT(telegram_id) DO UPDATE SET first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,
- username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now() RETURNING id`;
- const accountId=rows[0]?.id as string|undefined;if(!accountId)throw new Error("account_upsert_failed");
+ username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now() RETURNING id` as Array<{id:string}>;
+ const accountId=rows[0]?.id;if(!accountId)throw new Error("account_upsert_failed");
  await sql`INSERT INTO account_wallets(account_id,balance) VALUES(${accountId}::uuid,0) ON CONFLICT(account_id) DO NOTHING`;
  return {accountId};
 }
@@ -17,7 +19,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
  const url=new URL(request.url);
  if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,service:"rise-online-api-v2",environment:env.APP_ENV});
  if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({error:"service_not_configured"},503);
- try{const sql=neon(env.DATABASE_URL);const actor=await actorFor(request,env,sql);
+ try{const actor=await actorFor(request,env);const sql=neon(env.DATABASE_URL);
   if(request.method==="GET"&&url.pathname==="/api/v2/me"){
    const rows=await sql`SELECT a.id,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,w.balance AS gold
     FROM accounts a JOIN account_wallets w ON w.account_id=a.id WHERE a.id=${actor.accountId}`;
