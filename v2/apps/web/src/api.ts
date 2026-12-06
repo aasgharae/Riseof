@@ -6,7 +6,9 @@ export class Api {
  constructor(private base:string,private initData:string){}
  private async request<T>(path:string,init:RequestInit={}):Promise<T>{
   const response=await fetch(this.base+path,{...init,cache:"no-store",headers:{"content-type":"application/json","x-telegram-init-data":this.initData,...init.headers}});
-  const body=await response.json() as T|{error:string};if(!response.ok)throw new Error("error" in body?body.error:"request_failed");return body as T;
+  const body:unknown=await response.json();
+  if(!response.ok){const message=typeof body==="object"&&body!==null&&"error" in body&&typeof body.error==="string"?body.error:"request_failed";throw new Error(message)}
+  return body as T;
  }
  me(){return this.request<Profile>("/api/v2/me")}
  join(worldSlug:string){return this.request<{gold_balance:string;gold_credited:string}>("/api/v2/seasons/join",{method:"POST",body:JSON.stringify({worldSlug})})}
