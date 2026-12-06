@@ -40,7 +40,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
  if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({error:"service_not_configured"},503);
  try{const actor=await actorFor(request,env);const sql=neon(env.DATABASE_URL);
   if(request.method==="GET"&&url.pathname==="/api/v2/me"){
-   const rows=await sql`SELECT a.id,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,w.balance AS gold
+   const rows=await sql`SELECT a.id,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,w.balance AS gold,${actor.isOwner}::boolean AS is_owner
     FROM accounts a JOIN account_wallets w ON w.account_id=a.id WHERE a.id=${actor.accountId}`;
    return json(rows[0]??null);
   }
