@@ -18,7 +18,11 @@ export type AuthoritativeBattleInput=Readonly<{
 export function resolveAuthoritativeBattle(input:AuthoritativeBattleInput):BattleResolution{
  const {attacker,defender,wallLevel,commanderCode,commanderLevel}=input;
  if(!Number.isSafeInteger(wallLevel)||wallLevel<0||wallLevel>30)throw new RangeError("invalid_wall_level");
- if((commanderCode===null)!==(commanderLevel===null))throw new RangeError("invalid_commander_state");
- const modifiers=commanderCode===null?{}:commanderBattleModifiers(commanderEffects(commanderCode,commanderLevel as number));
+ if(commanderCode===null){
+  if(commanderLevel!==null)throw new RangeError("invalid_commander_state");
+  return resolveBattle(attacker,defender,wallLevel);
+ }
+ if(commanderLevel===null)throw new RangeError("invalid_commander_state");
+ const modifiers=commanderBattleModifiers(commanderEffects(commanderCode,commanderLevel));
  return resolveBattle(attacker,defender,wallLevel,15,modifiers);
 }
