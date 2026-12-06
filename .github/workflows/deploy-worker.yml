@@ -20,6 +20,10 @@ jobs:
         with:
           node-version: 22
 
+      - name: Install Worker dependencies
+        working-directory: online
+        run: npm install --omit=dev --no-audit --no-fund
+
       - name: Deploy rise-online-api
         working-directory: online
         env:
