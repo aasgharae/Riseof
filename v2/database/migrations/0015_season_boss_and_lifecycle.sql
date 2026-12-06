@@ -238,8 +238,10 @@ BEGIN
 END $$;
 
 -- Commander levels are seasonal; their emblem currency is permanent account property.
-CREATE OR REPLACE FUNCTION upgrade_seasonal_commander(p_membership uuid,p_code text)
-RETURNS TABLE(new_level integer,emblems_left bigint) LANGUAGE plpgsql AS $$
+-- Replace the earlier season-scoped signature (whose return type used integer emblems).
+DROP FUNCTION upgrade_seasonal_commander(uuid,text);
+CREATE FUNCTION upgrade_seasonal_commander(p_membership uuid,p_code text)
+RETURNS TABLE(new_level integer,emblems_left integer) LANGUAGE plpgsql AS $$
 DECLARE v_account uuid;v_level integer;v_balance bigint;v_cost integer;
 BEGIN
  SELECT account_id INTO v_account FROM season_memberships WHERE id=p_membership FOR UPDATE;
@@ -253,5 +255,5 @@ BEGIN
  PERFORM change_account_emblems(v_account,-v_cost,'commander_upgrade','commander-upgrade:'||p_membership::text||':'||p_code||':'||v_level::text);
  UPDATE seasonal_commanders SET level=level+1 WHERE membership_id=p_membership AND commander_code=p_code RETURNING level INTO v_level;
  SELECT balance INTO v_balance FROM account_emblem_wallets WHERE account_id=v_account;
- RETURN QUERY SELECT v_level,v_balance;
+ RETURN QUERY SELECT v_level,v_balance::integer;
 END $$;
