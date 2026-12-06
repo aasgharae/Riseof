@@ -28,6 +28,7 @@ export function joinClan(S,clanId,who='me'){
   const c=clanById(S,clanId);if(!c)return false;
   if(c.members.length>=CLAN_MAX_CASTLES){toastErr('قبیله ظرفیت ۱۵ قلعه را دارد');return false;}
   if(c.members.includes(who))return false;
+  if(S.clans.some(x=>x!==c&&x.members.includes(who))){toastErr('ابتدا باید از قبیله فعلی خارج شوی');return false;}
   c.members.push(who);
   const p=playerById(S,who);if(p){p.clanId=clanId;}
   if(who==='me')S.myClan=clanId;
@@ -69,10 +70,10 @@ export function leaveClan(S,who='me'){
   save(S);}
 export function kickClan(S,who){
   const c=myClan(S);if(!c||c.owner!=='me')return toastErr('فقط بنیان‌گذار می‌تواند اخراج کند');
-  if(who===c.owner)return;
+  if(who===c.owner||!c.members.includes(who))return;
   c.members=c.members.filter(m=>m!==who);
   const p=playerById(S,who);if(p){p.clanId=null;p.clanRole=null;}
-  addSys(S,'🏳 '+p?.name+' از قبیله اخراج شد');save(S);}
+  addSys(S,'🏳 '+(p?.name||who)+' از قبیله اخراج شد');save(S);}
 
 // اتحاد: حمله به هم‌قبیله‌ای‌ها ممنوع
 export function allied(S,tribeId){
