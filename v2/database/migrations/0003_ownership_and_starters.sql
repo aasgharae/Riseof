@@ -21,7 +21,7 @@ CREATE TABLE season_item_transfers (
 );
 
 CREATE FUNCTION enforce_account_inventory_scope() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE v_scope text;v_policy text;
+DECLARE v_scope text;v_policy text;v_transfer boolean:=false;
 BEGIN
  SELECT scope,transfer_policy INTO v_scope,v_policy FROM item_definitions WHERE code=NEW.item_code;
  IF v_scope<>'permanent' AND NOT(v_scope='seasonal' AND v_policy='keep_permanent') THEN RAISE EXCEPTION 'item_scope_mismatch_account_inventory'; END IF;
