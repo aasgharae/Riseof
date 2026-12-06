@@ -100,7 +100,7 @@ BEGIN
  SELECT gold_cost,duration,enabled INTO v_cost,v_duration,v_enabled
  FROM seasonal_shield_products WHERE code=p_product_code FOR SHARE;
  IF NOT FOUND OR NOT v_enabled OR v_cost IS NULL THEN RAISE EXCEPTION 'shield_product_unavailable';END IF;
- SELECT expires_at INTO v_old_expiry FROM seasonal_shields WHERE membership_id=p_membership FOR UPDATE;
+ SELECT sh.expires_at INTO v_old_expiry FROM seasonal_shields sh WHERE sh.membership_id=p_membership FOR UPDATE;
  IF NOT FOUND THEN
   INSERT INTO seasonal_shields(membership_id,expires_at,day_one_granted,source)
   VALUES(p_membership,now(),false,'none') RETURNING seasonal_shields.expires_at INTO v_old_expiry;
