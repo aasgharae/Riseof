@@ -43,7 +43,7 @@ CREATE TABLE castles (
  x integer NOT NULL, y integer NOT NULL, castle_skin_code text,
  updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX castle_coordinate_per_world_season ON castles(x,y,membership_id);
+-- Coordinate uniqueness is enforced centrally by map_occupancy (world, season, x, y).
 -- Prevent duplicate occupancy within a world-season, not merely per membership.
 ALTER TABLE season_memberships ADD CONSTRAINT season_membership_scope_unique UNIQUE(id,world_id,season_id);
 ALTER TABLE season_memberships ADD CONSTRAINT season_membership_season_unique UNIQUE(id,season_id);
