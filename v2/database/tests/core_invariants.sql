@@ -73,5 +73,5 @@ BEGIN
  IF v_count<>1 THEN RAISE EXCEPTION 'message_read_receipt_failed'; END IF;
  SELECT mark_direct_messages_read(v_account2,v_account1) INTO v_count;
  IF v_count<>0 THEN RAISE EXCEPTION 'message_read_receipt_not_idempotent'; END IF;
-END $;
+END $$;
 ROLLBACK;
