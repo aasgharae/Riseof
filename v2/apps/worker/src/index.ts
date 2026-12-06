@@ -40,6 +40,28 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'`;
    return json(rows[0]?.state??null);
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/map"){
+   const x=Math.max(0,Math.min(799,Number(url.searchParams.get("x")??400)||400));
+   const y=Math.max(0,Math.min(559,Number(url.searchParams.get("y")??280)||280));
+   const radius=Math.max(4,Math.min(30,Number(url.searchParams.get("radius")??12)||12));
+   const memberships=await sql`SELECT sm.id,sm.world_id,sm.season_id FROM season_memberships sm
+    JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const m=memberships[0];
+   const rows=await sql`SELECT 'player'::text AS kind,c.x,c.y,sm.display_name AS name,
+     sm.id AS membership_id,c.castle_skin_code AS skin,NULL::text AS faction,NULL::integer AS level
+    FROM castles c JOIN season_memberships sm ON sm.id=c.membership_id
+    WHERE c.world_id=${m.world_id}::uuid AND c.season_id=${m.season_id}::uuid
+      AND c.x BETWEEN ${x-radius} AND ${x+radius} AND c.y BETWEEN ${y-radius} AND ${y+radius}
+    UNION ALL
+    SELECT 'npc'::text,n.x,n.y,n.name,NULL::uuid,NULL::text,n.faction_code,n.level
+    FROM npc_settlements n WHERE n.world_id=${m.world_id}::uuid AND n.season_id=${m.season_id}::uuid
+      AND n.x BETWEEN ${x-radius} AND ${x+radius} AND n.y BETWEEN ${y-radius} AND ${y+radius}
+    ORDER BY y,x LIMIT 500`;
+   const own=await sql`SELECT x,y FROM castles WHERE membership_id=${m.id}::uuid`;
+   return json({center:{x,y},radius,own:own[0]??null,tiles:rows});
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/clans"){
    const rows=await sql`SELECT c.id,c.name,c.tag,c.leader_membership_id,count(cm.membership_id)::integer AS member_count,
     (SELECT cm2.role FROM seasonal_clan_members cm2 WHERE cm2.clan_id=c.id AND cm2.membership_id=sm.id) AS my_role
