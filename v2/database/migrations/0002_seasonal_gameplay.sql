@@ -46,6 +46,7 @@ CREATE TABLE castles (
 CREATE UNIQUE INDEX castle_coordinate_per_world_season ON castles(x,y,membership_id);
 -- Prevent duplicate occupancy within a world-season, not merely per membership.
 ALTER TABLE season_memberships ADD CONSTRAINT season_membership_scope_unique UNIQUE(id,world_id,season_id);
+ALTER TABLE season_memberships ADD CONSTRAINT season_membership_season_unique UNIQUE(id,season_id);
 CREATE TABLE map_occupancy (
  world_id uuid NOT NULL REFERENCES worlds(id), season_id uuid NOT NULL REFERENCES seasons(id),
  x integer NOT NULL, y integer NOT NULL, membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
@@ -66,7 +67,8 @@ CREATE TABLE seasonal_clan_members (
  clan_id uuid NOT NULL, season_id uuid NOT NULL, membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
  role text NOT NULL DEFAULT 'member' CHECK(role IN('leader','officer','member')),
  joined_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(clan_id,membership_id),
- FOREIGN KEY(clan_id,season_id) REFERENCES seasonal_clans(id,season_id) ON DELETE CASCADE
+ FOREIGN KEY(clan_id,season_id) REFERENCES seasonal_clans(id,season_id) ON DELETE CASCADE,
+ FOREIGN KEY(membership_id,season_id) REFERENCES season_memberships(id,season_id) ON DELETE CASCADE
 );
 CREATE UNIQUE INDEX one_clan_per_membership ON seasonal_clan_members(membership_id);
 
