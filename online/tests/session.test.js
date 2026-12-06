@@ -16,3 +16,20 @@ test("rejects altered session token", async () => {
 test("rejects a short session secret", async () => {
   await assert.rejects(() => createSession({ sub:"x", tg:"1" }, "short"), /session_secret_too_short/);
 });
+
+test("worker does not crash on a malformed Origin header", async (t) => {
+  let worker;
+  try { worker = (await import("../worker/index.js")).default; }
+  catch (error) {
+    if (error?.code === "ERR_MODULE_NOT_FOUND") return t.skip("online dependencies are not installed (run npm install in online/)");
+    throw error;
+  }
+  const env = { APP_ORIGIN: "https://example.github.io" };
+  for (const origin of ["null", "not a url", "://"]) {
+    const response = await worker.fetch(new Request("https://api.test/api/health", { headers: { Origin: origin } }), env, {});
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("access-control-allow-origin"), null);
+  }
+  const ok = await worker.fetch(new Request("https://api.test/api/health", { headers: { Origin: "https://example.github.io" } }), env, {});
+  assert.equal(ok.headers.get("access-control-allow-origin"), "https://example.github.io");
+});
