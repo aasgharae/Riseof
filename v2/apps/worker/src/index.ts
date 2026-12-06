@@ -263,7 +263,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
   if(request.method==="POST"&&url.pathname==="/api/v2/marches/speed-up"){
    const input:unknown=await request.json();
-   if(!isRecord(input)||!isNonEmptyString(input.marchId,64)||!isNonEmptyString(input.reference,128)
+   if(!isRecord(input)||!isNonEmptyString(input.marchId,64)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.marchId)||!isNonEmptyString(input.reference,128)
     ||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference)||![5,15,30,60].includes(Number(input.minutes)))
     return json({error:"invalid_speedup_request"},400);
    const memberships=await sql`SELECT sm.id FROM season_memberships sm
@@ -500,7 +500,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
  }catch(e){
   const m=e instanceof Error?e.message:"internal_error";
   const badRequest=new Set(["invalid_march_request","invalid_speedup_request","invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander"]);
-  const conflict=new Set(["march_not_active","march_already_arrived","already_owned","capture_locked","insufficient_gold","insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded"]);
+  const conflict=new Set(["march_not_active","march_already_arrived","already_owned","capture_locked","insufficient_gold","cannot_attack_alliance_member","target_not_found","commander_not_unlocked","insufficient_troops","insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded"]);
   const auth=m.startsWith("telegram_")||m==="invalid_telegram_init_data";
   const status=badRequest.has(m)?400:conflict.has(m)?409:auth?401:500;
   return json({error:status===500?"internal_error":m},status);
