@@ -1,7 +1,7 @@
 import {classShares,TROOPS,type Army,type TroopId} from "./rules.js";
 import type {CommanderFx} from "./commanders.js";
 export const SEASON_LENGTH_DAYS=45;
-export const BOSS_WINDOW_HOURS=48;
+export const BOSS_WINDOW_HOURS=72;
 export const BOSS_ROTATION_HOURS=6;
 export const BOSS_MAX_HITS=16;
 export const BOSS_WEAK_ORDER=["cav","archer","inf","spear","siege"] as const;
@@ -42,4 +42,13 @@ export function seasonRewardFor(rank:number,total:number):SeasonReward{
  if(rank<=Math.max(10,Math.ceil(total*.1)))return {label:"⭐ ۱۰٪ برتر",gold:800,emblems:1};
  if(rank<=Math.ceil(total*.5))return {label:"✔ ۵۰٪ برتر",gold:300,emblems:0};
  return {label:"شرکت‌کننده",gold:100,emblems:0};
+}
+
+export const SEASON_SCORE_WEIGHTS=Object.freeze({boss:0.70,kills:0.15,clanCaptures:0.15});
+export type CompetitiveMetrics=Readonly<{bossDamage:number;kills:number;clanCaptures:number}>;
+export function weightedSeasonScore(metrics:CompetitiveMetrics,maxima:CompetitiveMetrics):number{
+ const values=[metrics.bossDamage,metrics.kills,metrics.clanCaptures];const max=[maxima.bossDamage,maxima.kills,maxima.clanCaptures];
+ if(values.some(v=>!Number.isSafeInteger(v)||v<0)||max.some(v=>!Number.isSafeInteger(v)||v<0))throw new RangeError('invalid_season_metrics');
+ const ratio=(v:number,m:number)=>m>0?v/m:0;
+ return Math.round(700000*ratio(values[0]!,max[0]!)+150000*ratio(values[1]!,max[1]!)+150000*ratio(values[2]!,max[2]!));
 }
