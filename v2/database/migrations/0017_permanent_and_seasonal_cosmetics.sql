@@ -1,5 +1,7 @@
 ALTER TABLE accounts ADD COLUMN selected_avatar_code text REFERENCES base_avatar_catalog(code);
 ALTER TABLE season_memberships ADD COLUMN hero_skin_code text;
+ALTER TABLE accounts ALTER COLUMN selected_avatar_code SET DEFAULT 'shirazi-queen';
+UPDATE accounts SET selected_avatar_code='shirazi-queen' WHERE selected_avatar_code IS NULL;
 
 INSERT INTO item_definitions(code,name,category,scope,transfer_policy,metadata) VALUES
  ('hero-dragon','اژدهاسوار','hero_skin','seasonal','never','{"emoji":"🐉"}'),
