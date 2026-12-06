@@ -16,7 +16,7 @@ export class Api {
  send(recipientId:string,text:string){return this.request("/api/v2/chat/messages",{method:"POST",body:JSON.stringify({recipientId,text})})}
 
  gameState(){return this.request<GameState|null>("/api/v2/game/state")}
- battleAction(action:"attack"|"spy",targetX:number,targetY:number,troops:Record<string,number>,reference:string){return this.request<Record<string,unknown>>("/api/v2/battle/action",{method:"POST",body:JSON.stringify({action,targetX,targetY,troops,reference})})}
+ battleAction(action:"attack"|"spy",targetX:number,targetY:number,troops:Record<string,number>,reference:string,commanderCode?:string|null){return this.request<Record<string,unknown>>("/api/v2/battle/action",{method:"POST",body:JSON.stringify({action,targetX,targetY,troops,reference,commanderCode:commanderCode??null})})}
  battleReports(limit=20){return this.request<{reports:Array<{battle_id:string;report:Record<string,unknown>;created_at:string}>}>("/api/v2/battle/reports?limit="+limit)}
  map(x:number,y:number,radius=12){const p=new URLSearchParams({x:String(x),y:String(y),radius:String(radius)});return this.request<{center:{x:number;y:number};own:{x:number;y:number}|null;tiles:MapTile[]}>("/api/v2/map?"+p)}
  upgradeBuilding(buildingId:string,idempotencyKey:string){return this.request("/api/v2/buildings/upgrade",{method:"POST",body:JSON.stringify({buildingId,idempotencyKey})})}
