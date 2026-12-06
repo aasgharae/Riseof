@@ -67,3 +67,12 @@ describe("shared contracts and authoritative battle engine",()=>{
   expect(led.defence).toBe(plain.defence);
  });
 });
+
+describe("shared battle input validation",()=>{
+ it("rejects negative, fractional, unknown and oversized armies",()=>{
+  expect(()=>resolveAuthoritativeBattle({attacker:{swordsman:-1},defender:{},wallLevel:0,commanderCode:null,commanderLevel:null})).toThrow("invalid_army");
+  expect(()=>resolveAuthoritativeBattle({attacker:{swordsman:1.5},defender:{},wallLevel:0,commanderCode:null,commanderLevel:null})).toThrow("invalid_army");
+  expect(()=>resolveAuthoritativeBattle({attacker:{unknown:1} as never,defender:{},wallLevel:0,commanderCode:null,commanderLevel:null})).toThrow("invalid_army");
+  expect(()=>resolveAuthoritativeBattle({attacker:{swordsman:10000001},defender:{},wallLevel:0,commanderCode:null,commanderLevel:null})).toThrow("army_limit_exceeded");
+ });
+});
