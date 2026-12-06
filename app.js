@@ -1723,12 +1723,18 @@ async function claimServerLoot(){
 async function refreshOnlineMap(){
   try{
     try{
+      const synced=await syncOnlineProgress();
+      if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
+      reconcileOnlineArmy(synced?.leaderboard?.troops);
+    }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
+    await claimServerLoot();
+    // Fetch live marches after syncOnlineProgress: state hydration intentionally drops stale server rows.
+    try{
       const live=await ONLINE.api.marches();
       const serverRows=(live.marches||[]).map(m=>{
         const left=Math.max(0,Number(m.seconds_left)||0),returning=m.status==='returning';
         const distance=Math.hypot(Number(m.target_x)-Number(m.origin_x),Number(m.target_y)-Number(m.origin_y));
         const outboundTotal=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
-        // Return journeys travel from the target back to the origin; reverse both endpoints and route.
         const total=returning?Math.max(left,Math.ceil(distance/.12),45):outboundTotal;
         const route=Array.isArray(m.route)?(returning?[...m.route].reverse():m.route):[];
         return{id:m.id,serverManaged:true,cmd:m.command_id||null,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id||m.target_npc_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'هدف'):(m.attacker_name||'مهاجم')),
@@ -1740,12 +1746,6 @@ async function refreshOnlineMap(){
       save(S);
       if(cur==='attack')renderSheet();
     }catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
-    try{
-      const synced=await syncOnlineProgress();
-      if(Number.isFinite(Number(synced?.leaderboard?.kills)))S.kills=Math.max(Number(S.kills)||0,Number(synced.leaderboard.kills));
-      reconcileOnlineArmy(synced?.leaderboard?.troops);
-    }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
-    await claimServerLoot();
     const map=await ONLINE.api.map('main');
     if(Date.now()-serverNpcSyncAt>=60000)try{
       let npcData=await ONLINE.api.npcSettlements();
