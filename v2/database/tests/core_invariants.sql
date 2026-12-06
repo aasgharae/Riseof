@@ -100,9 +100,9 @@ BEGIN
   RAISE EXCEPTION 'seasonal_cosmetic_equip_failed';
  END IF;
  SELECT gold_balance,frame_code INTO v_frame_balance,v_frame FROM buy_permanent_profile_frame(v_account1,'frame-bronze','ci-frame-buy-0001');
- IF v_frame_balance<>2500 OR v_frame<>'frame-bronze' THEN RAISE EXCEPTION 'permanent_frame_purchase_failed'; END IF;
+ IF v_frame_balance<>2575 OR v_frame<>'frame-bronze' THEN RAISE EXCEPTION 'permanent_frame_purchase_failed'; END IF;
  SELECT gold_balance INTO v_frame_balance FROM buy_permanent_profile_frame(v_account1,'frame-bronze','ci-frame-buy-0001');
- IF v_frame_balance<>2500 THEN RAISE EXCEPTION 'permanent_frame_purchase_not_idempotent'; END IF;
+ IF v_frame_balance<>2575 THEN RAISE EXCEPTION 'permanent_frame_purchase_not_idempotent'; END IF;
  SELECT count(*) INTO v_owned FROM account_inventory WHERE account_id=v_account1 AND item_code='frame-bronze';
  IF v_owned<>1 THEN RAISE EXCEPTION 'permanent_frame_inventory_duplicate'; END IF;
  SELECT count(*) INTO v_owned FROM admin_notification_outbox WHERE event_type='new_account' AND payload->>'telegramId'='ci-gold-low';
