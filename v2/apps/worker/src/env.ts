@@ -1,0 +1,1 @@
+export interface Env { DATABASE_URL:string; BOT_TOKEN:string; APP_ENV:string; TELEGRAM_MAX_AUTH_AGE_SECONDS?:string }
