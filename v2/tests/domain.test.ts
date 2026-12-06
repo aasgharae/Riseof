@@ -40,3 +40,31 @@ describe("45-day season and boss",()=>{
  it("caps deterministic NPC boss contribution at sixteen hits",()=>{expect(deterministicNpcBossScore({id:"n",name:"N",color:"#000",power:100,k:1,h:1},1)).toBe(1600);expect(BOSS_MAX_HITS).toBe(16)});
  it("retains season reward tiers",()=>{expect(seasonRewardFor(1,100).gold).toBe(3000);expect(seasonRewardFor(10,100).emblems).toBe(2);expect(seasonRewardFor(11,200).gold).toBe(800);expect(seasonRewardFor(50,100).gold).toBe(300);expect(seasonRewardFor(90,100).gold).toBe(100)});
 });
+
+import {parseBattleCommand,isRecord,isSafeInteger} from "../packages/shared/src/contracts.js";
+import {resolveAuthoritativeBattle} from "../apps/worker/src/battle-engine.js";
+import {resolveBattle} from "../packages/shared/src/rules.js";
+describe("shared contracts and authoritative battle engine",()=>{
+ it("accepts only a minimal battle intent and strips client-supplied results",()=>{
+  const parsed=parseBattleCommand({targetX:12,targetY:18,commanderCode:null,idempotencyKey:"123e4567-e89b-12d3-a456-426614174000",attackerCasualties:{royal:999},resources:{food:0},shield:false});
+  expect(parsed).toEqual({targetX:12,targetY:18,commanderCode:null,idempotencyKey:"123e4567-e89b-12d3-a456-426614174000"});
+ });
+ it("rejects malformed or out-of-world commands",()=>{
+  expect(parseBattleCommand({targetX:-1,targetY:2,commanderCode:null,idempotencyKey:"123e4567-e89b-12d3-a456-426614174000"})).toBeNull();
+  expect(parseBattleCommand({targetX:2,targetY:2,commanderCode:42,idempotencyKey:"123e4567-e89b-12d3-a456-426614174000"})).toBeNull();
+  expect(isRecord([])).toBe(false);expect(isSafeInteger(1.2)).toBe(false);
+ });
+ it("uses the same shared formula for the worker and domain compatibility exports",()=>{
+  const attacker={royal:1200,knight:400,ram:30};
+  const defender={swordsman:700,archer:300};
+  const shared=resolveBattle(attacker,defender,8);
+  const worker=resolveAuthoritativeBattle({attacker,defender,wallLevel:8,commanderCode:null,commanderLevel:null});
+  expect(worker).toEqual(shared);
+ });
+ it("applies the server-loaded commander level, knight bonus and wall interaction",()=>{
+  const plain=resolveAuthoritativeBattle({attacker:{knight:1000},defender:{swordsman:700},wallLevel:12,commanderCode:null,commanderLevel:null});
+  const led=resolveAuthoritativeBattle({attacker:{knight:1000},defender:{swordsman:700},wallLevel:12,commanderCode:"lagerta",commanderLevel:5});
+  expect(led.attack).toBeGreaterThan(plain.attack);
+  expect(led.defence).toBe(plain.defence);
+ });
+});
