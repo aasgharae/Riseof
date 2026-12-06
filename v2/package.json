@@ -1,0 +1,8 @@
+{
+  "name": "rise-of-clans-v2",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {"typecheck":"tsc -b","test":"vitest run","dev":"wrangler dev --config apps/worker/wrangler.toml"},
+  "devDependencies": {"@cloudflare/workers-types":"^4.20261206.0","typescript":"^5.9.3","vitest":"^3.2.4","wrangler":"^4.45.0"}
+}
