@@ -3,7 +3,7 @@ DO $$
 DECLARE
  v_world uuid; v_season1 uuid; v_season2 uuid;
  v_account1 uuid; v_account2 uuid; v_account3 uuid;
- v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean;
+ v_membership uuid; v_gold bigint; v_credit bigint; v_count integer; v_message uuid; v_level integer; v_emblems integer; v_building_id uuid; v_queue uuid; v_target integer; v_complete timestamptz; v_troop_count bigint; v_active_membership uuid; v_before bigint; v_after bigint; v_member2 uuid; v_clan uuid; v_request uuid; v_balance bigint; v_added bigint; v_broken boolean; v_avatar text; v_frame text; v_frame_balance bigint; v_owned integer;
 BEGIN
  SELECT id INTO v_world FROM worlds WHERE slug='main';
  SELECT id INTO v_season1 FROM seasons WHERE world_id=v_world AND status='active';
@@ -64,6 +64,26 @@ BEGIN
  EXCEPTION WHEN raise_exception THEN
    IF SQLERRM='seasonal_item_wrongly_entered_permanent_inventory' THEN RAISE; END IF;
  END;
+
+ -- Permanent profile assets stay on the account; seasonal skins stay in this season only.
+ SELECT equip_base_avatar(v_account1,'sarbadar-king') INTO v_avatar;
+ IF v_avatar<>'sarbadar-king' THEN RAISE EXCEPTION 'base_avatar_equip_failed'; END IF;
+ PERFORM grant_season_cosmetic(v_active_membership,'hero-dragon');
+ PERFORM equip_seasonal_hero_skin(v_active_membership,'hero-dragon');
+ PERFORM grant_season_cosmetic(v_active_membership,'castle-gold');
+ PERFORM equip_seasonal_castle_skin(v_active_membership,'castle-gold');
+ IF (SELECT hero_skin_code FROM season_memberships WHERE id=v_active_membership)<>'hero-dragon'
+    OR (SELECT castle_skin_code FROM castles WHERE membership_id=v_active_membership)<>'castle-gold' THEN
+  RAISE EXCEPTION 'seasonal_cosmetic_equip_failed';
+ END IF;
+ SELECT gold_balance,frame_code INTO v_frame_balance,v_frame FROM buy_permanent_profile_frame(v_account1,'frame-bronze','ci-frame-buy-0001');
+ IF v_frame_balance<>2500 OR v_frame<>'frame-bronze' THEN RAISE EXCEPTION 'permanent_frame_purchase_failed'; END IF;
+ SELECT gold_balance INTO v_frame_balance FROM buy_permanent_profile_frame(v_account1,'frame-bronze','ci-frame-buy-0001');
+ IF v_frame_balance<>2500 THEN RAISE EXCEPTION 'permanent_frame_purchase_not_idempotent'; END IF;
+ SELECT count(*) INTO v_owned FROM account_inventory WHERE account_id=v_account1 AND item_code='frame-bronze';
+ IF v_owned<>1 THEN RAISE EXCEPTION 'permanent_frame_inventory_duplicate'; END IF;
+ SELECT count(*) INTO v_owned FROM admin_notification_outbox WHERE event_type='new_account' AND payload->>'telegramId'='ci-gold-low';
+ IF v_owned<>1 THEN RAISE EXCEPTION 'new_account_notification_missing'; END IF;
 
  -- Building upgrades are server-priced, idempotent and settled by the worker cron.
  SELECT id INTO v_active_membership FROM season_memberships WHERE account_id=v_account1 AND season_id=v_season2;
