@@ -277,6 +277,44 @@ export default {
         return new Response(await response.text(), { status: response.status, headers: { ...headers } });
       }
 
+      if (request.method === "POST" && [
+        "/api/v2/game/commands/speed",
+        "/api/v2/game/commands/cancel-training",
+        "/api/v2/game/shop/resource-pack"
+      ].includes(url.pathname)) {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_command_payload" }, 400);
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        try {
+          if (url.pathname.endsWith("/speed")) {
+            const queueKind = typeof body.queueKind === "string" ? body.queueKind : "";
+            const rows = await sql`SELECT speed_up_queues(${membershipId}::uuid,${queueKind},${requestId}) AS result`;
+            return json(rows[0]?.result ?? null);
+          }
+          if (url.pathname.endsWith("/cancel-training")) {
+            const queueIndex = Number(body.queueIndex);
+            if (!Number.isSafeInteger(queueIndex) || queueIndex < 0 || queueIndex > 19) return json({ error: "invalid_queue_index" }, 400);
+            const rows = await sql`SELECT cancel_training_queue(${membershipId}::uuid,${queueIndex},${requestId}) AS result`;
+            return json(rows[0]?.result ?? null);
+          }
+          const resource = typeof body.resource === "string" ? body.resource : "";
+          const amount = Number(body.amount);
+          if (!Number.isSafeInteger(amount)) return json({ error: "invalid_resource_pack" }, 400);
+          const rows = await sql`SELECT buy_resource_pack(${membershipId}::uuid,${resource},${amount},${requestId}) AS result`;
+          return json(rows[0]?.result ?? null, 201);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "game_command_failed";
+          const conflict = new Set(["insufficient_gold","no_active_queue","idempotency_key_reused",
+            "training_queue_not_found","invalid_resource_pack"]);
+          return json({ error: message }, conflict.has(message) ? 409 : 400);
+        }
+      }
+
       if (request.method === "POST" && url.pathname === "/api/v2/game/marches") {
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
