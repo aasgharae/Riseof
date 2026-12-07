@@ -17,9 +17,9 @@ DECLARE
   v_queue uuid;
   v_level integer;
 BEGIN
-  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999994','PvP Attacker')
+  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999989','PvP Attacker')
     RETURNING id INTO v_attacker_account;
-  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999993','PvP Defender')
+  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999988','PvP Defender')
     RETURNING id INTO v_defender_account;
   SELECT membership_id INTO v_attacker FROM join_active_season(v_attacker_account,'main');
   SELECT membership_id INTO v_defender FROM join_active_season(v_defender_account,'main');
