@@ -21,40 +21,43 @@ const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42'
 const WORLD_TILE_PX=30; // پیکسل کنواس برای هر تایل در زوم ۱
 
 function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=false){
-  const s=Math.max(15,size),r=s*.5;
-  const flags=[
-    {cloth:'#25272d',ink:'#f2ead7',mark:'☠'},
-    {cloth:'#39804f',ink:'#f4e8c9',mark:'🦁'},
-    {cloth:'#347da8',ink:'#eef6ff',mark:'🦅'},
-    {cloth:'#d5aa28',ink:'#34250d',mark:'☾'},
-    {cloth:'#8a603d',ink:'#f7e6c5',mark:'☀'}
+  const s=Math.max(18,size),r=s*.5;
+  const tribes=[
+    {cloth:'#17191d',edge:'#8b8b91',ink:'#f5ead4',mark:'☠',roof:'#24262b',wood:'#3c3028',accent:'#b8b3a5'},
+    {cloth:'#277448',edge:'#8acb87',ink:'#f4e8c9',mark:'♌',roof:'#397f4c',wood:'#65452b',accent:'#d7b76b'},
+    {cloth:'#246a9d',edge:'#8dc9ef',ink:'#eef6ff',mark:'🦅',roof:'#347da8',wood:'#5c4936',accent:'#c8dff0'},
+    {cloth:'#d5aa28',edge:'#ffe38a',ink:'#34250d',mark:'☾',roof:'#c49a28',wood:'#71512b',accent:'#fff0a8'},
+    {cloth:'#815638',edge:'#d0a578',ink:'#f7e6c5',mark:'☀',roof:'#93633e',wood:'#4d3427',accent:'#e5bd75'}
   ];
-  const tribe=((Number(type)||0)%flags.length+flags.length)%flags.length;
-  const flag=flags[tribe];
+  const f=tribes[((Number(type)||0)%5+5)%5];
   c.save();c.translate(x,y);
-  c.shadowColor='rgba(0,0,0,.55)';c.shadowBlur=Math.max(2,s*.12);
-  c.fillStyle='rgba(0,0,0,.34)';c.beginPath();c.ellipse(0,r*.62,r*.94,r*.27,0,0,Math.PI*2);c.fill();
-  c.shadowBlur=0;c.lineJoin='round';c.lineCap='round';
-  // چادر مخروطی با رنگ اختصاصی هر دودمان
-  c.beginPath();c.moveTo(-r*.94,r*.43);c.quadraticCurveTo(-r*.78,-r*.22,0,-r*1.02);c.quadraticCurveTo(r*.78,-r*.22,r*.94,r*.43);c.closePath();
-  c.fillStyle=color;c.fill();c.strokeStyle='rgba(20,18,16,.9)';c.lineWidth=Math.max(1.2,s*.065);c.stroke();
-  c.beginPath();c.moveTo(0,-r*.98);c.lineTo(0,r*.42);c.strokeStyle='rgba(245,224,185,.48)';c.lineWidth=Math.max(1,s*.035);c.stroke();
-  c.beginPath();c.moveTo(-r*.24,r*.43);c.quadraticCurveTo(-r*.2,-r*.02,0,-r*.38);c.quadraticCurveTo(r*.2,-r*.02,r*.24,r*.43);c.closePath();
-  c.fillStyle='rgba(20,16,14,.78)';c.fill();c.strokeStyle='rgba(245,224,185,.58)';c.lineWidth=Math.max(1,s*.035);c.stroke();
-  // تیرک و پرچم اختصاصی پنج دودمان تاریخی
-  const px=r*.67,top=-r*1.32;
-  c.beginPath();c.moveTo(px,r*.22);c.lineTo(px,top);c.strokeStyle='#d9c7a4';c.lineWidth=Math.max(1.3,s*.055);c.stroke();
-  c.beginPath();c.moveTo(px,top);c.lineTo(px+r*.72,top+r*.2);c.lineTo(px,top+r*.48);c.closePath();
-  c.fillStyle=flag.cloth;c.fill();c.strokeStyle='rgba(15,12,10,.9)';c.lineWidth=Math.max(1,s*.035);c.stroke();
-  const fx=px+r*.23,fy=top+r*.23;
-  c.textAlign='center';c.textBaseline='middle';c.fillStyle=flag.ink;
-  c.font=`bold ${Math.max(9,r*.34)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-  c.fillText(flag.mark,fx,fy);
-  if(owned){
-    c.beginPath();c.arc(-r*.67,-r*.55,Math.max(3,r*.22),0,Math.PI*2);
-    c.fillStyle='#e6c46a';c.fill();c.strokeStyle='#352715';c.lineWidth=Math.max(1,s*.045);c.stroke();
-    c.fillStyle='#2d2114';c.font='bold '+Math.max(7,r*.24)+'px sans-serif';c.fillText('♛',-r*.67,-r*.55);
+  c.fillStyle='rgba(0,0,0,.36)';c.beginPath();c.ellipse(0,r*.68,r*1.35,r*.34,0,0,Math.PI*2);c.fill();
+  // Defensive ring / palisade base
+  c.fillStyle=f.wood;c.strokeStyle='rgba(18,15,12,.9)';c.lineWidth=Math.max(1,s*.045);
+  c.beginPath();c.moveTo(-r*1.18,r*.42);c.lineTo(-r*1.05,-r*.18);c.lineTo(-r*.8,-r*.18);c.lineTo(-r*.65,r*.42);c.lineTo(-r*.5,-r*.26);c.lineTo(-r*.25,r*.42);c.lineTo(0,-r*.3);c.lineTo(r*.25,r*.42);c.lineTo(r*.5,-r*.26);c.lineTo(r*.65,r*.42);c.lineTo(r*.8,-r*.18);c.lineTo(r*1.05,-r*.18);c.lineTo(r*1.18,r*.42);c.closePath();c.fill();c.stroke();
+  // Three dimensional main war tent / command pavilion
+  const g=c.createLinearGradient(-r,-r, r,r);g.addColorStop(0,f.edge);g.addColorStop(.24,f.roof);g.addColorStop(1,f.cloth);
+  c.fillStyle=g;c.beginPath();c.moveTo(-r*.98,r*.43);c.lineTo(-r*.78,-r*.22);c.lineTo(-r*.12,-r*1.04);c.lineTo(r*.76,-r*.24);c.lineTo(r*.98,r*.43);c.closePath();c.fill();
+  c.strokeStyle='rgba(12,12,12,.9)';c.lineWidth=Math.max(1.2,s*.06);c.stroke();
+  c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.moveTo(-r*.12,-r*1.04);c.lineTo(r*.76,-r*.24);c.lineTo(r*.98,r*.43);c.lineTo(r*.12,r*.43);c.closePath();c.fill();
+  c.strokeStyle='rgba(255,235,195,.4)';c.lineWidth=Math.max(1,s*.025);c.beginPath();c.moveTo(-r*.12,-r*1.0);c.lineTo(-r*.12,r*.4);c.stroke();
+  // central gate and warm-lit entrance
+  c.fillStyle='#17120e';c.beginPath();c.moveTo(-r*.25,r*.43);c.lineTo(-r*.25,-r*.02);c.quadraticCurveTo(0,-r*.48,r*.25,-r*.02);c.lineTo(r*.25,r*.43);c.closePath();c.fill();
+  c.fillStyle='rgba(255,190,85,.28)';c.beginPath();c.ellipse(0,r*.25,r*.2,r*.12,0,0,7);c.fill();
+  // faction-specific insignia medallion
+  c.fillStyle=f.edge;c.beginPath();c.arc(0,-r*.36,r*.23,0,Math.PI*2);c.fill();
+  c.strokeStyle=f.wood;c.lineWidth=Math.max(1,s*.035);c.stroke();
+  c.fillStyle=f.ink;c.font=`bold ${Math.max(10,r*.36)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  c.textAlign='center';c.textBaseline='middle';c.fillText(f.mark,0,-r*.35);
+  // twin standards and moving pennants
+  for(const side of[-1,1]){
+    const px=side*r*.88,top=-r*1.18;
+    c.strokeStyle='#d8c49c';c.lineWidth=Math.max(1.3,s*.045);c.beginPath();c.moveTo(px,r*.18);c.lineTo(px,top);c.stroke();
+    c.fillStyle=f.cloth;c.beginPath();c.moveTo(px,top);c.lineTo(px+side*r*.5,top+r*.16+Math.sin(time*3+side)*r*.04);c.lineTo(px,top+r*.48);c.closePath();c.fill();
+    c.strokeStyle=f.edge;c.lineWidth=Math.max(.7,s*.018);c.stroke();
   }
+  // owner crest
+  if(owned){c.fillStyle='#f2d16d';c.beginPath();c.arc(-r*.72,-r*.65,r*.22,0,7);c.fill();c.fillStyle='#3a2915';c.font='bold '+Math.max(8,r*.25)+'px sans-serif';c.fillText('♛',-r*.72,-r*.65);}
   c.restore();
 }
 // مختصات رویداد pointer برحسب CSS pixel هستند، اما Canvas با DPR=2 رسم می‌شود.
@@ -402,7 +405,7 @@ export class Renderer{
       if(px<-120||px>W+120||py<-120||py>H+120)continue;
       const color='#65c9ff';
       if(near){
-        const skin=castleSkinById(player.castleSkinId);drawCastle(c,px,py,ppu*1.58,skin?.colors?.roof||color,this.t,0,Math.max(1,player.level||1),skin?.colors||null);
+        const skin=castleSkinById(player.castleSkinId);drawCastle(c,px,py,ppu*1.58,skin?.colors?.roof||color,this.t,0,Math.max(1,player.level||1),skin||null);
         if(player.clanId){
           const fy=py-ppu*1.72,bw=Math.max(24,Math.min(34,ppu*1.05)),bh=Math.max(20,Math.min(26,ppu*.78));
           c.fillStyle=player.clanColor||'#d4af37';c.beginPath();c.roundRect(px-bw/2,fy-bh/2,bw,bh,5);c.fill();
@@ -422,7 +425,7 @@ export class Renderer{
       const[hx,hy]=scr(this.S.homePos.x,this.S.homePos.y);
       const keepLv=this.S.buildings.find(b=>b.type==='keep')?.level||1;
       if(near){
-        drawCastle(c,hx,hy,ppu*1.5,(castleSkinById(this.S.profile?.castleSkinId)?.colors?.roof)||'#ffd166',this.t,0,keepLv,castleSkinById(this.S.profile?.castleSkinId)?.colors||null);
+        drawCastle(c,hx,hy,ppu*1.5,(castleSkinById(this.S.profile?.castleSkinId)?.colors?.roof)||'#ffd166',this.t,0,keepLv,castleSkinById(this.S.profile?.castleSkinId)||null);
         if(this.myClanIdentity){
           const fy=hy-ppu*1.72,bw=Math.max(24,Math.min(34,ppu*1.05)),bh=Math.max(20,Math.min(26,ppu*.78));
           c.fillStyle=this.myClanIdentity.color||'#d4af37';c.beginPath();c.roundRect(hx-bw/2,fy-bh/2,bw,bh,5);c.fill();
