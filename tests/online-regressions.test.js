@@ -101,9 +101,10 @@ test('online leaderboard sync validates and stores real-player troop power and m
 });
 
 test('leaderboard power includes troops at home, on marches, and in camps',()=>{
-  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/export function ownedArmy/);
-  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/for\(const march of S\.marches\|\|\[\]\)if\(!march\.incoming\)add\(march\.army\)/);
-  assert.match(fs.readFileSync(new URL('../leaderboard.js',import.meta.url),'utf8'),/for\(const camp of S\.camps\|\|\[\]\)add\(camp\.army\)/);
+  const leaderboard=fs.readFileSync(new URL('../frontend-ts/src/leaderboard.ts',import.meta.url),'utf8');
+  assert.match(leaderboard,/function ownedArmy/);
+  assert.match(leaderboard,/for\(const march of state\.marches\|\|\[\]\)if\(!march\.incoming\)add\(march\.army\)/);
+  assert.match(leaderboard,/for\(const camp of state\.camps\|\|\[\]\)add\(camp\.army\)/);
 });
 
 test('social clan lifecycle has atomic owner transfer and disband actions',()=>{
