@@ -1,0 +1,54 @@
+name: Prepare isolated RISE v2 database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout v2 branch
+        uses: actions/checkout@v4
+        with:
+          ref: rebuild-v2
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Verify database is fresh
+        working-directory: v2
+        env:
+          DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Missing GitHub Actions secret V2_DATABASE_URL."
+            exit 1
+          fi
+          EXISTS=$(psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE')")
+          if [ "$EXISTS" = "t" ]; then
+            echo "The target database is not empty. Refusing to run initial v2 migrations against an existing database."
+            exit 1
+          fi
+
+      - name: Apply v2 migrations in filename order
+        working-directory: v2
+        env:
+          DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          migrations=(database/migrations/*.sql)
+          if [ ${#migrations[@]} -eq 0 ]; then
+            echo "No v2 migration files found."
+            exit 1
+          fi
+          for migration in "${migrations[@]}"; do
+            echo "Applying $migration"
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$migration"
+          done
