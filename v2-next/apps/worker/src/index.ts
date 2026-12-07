@@ -269,7 +269,7 @@ export default {
         }
       }
 
-      const clanActionMatch = url.pathname.match(/^\\/api\\/v2\\/social\\/clans\\/([0-9a-f-]{36})\\/(request|approve|reject|leave|kick|transfer|disband|customize|invite)$/i);
+      const clanActionMatch = url.pathname.match(/^\/api\/v2\/social\/clans\/([0-9a-f-]{36})\/(request|approve|reject|leave|kick|transfer|disband|customize|invite)$/i);
       if (clanActionMatch && request.method === "POST") {
         const clanId = clanActionMatch[1]!;
         const action = clanActionMatch[2]!.toLowerCase();
