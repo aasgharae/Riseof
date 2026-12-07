@@ -26,7 +26,7 @@ export function createCombatRules(config:CombatConfig){
  function armyCount(troops:Army):number{let count=0;for(const id in troops)count+=troops[id]||0;return count;}
  function genGarrison(level:number,rng:()=>number):Army{
   const maxUnlock=Math.max(1,Math.min(24,level+2));
-  const available=Object.keys(config.troops).filter(id=>config.troops[id].unlock<=maxUnlock&&id!=="spy");
+  const available=Object.keys(config.troops).filter(id=>{const troop=config.troops[id];return !!troop&&troop.unlock<=maxUnlock&&id!=="spy";});
   const typeCount=Math.min(available.length,2+Math.floor(rng()*3));
   const pool=[...available],picks:string[]=[];
   while(picks.length<typeCount){const picked=pool.splice(Math.floor(rng()*pool.length),1)[0];if(picked)picks.push(picked);}
@@ -36,7 +36,8 @@ export function createCombatRules(config:CombatConfig){
    const last=index===picks.length-1;
    const power=last?remaining:Math.max(1,Math.floor(remaining*(0.3+rng()*0.3)));
    remaining-=power;
-   garrison[id]=Math.max(1,Math.round(power/config.troops[id].power));
+   const troop=config.troops[id];if(!troop)return;
+   garrison[id]=Math.max(1,Math.round(power/troop.power));
   });
   return garrison;
  }
@@ -58,7 +59,7 @@ export function createCombatRules(config:CombatConfig){
   return multiplier>0?damp(multiplier,config.counterStrength):1;
  }
  function troopMultVs(troopId:string,army:Army):number{
-  const shares=classShares(army),cls=config.troopClass[troopId];let multiplier=0,total=0;
+  const shares=classShares(army),cls=config.troopClass[troopId];if(!cls)return 1;let multiplier=0,total=0;
   for(const y in shares){const share=shares[y as keyof typeof shares];multiplier+=share*(config.counter[cls]?.[y]||0);total+=share;}
   return total>0?damp(multiplier,config.counterStrength):1;
  }
@@ -74,7 +75,7 @@ export function createCombatRules(config:CombatConfig){
  }
  function battle(attacker:Army,defender:BattleDef,wall=0,wallK=15,mods:BattleMods={}){
   const defenderArmy=defender.army||{};let attackRaw=0;
-  for(const id in attacker){const troop=config.troops[id],cls=config.troopClass[id];if(!troop||cls==="spy")continue;attackRaw+=attacker[id]*troop.power*(mods.cls?.[cls]||1);}
+  for(const id in attacker){const troop=config.troops[id],cls=config.troopClass[id];if(!troop||!cls||cls==="spy")continue;attackRaw+=(attacker[id]||0)*troop.power*(mods.cls?.[cls]||1);}
   attackRaw*=mods.atk||1;
   if(mods.weakTo&&mods.weakPenalty){const shares=classShares(defenderArmy),exposed=shares[mods.weakTo as keyof typeof shares]||0;attackRaw*=1-Math.min(0.45,mods.weakPenalty*exposed);}
   if((attacker.royal||0)>0)attackRaw*=1.15;else if((attacker.knight||0)>0)attackRaw*=1.1;
@@ -97,9 +98,9 @@ export function createCombatRules(config:CombatConfig){
  const marginFactor=(ratio:number):number=>Math.min(1,Math.max(0,(ratio-1.02)/1.0));
  function carryLimit(want:Record<string,number>,survivors:number,bonus=0){
   const cap=Math.floor(Math.max(1,survivors)*config.carryPerUnit*(1+bonus));let total=0;
-  for(const resource in want)total+=want[resource];
+  for(const resource in want)total+=want[resource]||0;
   const scale=total>cap?cap/total:1,loot:Record<string,number>={};
-  for(const resource in want)loot[resource]=Math.floor(want[resource]*scale);
+  for(const resource in want)loot[resource]=Math.floor((want[resource]||0)*scale);
   return{loot,cap,want:total,capped:total>cap};
  }
  return{armyPower,armyCount,genGarrison,classShares,counterMult,troopMultVs,bestCounters,battle,resolveAttack,marginFactor,carryLimit};
