@@ -1,0 +1,77 @@
+-- V2 owner/admin authority. Chat content is intentionally NOT stored in PostgreSQL.
+BEGIN;
+
+CREATE TABLE game_admins (
+  telegram_id text PRIMARY KEY CHECK (telegram_id ~ '^[0-9]{5,20}$'),
+  added_by text NOT NULL CHECK (added_by ~ '^[0-9]{5,20}$'),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE admin_audit_log (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor_telegram_id text NOT NULL,
+  action text NOT NULL CHECK (length(action) BETWEEN 2 AND 64),
+  target_membership_id uuid REFERENCES season_memberships(id) ON DELETE SET NULL,
+  details jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX admin_audit_recent_idx ON admin_audit_log(created_at DESC);
+
+CREATE TABLE seasonal_profiles (
+  membership_id uuid PRIMARY KEY REFERENCES season_memberships(id) ON DELETE CASCADE,
+  avatar_id text NOT NULL DEFAULT 'base-warrior-f',
+  castle_skin_id text NOT NULL DEFAULT 'castle-royal',
+  profile_frame_id text NOT NULL DEFAULT 'frame-default',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE commander_catalog (
+  code text PRIMARY KEY,
+  name text NOT NULL,
+  attack_bonus numeric NOT NULL DEFAULT 0 CHECK (attack_bonus BETWEEN -0.5 AND 2),
+  defense_bonus numeric NOT NULL DEFAULT 0 CHECK (defense_bonus BETWEEN -0.5 AND 2),
+  speed_bonus numeric NOT NULL DEFAULT 0 CHECK (speed_bonus BETWEEN 0 AND 2),
+  wall_ignore numeric NOT NULL DEFAULT 0 CHECK (wall_ignore BETWEEN 0 AND 0.9),
+  loss_multiplier numeric NOT NULL DEFAULT 1 CHECK (loss_multiplier BETWEEN 0.1 AND 2),
+  enabled boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE seasonal_commanders (
+  membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
+  commander_code text NOT NULL REFERENCES commander_catalog(code),
+  level integer NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 30),
+  is_unlocked boolean NOT NULL DEFAULT false,
+  is_active boolean NOT NULL DEFAULT false,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(membership_id,commander_code)
+);
+CREATE UNIQUE INDEX seasonal_one_active_commander
+  ON seasonal_commanders(membership_id) WHERE is_active=true;
+
+INSERT INTO commander_catalog(code,name,attack_bonus,defense_bonus,speed_bonus,wall_ignore,loss_multiplier) VALUES
+ ('lagertha','لاگرتا',0.16,0.12,0.08,0.04,0.94),
+ ('ardashir','اردشیر',0.12,0.18,0.02,0.10,0.95),
+ ('babak','بابک',0.18,0.08,0.04,0.06,0.96),
+ ('pourandokht','پوراندخت',0.08,0.18,0.06,0.02,0.92),
+ ('rostam','رستم',0.22,0.05,0.00,0.00,1.02),
+ ('shirin','شیرین',0.06,0.16,0.10,0.02,0.90),
+ ('bahram','بهرام',0.14,0.10,0.12,0.00,0.98),
+ ('atossa','آتوسا',0.10,0.14,0.06,0.08,0.93),
+ ('surena','سورنا',0.18,0.06,0.14,0.04,0.98),
+ ('arzang','ارژنگ',0.12,0.12,0.02,0.12,0.96),
+ ('gordafarid','گردآفرید',0.14,0.14,0.08,0.00,0.90),
+ ('mihran','مهران',0.10,0.16,0.04,0.06,0.94)
+ON CONFLICT(code) DO NOTHING;
+
+INSERT INTO seasonal_profiles(membership_id)
+SELECT id FROM season_memberships
+ON CONFLICT(membership_id) DO NOTHING;
+
+INSERT INTO seasonal_commanders(membership_id,commander_code,level,is_unlocked,is_active)
+SELECT sm.id,cc.code,1,
+       cc.code IN ('lagertha','ardashir','babak'),
+       cc.code='ardashir'
+FROM season_memberships sm CROSS JOIN commander_catalog cc
+ON CONFLICT(membership_id,commander_code) DO NOTHING;
+
+COMMIT;
