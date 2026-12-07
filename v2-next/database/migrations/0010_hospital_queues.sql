@@ -62,6 +62,8 @@ DECLARE
 BEGIN
   IF p_queue_index<0 OR p_queue_index>19 THEN RAISE EXCEPTION 'invalid_queue_index'; END IF;
   IF p_idempotency_key !~ '^[A-Za-z0-9:_-]{8,128}$' THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
+  PERFORM 1 FROM season_memberships WHERE id=p_membership AND is_npc=false FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'membership_not_found'; END IF;
   v_hash:=md5('cancel-healing:'||p_queue_index::text);
   INSERT INTO command_idempotency(actor_membership_id,command_scope,idempotency_key,request_hash)
     VALUES(p_membership,'cancel_healing',p_idempotency_key,v_hash)
