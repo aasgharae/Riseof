@@ -10,6 +10,44 @@
 </head>
 <body>
   <main id="app"><div class="loading">در حال آماده‌سازی امپراتوری…</div></main>
+  <script>
+    (() => {
+      const report = (title, detail) => {
+        const app = document.getElementById("app");
+        if (!app) return;
+        const box = document.createElement("section");
+        box.setAttribute("dir", "rtl");
+        box.style.cssText = "margin:16px;padding:18px;border:1px solid #b98d48;border-radius:14px;background:#172333;color:#f4f0e7;font:14px/1.9 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere";
+        const heading = document.createElement("b");
+        heading.textContent = title;
+        heading.style.cssText = "display:block;color:#ffd47c;font-size:16px;margin-bottom:8px";
+        const body = document.createElement("div");
+        body.textContent = detail || "جزئیات خطا توسط مرورگر ارائه نشد.";
+        box.append(heading, body);
+        app.replaceChildren(box);
+        console.error("[RISE startup diagnostic]", title, detail);
+      };
+      window.addEventListener("error", event => {
+        const target = event.target;
+        if (target && target !== window) {
+          const resource = target.src || target.href || target.tagName || "منبع ناشناس";
+          report("بارگذاری فایل بازی ناموفق بود", String(resource));
+          return;
+        }
+        report("خطای اجرای بازی", [event.message, event.filename, event.lineno ? "خط " + event.lineno : ""].filter(Boolean).join("\n"));
+      }, true);
+      window.addEventListener("unhandledrejection", event => {
+        const reason = event.reason;
+        report("خطای پیش‌بینی‌نشده در راه‌اندازی", reason && (reason.stack || reason.message) ? String(reason.stack || reason.message) : String(reason));
+      });
+      window.setTimeout(() => {
+        const app = document.getElementById("app");
+        if (app && app.querySelector(".loading")) {
+          report("فایل اصلی بازی اجرا نشد", "صفحه HTML باز شده، اما برنامه اصلی پس از ۱۲ ثانیه اجرا نشده است. احتمال مشکل در دریافت فایل JavaScript یا کش مرورگر وجود دارد.");
+        }
+      }, 12000);
+    })();
+  </script>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
