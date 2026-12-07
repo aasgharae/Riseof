@@ -399,7 +399,7 @@ BEGIN
  WHERE sm.id=p_membership FOR UPDATE OF sm;
  IF NOT FOUND THEN RAISE EXCEPTION 'active_membership_required'; END IF;
  IF EXISTS(SELECT 1 FROM seasonal_shop_purchases WHERE membership_id=p_membership AND reference_key=p_reference) THEN
-  IF (SELECT item_code FROM seasonal_shop_purchases WHERE membership_id=p_membership AND reference_key=p_reference)<>p_item_code
+  IF (SELECT sp.item_code FROM seasonal_shop_purchases sp WHERE sp.membership_id=p_membership AND sp.reference_key=p_reference)<>p_item_code
    THEN RAISE EXCEPTION 'seasonal_shop_idempotency_conflict'; END IF;
   SELECT balance INTO v_balance FROM seasonal_shop_wallets WHERE membership_id=p_membership;
   RETURN QUERY SELECT COALESCE(v_balance,0),p_item_code,1;RETURN;
@@ -408,11 +408,11 @@ BEGIN
  JOIN item_definitions d ON d.code=c.item_code AND d.scope='seasonal' AND d.category IN('hero_skin','castle_skin')
  WHERE c.item_code=p_item_code AND c.enabled;
  IF NOT FOUND THEN RAISE EXCEPTION 'seasonal_shop_item_not_found'; END IF;
- IF EXISTS(SELECT 1 FROM season_inventory WHERE membership_id=p_membership AND item_code=p_item_code) THEN
+ IF EXISTS(SELECT 1 FROM season_inventory si WHERE si.membership_id=p_membership AND si.item_code=p_item_code) THEN
   RAISE EXCEPTION 'seasonal_item_already_owned';
  END IF;
  v_week:=date_trunc('week',now() AT TIME ZONE 'UTC')::date;
- IF (SELECT count(*) FROM seasonal_shop_purchases WHERE membership_id=p_membership AND item_code=p_item_code AND week_start=v_week)>=v_limit THEN
+ IF (SELECT count(*) FROM seasonal_shop_purchases sp WHERE sp.membership_id=p_membership AND sp.item_code=p_item_code AND sp.week_start=v_week)>=v_limit THEN
   RAISE EXCEPTION 'seasonal_shop_weekly_limit';
  END IF;
  v_balance:=grant_seasonal_shop_tokens(p_membership,-v_cost,'seasonal_shop_purchase','shop:'||p_membership::text||':'||p_reference);
