@@ -11,7 +11,8 @@ const factionColors:Record<string,string>={"siah-jamegan":"#252b31",daylamian:"#
 const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 type Deco={x:number;y:number;s:number;k:number;v:number};
-let cachedTerrain:ReturnType<typeof makeTerrain>|null=null;\nfunction makeTerrain(){
+let cachedTerrain:ReturnType<typeof makeTerrain>|null=null;
+function makeTerrain(){
  const canvas=document.createElement("canvas");canvas.width=WORLD_W;canvas.height=WORLD_H;
  const c=canvas.getContext("2d");if(!c)throw new Error("ساخت بافت زمین ناموفق بود");
  const img=c.createImageData(WORLD_W,WORLD_H),d=img.data,n1=makeNoise(1337),n2=makeNoise(9127),n3=makeNoise(77);
