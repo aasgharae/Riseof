@@ -242,7 +242,11 @@ BEGIN
  SELECT account_id,display_name INTO v_target_account,v_target_name FROM season_memberships WHERE id=v_target;
  PERFORM break_seasonal_shield(p_attacker);
  SELECT expires_at INTO v_shield FROM seasonal_shields WHERE membership_id=v_target FOR UPDATE;
- IF v_shield>v_now THEN RAISE EXCEPTION 'target_protected'; END IF;
+ IF v_shield>v_now THEN
+  v_result:=jsonb_build_object('status','target_protected','targetShieldExpiresAt',v_shield,'attackerShieldBroken',true);
+  INSERT INTO camp_ambush_requests(attacker_membership_id,reference_key,result) VALUES(p_attacker,p_reference,v_result);
+  RETURN v_result;
+ END IF;
  IF p_commander_code IS NOT NULL THEN
   SELECT sc.level,cd.definition INTO v_level,v_commander FROM seasonal_commanders sc
    JOIN commander_definitions cd ON cd.code=sc.commander_code AND cd.enabled
