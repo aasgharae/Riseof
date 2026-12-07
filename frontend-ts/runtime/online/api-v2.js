@@ -54,7 +54,7 @@ export function createRiseV2Api(baseUrl) {
       post("/api/v2/game/marches", { world, targetNpcId, troops, commanderCode, requestId: crypto.randomUUID() }),
     collect: (world = "main") => post("/api/v2/game/resources/settle", { world }),
     upgrade: (buildingId, world = "main") => post("/api/v2/game/commands/upgrade", {
-      world, buildingCode: String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
+      world, queueKind: "building", buildingCode: String(buildingId).replace(/-\d+$/, ""),
     }),
     train: (troopId, count, _barracksId = "bar-1", world = "main", instant = false) =>
       post("/api/v2/game/commands/train", {
