@@ -52,12 +52,10 @@ export function createRiseV2Api(baseUrl) {
     upgrade: (buildingId, world = "main") => post("/api/v2/game/commands/upgrade", {
       world, buildingCode: String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
     }),
-    train: (troopId, count, _barracksId = "bar-1", world = "main", instant = false) => {
-      if (instant) throw new Error("instant_training_not_available_yet");
-      return post("/api/v2/game/commands/train", {
-        world, troopCode: troopId, quantity: count, requestId: crypto.randomUUID()
-      });
-    },
+    train: (troopId, count, _barracksId = "bar-1", world = "main", instant = false) =>
+      post("/api/v2/game/commands/train", {
+        world, troopCode: troopId, quantity: count, instant: !!instant, requestId: crypto.randomUUID()
+      }),
     speedUpgrade: (buildingId, world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "building", buildingCode: String(buildingId).replace(/-\\d+$/, ""),
       requestId: crypto.randomUUID()
