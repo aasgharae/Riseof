@@ -393,7 +393,8 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    if(!memberships[0]?.season_id)return json({error:"active_membership_required"},409);
    const rows=await sql`SELECT * FROM list_weekly_leaderboard(${memberships[0].world_id}::uuid,${memberships[0].season_id}::uuid,
     date_trunc('week',now() AT TIME ZONE 'UTC')::date,${limit})`;
-   return json({weekStart:await sql`SELECT date_trunc('week',now() AT TIME ZONE 'UTC')::date AS week_start`,players:rows});
+   const week=await sql`SELECT date_trunc('week',now() AT TIME ZONE 'UTC')::date AS week_start`;
+   return json({weekStart:week[0]?.week_start??null,players:rows});
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/clans"){
    const rows=await sql`SELECT c.id,c.name,c.tag,c.leader_membership_id,count(cm.membership_id)::integer AS member_count,
