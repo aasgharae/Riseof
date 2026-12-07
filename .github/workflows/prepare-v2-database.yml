@@ -29,9 +29,9 @@ jobs:
             echo "Missing GitHub Actions secret V2_DATABASE_URL."
             exit 1
           fi
-          EXISTS=$(psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.accounts') IS NOT NULL")
+          EXISTS=$(psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE')")
           if [ "$EXISTS" = "t" ]; then
-            echo "The target database already contains the v2 accounts table. Refusing to rerun initial migrations."
+            echo "The target database is not empty. Refusing to run initial v2 migrations against an existing database."
             exit 1
           fi
 
