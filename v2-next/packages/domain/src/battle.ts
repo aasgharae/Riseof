@@ -154,3 +154,22 @@ export function marchDurationSeconds(
   }
   return Math.max(options.minSeconds ?? 30, Math.min(options.maxSeconds ?? 86400, Math.ceil(distance / speed)));
 }
+
+export function resolveClash(attacking: Army, defending: Army, options: {
+  wallLevel?: number;
+  attackerMods?: BattleModifiers;
+  defenderMods?: BattleModifiers;
+  attackerCounter?: number;
+  defenderCounter?: number;
+} = {}): BattleResult {
+  const attacker = cleanArmy(attacking);
+  const defender = cleanArmy(defending);
+  const attackerSpies = Number(attacker.spy) || 0;
+  const defenderSpies = Number(defender.spy) || 0;
+  delete attacker.spy;
+  delete defender.spy;
+  const result = resolvePlayerBattle(attacker, defender, options);
+  if (attackerSpies > 0) result.attackerSurvivors.spy = attackerSpies;
+  if (defenderSpies > 0) result.defenderSurvivors.spy = defenderSpies;
+  return result;
+}
