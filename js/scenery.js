@@ -81,6 +81,18 @@ function peak(c,x,y,s,pal,snow){
   const r1x=ax-s*0.08,r1y=ay+s*0.4,r2x=ax+s*0.03,r2y=ay+s*0.68;
   poly(c,[ax,ay,x-bw,y,mx,y,r2x,r2y,r1x,r1y],pal.lit);
   poly(c,[ax,ay,r1x,r1y,r2x,r2y,mx,y,x+bw,y],pal.dark);
+  // Fine rock strata follow each mountain face; clipped to the silhouette.
+  c.save();c.beginPath();c.moveTo(ax,ay);c.lineTo(x-bw,y);c.lineTo(x+bw,y);c.closePath();c.clip();
+  for(let band=0;band<4;band++){
+    const yy=ay+s*(.34+band*.17);
+    c.strokeStyle=band%2?'rgba(255,244,218,.13)':'rgba(38,34,29,.16)';
+    c.lineWidth=Math.max(.7,s*.018);c.beginPath();
+    c.moveTo(x-s*(.72-band*.07),yy+s*.05);
+    c.quadraticCurveTo(x-s*.18,yy-s*.12,x+s*(.7-band*.05),yy+s*.1);c.stroke();
+  }
+  c.strokeStyle='rgba(255,255,255,.13)';c.lineWidth=Math.max(.7,s*.02);
+  c.beginPath();c.moveTo(ax-s*.025,ay+s*.12);c.lineTo(x-s*.48,y-s*.08);c.stroke();
+  c.restore();
   c.strokeStyle='rgba(0,0,0,.16)';c.lineWidth=Math.max(1,s*0.03);
   c.beginPath();c.moveTo(r1x,r1y);c.lineTo(x-bw*0.35,y);c.moveTo(r2x,r2y);c.lineTo(x+bw*0.3,y);c.stroke();
   if(snow){
