@@ -600,7 +600,7 @@ BEGIN
   IF NOT FOUND THEN
     SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue_id;
     IF v_status='completed' OR v_status='failed' THEN
-      v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',false,
+      v_response:=jsonb_build_object('queueId',v_queue_id,'cancelled',false,
         'completed',v_status='completed','failed',v_status='failed');
       UPDATE command_idempotency SET response=v_response
         WHERE actor_membership_id=p_membership_id AND command_scope='cancel_training' AND idempotency_key=p_idempotency_key;
@@ -763,7 +763,7 @@ BEGIN
   IF NOT FOUND THEN
     SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue_id;
     IF v_status='completed' OR v_status='failed' THEN
-      v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',false,
+      v_response:=jsonb_build_object('queueId',v_queue_id,'cancelled',false,
         'completed',v_status='completed','failed',v_status='failed');
       UPDATE command_idempotency SET response=v_response
         WHERE actor_membership_id=p_membership AND command_scope='cancel_healing' AND idempotency_key=p_idempotency_key;
