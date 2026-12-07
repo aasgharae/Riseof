@@ -210,6 +210,32 @@ function wallGate(c,px,py,s,tier,t,pal){
     if(tier>=3){c.fillStyle='#3b3f46';for(let i=0;i<5;i++)c.fillRect(px-w*0.1+i*w*0.04,py-h*0.7,w*0.012,h*0.7);}
     if(tier>=4)for(const dx of[-0.28,0.28]){const fl=0.7+0.3*Math.sin(t*9+dx*9);glow(c,px+w*dx,py-h*0.95,s*0.2,'rgba(255,170,60,'+(0.6*fl)+')');c.fillStyle='rgba(255,170,60,'+fl+')';c.beginPath();c.arc(px+w*dx,py-h*0.95,s*0.045,0,7);c.fill();}}}
 
+function architecturalFinish(c,type,px,py,s,tier,t,pal){
+  // Raised stone plinth and tier-specific masonry give every building a stronger silhouette.
+  c.fillStyle='rgba(25,22,17,.22)';c.beginPath();c.ellipse(px,py+s*.035,s*(.78+tier*.045),s*.13,0,0,7);c.fill();
+  if(tier>=1){
+    c.strokeStyle=pal.trim;c.lineWidth=Math.max(1.2,s*.025);c.beginPath();
+    c.moveTo(px-s*.48,py-s*.08);c.lineTo(px+s*.48,py-s*.08);c.stroke();
+  }
+  if(tier>=2){
+    for(const side of[-1,1]){
+      c.fillStyle=pal.stone;c.beginPath();c.moveTo(px+side*s*.47,py-s*.12);c.lineTo(px+side*s*.55,py-s*.2);c.lineTo(px+side*s*.55,py+s*.02);c.lineTo(px+side*s*.47,py+s*.08);c.closePath();c.fill();
+      c.fillStyle='rgba(255,255,255,.2)';c.fillRect(px+side*s*.48,py-s*.1,s*.035,s*.12);
+    }
+  }
+  if(tier>=3){
+    const flag=type==='hospital'?'#f4f4ed':type==='farm'?'#d7b64f':type==='lumber'?'#4d8b45':type==='quarry'||type==='ironmine'?'#aab6c2':type==='barracks'||type==='muster'?'#b8453d':'#d7ad45';
+    drawFlag(c,px-s*.52,py-s*.55,s*.2,s*.27,flag,t);
+    drawFlag(c,px+s*.52,py-s*.55,s*.2,s*.27,flag,t+1.1);
+  }
+  if(tier>=4){
+    const glowCol=type==='hospital'?'rgba(130,225,255,.28)':type==='keep'?'rgba(255,218,110,.28)':'rgba(255,200,105,.18)';
+    const g=c.createRadialGradient(px,py-s*.35,0,px,py-s*.35,s*.85);
+    g.addColorStop(0,glowCol);g.addColorStop(1,'rgba(255,220,120,0)');
+    c.fillStyle=g;c.beginPath();c.arc(px,py-s*.35,s*.85,0,7);c.fill();
+    c.fillStyle=pal.trim;for(let i=-1;i<=1;i++){c.beginPath();c.arc(px+i*s*.16,py-s*.16,s*.025,0,7);c.fill();}
+  }
+}
 export function drawBuilding(c,type,px,py,s,level,t,opts={}){
   const tier=tierOf(level),pal=PAL[tier];
   c.fillStyle='rgba(0,0,0,.28)';c.beginPath();c.ellipse(px,py+s*0.05,s*(0.85+0.04*tier),s*0.2,0,0,7);c.fill();
@@ -224,6 +250,7 @@ export function drawBuilding(c,type,px,py,s,level,t,opts={}){
   else if(type==='hospital')hospital(c,px,py,s,tier,t,pal);
   else if(type==='wall')wallGate(c,px,py,s,tier,t,pal);
   else{walls(c,px,py,s*0.6,s*0.4,pal,tier);gable(c,px,py-s*0.4,s*0.64,s*0.3,pal,tier);}
+  architecturalFinish(c,type,px,py,s,tier,t,pal);
   if(opts.up)scaffold(c,px,py,s*1.2,s*(type==='keep'?1.6:1.0),t);
   c.restore();
   badge(c,px,py+s*0.22,s,level);}
