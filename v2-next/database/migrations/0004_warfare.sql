@@ -168,7 +168,6 @@ DECLARE
   v_return_commander_level integer:=1;
   v_carry bigint;
   v_loot jsonb;
-  v_defender_sent jsonb;
   v_food bigint;
   v_wood bigint;
   v_stone bigint;
