@@ -5,6 +5,8 @@ import {
   isValidIdempotencyKey,
   isValidMapCoordinate,
   isValidSeasonWindow,
+  MAP_HEIGHT,
+  MAP_WIDTH,
   MAX_REAL_PLAYERS_PER_WORLD,
   NPC_SETTLEMENT_TARGET,
   SEASON_LENGTH_MS
@@ -17,12 +19,13 @@ describe("V2 rewrite foundation rules", () => {
     expect(isValidSeasonWindow(start, new Date(start.getTime() + SEASON_LENGTH_MS - 1))).toBe(false);
   });
 
-  it("bounds map coordinates to safe integers", () => {
-    expect(isValidMapCoordinate(0)).toBe(true);
-    expect(isValidMapCoordinate(MAX_REAL_PLAYERS_PER_WORLD)).toBe(true);
-    expect(isValidMapCoordinate(-1)).toBe(false);
-    expect(isValidMapCoordinate(1.5)).toBe(false);
-    expect(isValidMapCoordinate(Number.MAX_SAFE_INTEGER + 1)).toBe(false);
+  it("uses the classic 800 by 560 Canvas coordinate grid", () => {
+    expect(isValidMapCoordinate(0, 0)).toBe(true);
+    expect(isValidMapCoordinate(MAP_WIDTH - 1, MAP_HEIGHT - 1)).toBe(true);
+    expect(isValidMapCoordinate(MAP_WIDTH, 0)).toBe(false);
+    expect(isValidMapCoordinate(0, MAP_HEIGHT)).toBe(false);
+    expect(isValidMapCoordinate(-1, 0)).toBe(false);
+    expect(isValidMapCoordinate(1.5, 2)).toBe(false);
   });
 
   it("validates idempotency keys strictly", () => {
