@@ -69,7 +69,9 @@ function onlineLegacyStatePayload(state){
   };
 }
 function hydrateOnlinePlayerState(local,remote){
-  if(!remote||Number(remote.stateVersion)<1)return local;
+  if(!remote)return local;
+  if(Number(remote.stateVersion)<1)return {...local,
+    ...(remote.energy?{energy:remote.energy}:{}),...(remote.intel?{intel:remote.intel}:{})};
   const seasonChanged=!!remote.seasonResetAt&&String(remote.seasonResetAt)!==String(local.seasonResetAt||'');
   const preserve={
     tribes:local.tribes,sites:local.sites,respawns:local.respawns,
@@ -245,7 +247,7 @@ function dist(t){const o=origin();return Math.hypot(t.x-o.x,t.y-o.y);}
 function legSpeed(cmd){const o=origin();return o.camp&&!o.camp.field?campSpeed(S,o.camp.cmd):marchSpeed()*(1+(cmdFx(S,cmd).speed||0));}
 function eta(t){return Math.ceil(dist(t)/legSpeed(selCmd));}
 function pvpEta(t){const o=origin(),speed=.12*(1+(cmdFx(S,selCmd).speed||0));return Math.max(45,Math.ceil(Math.hypot(Number(t.x)-o.x,Number(t.y)-o.y)/Math.max(.001,speed)));}
-const intelOf=t=>getIntel(S,t.id,Date.now(),homeFx(S,'spy'));
+const intelOf=t=>getIntel(S,t.serverId||t.id,Date.now(),homeFx(S,'spy'));
 const powTxt=t=>intelOf(t)?'⚔'+fmt(t.power):'⚔≈'+fmt(estPower(t))+' ؟';
 function updBadges(){
   const cb=document.querySelector('#dock [data-act=train] .badge');if(cb){const t=ensureCmd(S).tokens,ok=t>0&&S.cmd.unlocked.length<MAX_UNLOCK;cb.hidden=!ok;cb.textContent=t;}
@@ -550,8 +552,26 @@ window.recallCamp=(id)=>{const k=S.camps.find(x=>x.id===id);if(!k)return;
   detailCamp=null;save(S);renderSheet();toast('⛺ کمپ جمع شد و لشکر برمی‌گردد');};
 // جاسوسی
 window.setSpyN=n=>{spyN=Math.max(1,parseInt(n)||1);};
-window.doSpy=(id)=>{const t=getTarget(id);if(!t)return;
+window.doSpy=async(id)=>{const t=getTarget(id);if(!t)return;
   const have=S.troops.spy||0,n=Math.min(spyN,have);if(n<1)return toast('جاسوس نداری — در سربازخانه (فیلتر 🕵️ جاسوس) بساز');
+  if(ONLINE?.api?.scout){
+    try{
+      const targetId=t.isRealPlayer?(t.playerId||t.id):(t.serverId||t.id);
+      const result=await ONLINE.api.scout(targetId,n,t.isRealPlayer?'player':'npc','main');
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){
+        S=hydrateOnlinePlayerState(S,remote);
+        if(remote.troops)S.troops={...S.troops,...remote.troops};
+        if(remote.intel)S.intel=remote.intel;
+        if(remote.energy)S.energy=remote.energy;
+        window.__S=S;R.setState(S);save(S);
+      }
+      if(result.ok){addLog(S,'info','🕵️ جاسوسی از '+t.name+' موفق بود — اطلاعات تا ۱۰ دقیقه معتبر'+(result.lost?' ('+result.lost+' جاسوس از دست رفت)':''));toast('🕵️ جاسوسی موفق: اطلاعات '+t.name+' آشکار شد');}
+      else{addLog(S,'lose','🕵️ جاسوسی از '+t.name+' لو رفت — جاسوس‌های دشمن قوی‌تر بودند ('+result.lost+' جاسوس کشته شد)');toast('🕵️ جاسوس‌هایت لو رفتند! جاسوس بیشتر یا قوی‌تر بفرست');}
+      updTop();renderSheet();
+    }catch(error){const code=error?.payload?.error||error?.message||'scout_failed';const msg={insufficient_spies:'جاسوس کافی نداری',insufficient_energy:'انرژی کافی نیست',settlement_owned_by_player:'این سکونتگاه در اختیار بازیکن دیگری است'};toast('جاسوسی انجام نشد: '+(msg[code]||code));}
+    return;
+  }
   if(!spendEnergy(S,ENERGY.spy))return toast('⚡ انرژی کافی نیست');
   const r=runSpy(S,t,n,homeFx(S,'spy'),Math.random);S.troops.spy-=r.lost;
   if(r.ok){addLog(S,'info','🕵️ جاسوسی از '+t.name+' موفق بود — اطلاعات تا ۱۰ دقیقه معتبر'+(r.lost?' ('+r.lost+' جاسوس از دست رفت)':''));toast('🕵️ جاسوسی موفق: اطلاعات '+t.name+' آشکار شد');}
