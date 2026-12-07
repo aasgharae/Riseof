@@ -332,6 +332,22 @@ BEGIN
         stone=stone-v_taken_stone,iron=iron-v_taken_iron,updated_at=now()
         WHERE membership_id=v_target_membership;
       v_loot:=jsonb_build_object('food',v_taken_food,'wood',v_taken_wood,'stone',v_taken_stone,'iron',v_taken_iron);
+    ELSIF v_win AND v_target_npc IS NOT NULL THEN
+      SELECT COALESCE((loot->>'food')::bigint,0),COALESCE((loot->>'wood')::bigint,0),
+        COALESCE((loot->>'stone')::bigint,0),COALESCE((loot->>'iron')::bigint,0)
+        INTO v_food,v_wood,v_stone,v_iron
+        FROM npc_settlements WHERE id=v_target_npc FOR UPDATE;
+      SELECT COALESCE(sum((e.value::bigint)*tc.carry_capacity),0) INTO v_carry
+        FROM jsonb_each_text(v_survivors) e JOIN troop_catalog tc ON tc.code=e.key;
+      v_taken_food:=LEAST(COALESCE(v_food,0),v_carry/4);
+      v_taken_wood:=LEAST(COALESCE(v_wood,0),v_carry/4);
+      v_taken_stone:=LEAST(COALESCE(v_stone,0),v_carry/4);
+      v_taken_iron:=LEAST(COALESCE(v_iron,0),v_carry/4);
+      UPDATE npc_settlements SET loot=jsonb_build_object(
+        'food',GREATEST(0,v_food-v_taken_food),'wood',GREATEST(0,v_wood-v_taken_wood),
+        'stone',GREATEST(0,v_stone-v_taken_stone),'iron',GREATEST(0,v_iron-v_taken_iron))
+        WHERE id=v_target_npc;
+      v_loot:=jsonb_build_object('food',v_taken_food,'wood',v_taken_wood,'stone',v_taken_stone,'iron',v_taken_iron);
     END IF;
 
     v_report:=jsonb_build_object(
