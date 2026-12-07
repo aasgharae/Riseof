@@ -58,6 +58,25 @@ export function createRiseV2Api(baseUrl) {
         world, troopCode: troopId, quantity: count, requestId: crypto.randomUUID()
       });
     },
+    speedUpgrade: (_buildingId, world = "main") => post("/api/v2/game/commands/speed", {
+      world, queueKind: "building", requestId: crypto.randomUUID()
+    }),
+    speedTraining: (_barracksId = "bar-1", world = "main") => post("/api/v2/game/commands/speed", {
+      world, queueKind: "training", requestId: crypto.randomUUID()
+    }),
+    speedAll: (world = "main") => post("/api/v2/game/commands/speed", {
+      world, queueKind: "all", requestId: crypto.randomUUID()
+    }),
+    cancelTraining: (_barracksId, queueIndex, world = "main") => post("/api/v2/game/commands/cancel-training", {
+      world, queueIndex, requestId: crypto.randomUUID()
+    }),
+    buyResourcePack: (resource, amount, world = "main") => post("/api/v2/game/shop/resource-pack", {
+      world, resource, amount, requestId: crypto.randomUUID()
+    }),
+    claimBattleLoot: () => Promise.resolve({ ok: true, automatic: true }),
+    bootstrapNpcSettlements: () => Promise.resolve({ ok: true, seededByServer: true }),
+    seasonWinners: () => Promise.resolve({ winners: [] }),
+    seasonAchievements: () => Promise.resolve({ achievements: [] }),
     logout() { sessionStorage.removeItem(TOKEN_KEY); }
   };
 }
