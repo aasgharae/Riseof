@@ -97,7 +97,7 @@ function hydrateOnlinePlayerState(local,remote){
   });
   const state={...local,...remote,...preserve,...seasonReset,
     resources:{...(local.resources||{}),...(remote.resources||{}),gold:Number(local.resources?.gold)||0},
-    upgrades,training,marches:seasonChanged?[]:(local.marches||[]).filter(m=>!m.serverManaged),
+    upgrades,training,marches:[],camps:[],
     lastTickAt:Date.parse(remote.lastTickAt)||now};
   return state;
 }
@@ -1905,7 +1905,7 @@ setInterval(()=>{
     if(e.type==='spawn'){addLog(S,'win','🗿 غول آخر فصل در مرکز نقشه ظاهر شد! ۴۸ ساعت فرصت داری');toast('🗿 <b>غول آخر فصل ظاهر شد!</b>');}
     if(e.type==='end'){const r=e.res;addLog(S,'win','🏁 فصل '+r.season+' تمام شد — رتبه '+(r.rank||'—')+' از '+r.total+' • '+r.label+' • 🪙'+r.gold+(r.emblems?' • 🎖×'+r.emblems:''));toast('🏁 فصل تمام شد: '+r.label+(r.rank?' (#'+r.rank+')':'')+(r.cosmetics?' • اسکین شخصیت و قلعه ویژه دریافت شد!':''));}}
   R.bossOn=bossPhase(S,now)==='active';
-  const tk=grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');if(ONLINE?.api)syncOnlineProgress();}
+  const tk=ONLINE?.api?[]:grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');}
   if(!ONLINE?.api){
     if(tickN%5===0)npcTick(S,Math.random,25);
     if(tickN%10===0)npcGrow(S,Math.random,40);
@@ -1921,10 +1921,12 @@ setInterval(()=>{
     if(q){q.left=Math.max(0,(Number(q.left)||0)-dt);if(q.left<=0&&!ONLINE?.api){S.troops[q.tid]=(S.troops[q.tid]||0)+q.count;S.training[barId].shift();bump(S,'trained',q.count);
       addLog(S,'info','⚔ '+q.count+'× '+TROOPS[q.tid].name+' آماده شد');
       toast('✅ '+q.count+'× '+TROOPS[q.tid].name+' آماده شد');}}}
-  const hj=S.healing[0];
-  if(hj){hj.left-=dt;if(hj.left<=0){S.troops[hj.tid]=(S.troops[hj.tid]||0)+hj.count;bump(S,'healed',hj.count);S.healing.shift();
-    addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');if(ONLINE?.api)syncHospitalOnline();}}
-  for(const m of[...S.marches]){if(m.serverManaged){m.travelLeft=Math.max(0,(m.travelLeft||0)-dt);continue;}m.travelLeft-=dt;
+  if(!ONLINE?.api){
+    const hj=S.healing[0];
+    if(hj){hj.left-=dt;if(hj.left<=0){S.troops[hj.tid]=(S.troops[hj.tid]||0)+hj.count;bump(S,'healed',hj.count);S.healing.shift();
+      addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');}}
+  }
+  for(const m of[...S.marches]){if(m.serverManaged){m.travelLeft=Math.max(0,(m.travelLeft||0)-dt);continue;}if(ONLINE?.api)continue;m.travelLeft-=dt;
     if(m.travelLeft<=0){S.marches=S.marches.filter(x=>x!==m);
       if(m.returning){const kc=m.toCamp&&S.camps.find(k=>k.id===m.toCamp),dst=kc?kc.army:S.troops;for(const tid in m.army)dst[tid]=(dst[tid]||0)+m.army[tid];
         addLog(S,'info',kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');toast(kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');}
