@@ -8,6 +8,12 @@ export type ActivityState={
  achievements:Array<{code:string;title:string;description:string;target_amount:number|string;progress:number|string;reward_gold:number|string;completed_at:string|null;claimed_at:string|null}>;
 };
 export type WeeklyLeaderboard={weekStart:string;players:Array<{rank:number;membership_id:string;display_name:string;score:number|string;battle_wins:number;kills:number|string;npc_captures:number;boss_damage:number|string;marches:number}>};
+export type ClanDashboard={
+ clan:{id:string;name:string;tag:string;leader_membership_id:string;my_role:string;member_count:number}|null;
+ members:Array<{membership_id:string;display_name:string;role:string;joined_at:string}>;
+ requests:Array<{id:string;membership_id:string;display_name:string;requested_at:string}>;
+ messages:Array<{id:string;body:string;created_at:string;sender_membership_id:string;display_name:string}>;
+};
 export class Api {
  constructor(private base:string,private initData:string){}
  private async request<T>(path:string,init:RequestInit={}):Promise<T>{
@@ -35,6 +41,12 @@ export class Api {
  unlockCommander(code:string){return this.request("/api/v2/commanders/unlock",{method:"POST",body:JSON.stringify({code})})}
  upgradeCommander(code:string){return this.request("/api/v2/commanders/upgrade",{method:"POST",body:JSON.stringify({code})})}
  clans(){return this.request<{clans:Clan[]}>("/api/v2/clans")}
+ clanDashboard(){return this.request<ClanDashboard>("/api/v2/clans/me")}
+ reviewClanRequest(requestId:string,approve:boolean){return this.request("/api/v2/clans/review",{method:"POST",body:JSON.stringify({requestId,approve})})}
+ leaveClan(){return this.request("/api/v2/clans/leave",{method:"POST",body:JSON.stringify({})})}
+ kickClanMember(targetMembershipId:string){return this.request("/api/v2/clans/kick",{method:"POST",body:JSON.stringify({targetMembershipId})})}
+ setClanRole(targetMembershipId:string,role:"member"|"officer"){return this.request("/api/v2/clans/role",{method:"POST",body:JSON.stringify({targetMembershipId,role})})}
+ clanMessages(text:string){return this.request("/api/v2/clans/messages",{method:"POST",body:JSON.stringify({text})})}
  createClan(name:string,tag:string){return this.request("/api/v2/clans",{method:"POST",body:JSON.stringify({name,tag})})}
  requestClan(clanId:string){return this.request("/api/v2/clans/request",{method:"POST",body:JSON.stringify({clanId})})}
 
