@@ -146,6 +146,7 @@ DECLARE
   v_defender_rate numeric;
   v_manifest jsonb;
   v_defender jsonb;
+  v_defender_sent jsonb;
   v_survivors jsonb;
   v_attacker_losses jsonb;
   v_attacker_wounded jsonb;
@@ -161,6 +162,9 @@ DECLARE
   v_wound bigint;
   v_dead bigint;
   v_seconds integer;
+  v_return_speed numeric;
+  v_return_commander_speed numeric:=0;
+  v_return_commander_level integer:=1;
   v_carry bigint;
   v_loot jsonb;
   v_food bigint;
@@ -219,6 +223,7 @@ BEGIN
     v_attacker_loss_multiplier:=1;v_defender_loss_multiplier:=1;v_wall_ignore:=0;
     v_manifest:=m.troop_manifest;
     v_defender:='{}'::jsonb;
+    v_defender_sent:='{}'::jsonb;
     v_target_membership:=m.target_membership_id;
     v_target_npc:=m.target_npc_id;
 
@@ -234,6 +239,7 @@ BEGIN
     v_wall:=0;
 
     IF v_target_membership IS NOT NULL THEN
+      PERFORM 1 FROM season_memberships WHERE id=v_target_membership FOR UPDATE;
       SELECT COALESCE(jsonb_object_agg(troop_code,quantity-wounded) FILTER(WHERE quantity>wounded),'{}'::jsonb)
         INTO v_defender FROM seasonal_troops WHERE membership_id=v_target_membership;
       SELECT COALESCE(sum((t.quantity-t.wounded)*tc.attack),0) INTO v_defender_power
@@ -255,6 +261,7 @@ BEGIN
       SELECT level INTO v_wall FROM npc_settlements WHERE id=v_target_npc;
       v_wall:=GREATEST(0,COALESCE(v_wall,1)-1);
     END IF;
+    v_defender_sent:=v_defender;
 
     IF v_target_membership IS NOT NULL THEN
       v_defender_power:=COALESCE(v_defender_power,0)*(1+COALESCE(v_defender_bonus,0));
@@ -356,7 +363,7 @@ BEGIN
       'attackerPower',v_attacker_power,'defenderPower',v_defender_power,
       'attackerSent',v_manifest,'attackerLosses',v_attacker_losses,
       'attackerWounded',v_attacker_wounded,'attackerDead',v_attacker_dead,
-      'attackerSurvivors',v_survivors,'defenderSent',v_defender,
+      'attackerSurvivors',v_survivors,'defenderSent',v_defender_sent,
       'defenderLosses',v_defender_losses,'defenderWounded',v_defender_wounded,
       'defenderDead',v_defender_dead,'loot',v_loot,'resolvedAt',now()
     );
@@ -366,7 +373,16 @@ BEGIN
       CASE WHEN v_win THEN 'attacker_win' ELSE 'defender_win' END,v_report)
     RETURNING id INTO v_report_id;
 
-    v_seconds:=GREATEST(45,ceil(sqrt(power((m.target_x-m.origin_x)::numeric,2)+power((m.target_y-m.origin_y)::numeric,2))/0.12)::integer);
+    SELECT min(speed) INTO v_return_speed FROM troop_catalog
+      WHERE code IN (SELECT key FROM jsonb_each_text(m.troop_manifest) WHERE value::bigint>0);
+    v_return_speed:=COALESCE(v_return_speed,1);
+    IF m.commander_code IS NOT NULL THEN
+      SELECT cc.speed_bonus,sc.level INTO v_return_commander_speed,v_return_commander_level
+        FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
+        WHERE sc.membership_id=m.owner_membership_id AND sc.commander_code=m.commander_code AND sc.is_unlocked=true;
+    END IF;
+    v_seconds:=GREATEST(45,ceil(sqrt(power((m.target_x-m.origin_x)::numeric,2)+power((m.target_y-m.origin_y)::numeric,2))
+      /GREATEST(0.01,0.12*v_return_speed*(1+COALESCE(v_return_commander_speed,0)*(1+GREATEST(0,v_return_commander_level-1)*0.02))))::integer);
     UPDATE marches SET status='returning',survivor_manifest=v_survivors,wounded_manifest=v_attacker_wounded,loot_manifest=v_loot,
       resolved_at=now(),battle_report_id=v_report_id,arrives_at=now()+make_interval(secs=>LEAST(86400,v_seconds))
       WHERE id=m.id;
