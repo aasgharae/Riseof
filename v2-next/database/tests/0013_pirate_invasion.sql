@@ -74,6 +74,19 @@ BEGIN
     RAISE EXCEPTION 'pirate_battle_did_not_apply_player_losses';
   END IF;
 
+  -- A second engagement still resolves against a fresh infinite host.
+  v_first:=dispatch_pirate_attack(v_membership,'{"swordsman":10}'::jsonb,'pirate:ci:attack002');
+  v_march:=(v_first->>'marchId')::uuid;
+  UPDATE pirate_attack_marches SET arrives_at=now()-interval '1 second' WHERE id=v_march;
+  IF settle_due_pirate_attacks(100)<>1 THEN RAISE EXCEPTION 'second_pirate_attack_did_not_settle'; END IF;
+  IF (SELECT pirates_killed FROM pirate_player_scores
+      WHERE season_id=v_season AND membership_id=v_membership)<=v_kills THEN
+    RAISE EXCEPTION 'inexhaustible_pirate_host_stopped_generating_kills';
+  END IF;
+  IF (SELECT status FROM pirate_invasions WHERE season_id=v_season)<>'active' THEN
+    RAISE EXCEPTION 'pirate_event_ended_before_day_44';
+  END IF;
+
   UPDATE pirate_invasions SET retreats_at=now()-interval '1 second',status='retreated'
     WHERE season_id=v_season;
   IF finalize_due_pirate_invasions(100)<>1 THEN RAISE EXCEPTION 'pirate_winner_snapshot_not_created'; END IF;
@@ -84,7 +97,7 @@ BEGIN
   IF v_winners<>2 THEN RAISE EXCEPTION 'player_and_clan_winners_not_both_recorded'; END IF;
 
   BEGIN
-    PERFORM dispatch_pirate_attack(v_membership,'{"swordsman":1}'::jsonb,'pirate:ci:attack002');
+    PERFORM dispatch_pirate_attack(v_membership,'{"swordsman":1}'::jsonb,'pirate:ci:attack003');
     RAISE EXCEPTION 'pirate_attack_allowed_after_retreat';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM='pirate_attack_allowed_after_retreat' THEN RAISE; END IF;
