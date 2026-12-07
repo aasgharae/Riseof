@@ -74,6 +74,25 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     FROM accounts a JOIN account_wallets w ON w.account_id=a.id WHERE a.id=${actor.accountId}`;
    return json(rows[0]??null);
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/shop/seasonal"){
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const membershipId=memberships[0].id;
+   const wallet=await sql`SELECT balance FROM seasonal_shop_wallets WHERE membership_id=${membershipId}::uuid`;
+   const items=await sql`SELECT * FROM list_seasonal_shop(${membershipId}::uuid)`;
+   return json({tokenBalance:wallet[0]?.balance??0,items});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/shop/seasonal/purchase"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.itemCode,48)||!/^[a-z0-9-]{3,48}$/.test(input.itemCode)
+    ||!isNonEmptyString(input.reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference))return json({error:"invalid_seasonal_shop_purchase"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM buy_seasonal_shop_item(${memberships[0].id}::uuid,${input.itemCode},${input.reference})`;
+   return json(rows[0]??null,201);
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/cosmetics"){
    const account=await sql`SELECT selected_avatar_code FROM accounts WHERE id=${actor.accountId}::uuid`;
    const avatars=await sql`SELECT code,asset_path,gender FROM base_avatar_catalog WHERE enabled ORDER BY gender,code`;
@@ -287,6 +306,22 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const rows=await sql`SELECT recall_seasonal_camp(${memberships[0].id}::uuid,${input.reference}) AS result`;
    return json(rows[0]?.result??null);
   }
+  if(request.method==="POST"&&url.pathname==="/api/v2/camps/ambush"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||typeof input.targetX!=="number"||!Number.isInteger(input.targetX)||input.targetX<0||input.targetX>799
+    ||typeof input.targetY!=="number"||!Number.isInteger(input.targetY)||input.targetY<0||input.targetY>559
+    ||!isNonEmptyString(input.reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference)
+    ||!isRecord(input.troops)||Object.keys(input.troops).length<1||Object.keys(input.troops).length>12
+    ||Object.entries(input.troops).some(([code,count])=>!/^[a-z]{3,24}$/.test(code)||typeof count!=="number"||!Number.isSafeInteger(count)||count<1||count>10000000)
+    ||(input.commanderCode!==undefined&&input.commanderCode!==null&&(!isNonEmptyString(input.commanderCode,24)||!/^[a-z]{3,24}$/.test(input.commanderCode))))
+    return json({error:"invalid_camp_ambush"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT resolve_camp_ambush(${memberships[0].id}::uuid,${input.targetX as number},${input.targetY as number},
+    ${JSON.stringify(input.troops)}::jsonb,${input.reference},${input.commanderCode??null}) AS result`;
+   return json(rows[0]?.result??null);
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/marches"){
    const memberships=await sql`SELECT sm.id FROM season_memberships sm
     JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
@@ -382,6 +417,15 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
    const reports=await sql`SELECT * FROM list_battle_reports(${memberships[0].id}::uuid,${limit})`;
    return json({reports});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/npc-raids"){
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT id,npc_name,raid_troops,attack_power,scheduled_at,resolves_at,status,result
+    FROM npc_raid_events WHERE membership_id=${memberships[0].id}::uuid
+    ORDER BY created_at DESC LIMIT 20`;
+   return json({raids:rows});
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/activities"){
    const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
@@ -648,10 +692,10 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   return json({error:"not_found"},404);
  }catch(e){
   const m=e instanceof Error?e.message:"internal_error";
-  const badRequest=new Set(["invalid_march_request","invalid_speedup_request","invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander","invalid_camp_request","invalid_camp_reference"]);
-  const conflict=new Set(["march_not_active","march_already_arrived","already_owned","capture_locked","insufficient_gold","cannot_attack_alliance_member","target_not_found","commander_not_unlocked","insufficient_troops","insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded","camp_already_active","camp_tile_occupied","camp_not_found"]);
+  const badRequest=new Set(["invalid_march_request","invalid_speedup_request","invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander","invalid_camp_request","invalid_camp_reference","invalid_camp_ambush","invalid_seasonal_shop_purchase"]);
+  const conflict=new Set(["march_not_active","march_already_arrived","already_owned","capture_locked","insufficient_gold","cannot_attack_alliance_member","target_not_found","commander_not_unlocked","insufficient_troops","insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded","camp_already_active","camp_tile_occupied","camp_not_found","cannot_ambush_own_camp","target_protected","insufficient_seasonal_tokens","seasonal_item_already_owned","seasonal_shop_weekly_limit","seasonal_shop_item_not_found"]);
   const auth=m.startsWith("telegram_")||m==="invalid_telegram_init_data";
   const status=badRequest.has(m)?400:conflict.has(m)?409:auth?401:500;
   return json({error:status===500?"internal_error":m},status);
  }
-},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil((async()=>{await sql`SELECT settle_due_queues(100),settle_due_marches(50),produce_season_resources(500),spawn_due_season_bosses(),finish_due_seasons(),expire_event_inventory(500),expire_due_camps(100)`;if(!env.BOT_TOKEN||!env.OWNER_TELEGRAM_ID)return;const pending=await sql`SELECT id,event_type,payload FROM admin_notification_outbox WHERE status IN('pending','failed') AND next_attempt_at<=now() ORDER BY id LIMIT 10`;for(const item of pending as Array<{id:number;event_type:string;payload:{firstName?:string;username?:string;telegramId?:string}}>){const msg=item.event_type==="new_account"?"🆕 بازیکن جدید در RISE OF CLANS\\nنام: "+(item.payload.firstName??"—")+"\\nنام کاربری: "+(item.payload.username?"@"+item.payload.username:"ندارد")+"\\nشناسه تلگرام: "+(item.payload.telegramId??"—"):"رویداد جدید بازی";try{const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.OWNER_TELEGRAM_ID,text:msg})});if(!sent.ok)throw new Error("telegram_send_failed");await sql`UPDATE admin_notification_outbox SET status='sent',sent_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${item.id}`;}catch{await sql`UPDATE admin_notification_outbox SET status='failed',attempts=attempts+1,next_attempt_at=now()+make_interval(mins=>LEAST(60,power(2,LEAST(attempts,5))::integer)),last_error='delivery_failed' WHERE id=${item.id}`;}}})());}};
+},async scheduled(_controller:ScheduledController,env:Env,ctx:ExecutionContext){if(!env.DATABASE_URL)return;const sql=neon(env.DATABASE_URL);ctx.waitUntil((async()=>{await sql`SELECT settle_due_queues(100),settle_due_marches(50),produce_season_resources(500),spawn_due_season_bosses(),finish_due_seasons(),expire_event_inventory(500),expire_due_camps(100),create_due_npc_raids(50),resolve_due_npc_raids(50)`;if(!env.BOT_TOKEN)return;const playerPending=await sql`SELECT p.id,a.telegram_id,p.event_type,p.payload FROM player_notification_outbox p JOIN accounts a ON a.id=p.account_id WHERE p.status IN('pending','failed') AND p.next_attempt_at<=now() ORDER BY p.id LIMIT 20`;for(const item of playerPending as Array<{id:number;telegram_id:string;event_type:string;payload:Record<string,unknown>}>){const msg=item.event_type==="npc_raid_warning"?"⚠️ هشدار حمله NPC\\nقلعه مهاجم: "+String(item.payload.npcName??"ناشناخته")+"\\nزمان برخورد: "+new Date(String(item.payload.resolvesAt)).toLocaleString("fa-IR")+"\\n۱۵ دقیقه برای آماده‌سازی دفاع فرصت داری.":item.event_type==="npc_raid_cancelled"?"🛡️ حمله NPC به‌دلیل شیلد فعال خنثی شد.":item.event_type==="camp_ambush"?"⚔️ اردوگاهت مورد کمین قرار گرفت. مهاجم: "+String(item.payload.attackerName??"بازیکن")+" • "+(item.payload.campDestroyed?"اردوگاه نابود شد.":"نیروهای باقی‌مانده در اردوگاه هستند."):"⚔️ حمله NPC از "+String(item.payload.npcName??"قبیله NPC")+" پایان یافت. نتیجه: "+(item.payload.won?"دفاع موفق":"دفاع ناموفق")+" • غارت منابع: "+JSON.stringify(item.payload.loot??{});try{const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:item.telegram_id,text:msg})});if(!sent.ok)throw new Error("telegram_send_failed");await sql`UPDATE player_notification_outbox SET status='sent',sent_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${item.id}`;}catch{await sql`UPDATE player_notification_outbox SET status='failed',attempts=attempts+1,next_attempt_at=now()+make_interval(mins=>LEAST(60,power(2,LEAST(attempts,5))::integer)),last_error='delivery_failed' WHERE id=${item.id}`;}}if(!env.OWNER_TELEGRAM_ID)return;const pending=await sql`SELECT id,event_type,payload FROM admin_notification_outbox WHERE status IN('pending','failed') AND next_attempt_at<=now() ORDER BY id LIMIT 10`;for(const item of pending as Array<{id:number;event_type:string;payload:{firstName?:string;username?:string;telegramId?:string}}>){const msg=item.event_type==="new_account"?"🆕 بازیکن جدید در RISE OF CLANS\\nنام: "+(item.payload.firstName??"—")+"\\nنام کاربری: "+(item.payload.username?"@"+item.payload.username:"ندارد")+"\\nشناسه تلگرام: "+(item.payload.telegramId??"—"):"رویداد جدید بازی";try{const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:env.OWNER_TELEGRAM_ID,text:msg})});if(!sent.ok)throw new Error("telegram_send_failed");await sql`UPDATE admin_notification_outbox SET status='sent',sent_at=now(),attempts=attempts+1,last_error=NULL WHERE id=${item.id}`;}catch{await sql`UPDATE admin_notification_outbox SET status='failed',attempts=attempts+1,next_attempt_at=now()+make_interval(mins=>LEAST(60,power(2,LEAST(attempts,5))::integer)),last_error='delivery_failed' WHERE id=${item.id}`;}}})());}};
