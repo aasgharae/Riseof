@@ -39,7 +39,7 @@ BEGIN
     RAISE EXCEPTION 'duplicate training queue created';
   END IF;
 
-  UPDATE seasonal_queues SET completes_at=now()-interval '1 second'
+  UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second'
     WHERE membership_id=v_membership AND status='running';
   v_settled:=settle_due_queues(v_membership,100);
   IF v_settled<>2 THEN RAISE EXCEPTION 'expected two settled queues, got %',v_settled; END IF;
