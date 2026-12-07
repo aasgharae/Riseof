@@ -460,7 +460,7 @@ export default {
         if (!isRecord(body)) return json({ error: "invalid_gold_payload" }, 400);
         const amount = Number(body.amount);
         const reason = typeof body.reason === "string" ? body.reason : "game_purchase";
-        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!Number.isSafeInteger(amount) || !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_gold_payload" }, 400);
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
@@ -537,7 +537,7 @@ export default {
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
         if (!isRecord(body)) return json({ error: "invalid_command_payload" }, 400);
-        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
@@ -589,7 +589,7 @@ export default {
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${commandWorld})`;
         const membershipId = String(joined[0]?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
-        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         let troops: Record<string, number>;
         try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
@@ -792,7 +792,7 @@ export default {
           return json({ resources: rows[0] ?? null });
         }
 
-        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         try {
           if (url.pathname.endsWith("/upgrade")) {
