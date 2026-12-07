@@ -25,14 +25,15 @@ test('connected road network is deterministic and leaves terrain untouched',()=>
   assert.deepEqual(terrain,before);
 });
 
-test('road segments never cross sea or deep water',()=>{
+test('road network refuses to draw on deep water and sea',()=>{
   const width=100,height=100,terrain=new Uint8Array(width*height);
-  terrain.fill(BIOME.MEADOW);
-  for(let y=0;y<height;y++)for(let x=45;x<55;x++)terrain[y*width+x]=BIOME.SEA;
+  terrain.fill(BIOME.SEA);
   const ctx=context();
-  drawRoadNetwork(ctx,terrain,width,height,{left:0,top:0,right:99,bottom:99},30,BIOME);
-  // A road segment is only emitted after all its sampled terrain cells are walkable.
-  assert.ok(ctx.calls.some(c=>c[0]==='stroke'));
+  assert.equal(drawRoadNetwork(ctx,terrain,width,height,{left:0,top:0,right:99,bottom:99},30,BIOME),0);
+  assert.equal(ctx.calls.length,0);
+  terrain.fill(BIOME.DEEP);
+  assert.equal(drawRoadNetwork(ctx,terrain,width,height,{left:0,top:0,right:99,bottom:99},30,BIOME),0);
+  assert.equal(ctx.calls.length,0);
 });
 
 test('decorative landmarks are deterministic, sparse and visual-only',()=>{
