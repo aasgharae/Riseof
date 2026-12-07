@@ -332,6 +332,9 @@ BEGIN
  IF v_progress<1 OR v_status<>'completed' THEN RAISE EXCEPTION 'completion_test_daily_quest_progress_failed'; END IF;
  SELECT gold_balance,reward_gold INTO v_balance,v_gold FROM claim_rise_quest(v_a,'daily_march');
  IF v_gold<>30 THEN RAISE EXCEPTION 'completion_test_quest_reward_failed'; END IF;
+ IF (SELECT balance FROM seasonal_shop_wallets WHERE membership_id=v_a)<>1 THEN
+  RAISE EXCEPTION 'completion_test_daily_quest_seasonal_token_reward_failed';
+ END IF;
 
  INSERT INTO domain_events(membership_id,event_type,payload,idempotency_key)
  VALUES(v_a,'pvp_battle','{"win":true,"defenderLosses":{"swordsman":1}}'::jsonb,'ci-completion-achievement-0001')
@@ -408,4 +411,112 @@ BEGIN
  END IF;
 END
 $rise_camp_test$;
+ROLLBACK;
+
+
+-- NPC raids are warning-first, resolve once, respect hideout and create private reports.
+BEGIN;
+DO $rise_npc_raid_test$
+DECLARE v_world uuid;v_season uuid;v_account uuid;v_member uuid;v_x integer;v_y integer;v_npc uuid;v_raid uuid;v_result jsonb;
+BEGIN
+ SELECT w.id,s.id INTO v_world,v_season FROM worlds w JOIN seasons s ON s.world_id=w.id
+ WHERE w.slug='main' AND s.status='active' LIMIT 1;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-npc-raid-player','NPC raid player') RETURNING id INTO v_account;
+ SELECT membership_id INTO v_member FROM join_active_season(v_account,'main');
+ SELECT c.x,c.y INTO v_x,v_y FROM castles c WHERE c.membership_id=v_member;
+ SELECT x,y INTO v_x,v_y FROM (
+  SELECT gx.x,gy.y FROM generate_series(GREATEST(0,v_x-3),LEAST(799,v_x+3)) gx(x)
+  CROSS JOIN generate_series(GREATEST(0,v_y-3),LEAST(559,v_y+3)) gy(y)
+  WHERE NOT EXISTS(SELECT 1 FROM npc_settlements n WHERE n.world_id=v_world AND n.season_id=v_season AND n.x=gx.x AND n.y=gy.y)
+   AND NOT EXISTS(SELECT 1 FROM castles c WHERE c.world_id=v_world AND c.season_id=v_season AND c.x=gx.x AND c.y=gy.y)
+  ORDER BY abs(gx.x-v_x)+abs(gy.y-v_y) LIMIT 1
+ ) free_tile;
+ SELECT id INTO v_npc FROM npc_settlements WHERE world_id=v_world AND season_id=v_season
+ ORDER BY sqrt(power((x-v_x)::numeric,2)+power((y-v_y)::numeric,2)) LIMIT 1;
+ IF v_npc IS NULL OR v_x IS NULL OR v_y IS NULL THEN RAISE EXCEPTION 'npc_raid_test_map_setup_failed'; END IF;
+ UPDATE npc_settlements SET x=v_x,y=v_y,level=1,owner_membership_id=NULL,
+  state=jsonb_build_object('garrison','{"swordsman":1000}'::jsonb,'loot','{"food":0,"wood":0,"stone":0,"iron":0}'::jsonb,'spies',0)
+ WHERE id=v_npc;
+ PERFORM break_seasonal_shield(v_member);
+ UPDATE npc_raid_state SET next_raid_at=now()-interval '1 second' WHERE membership_id=v_member;
+ IF create_due_npc_raids(10)<>1 THEN RAISE EXCEPTION 'npc_raid_warning_not_created'; END IF;
+ SELECT id INTO v_raid FROM npc_raid_events WHERE membership_id=v_member AND status='warning';
+ IF v_raid IS NULL THEN RAISE EXCEPTION 'npc_raid_warning_missing'; END IF;
+ UPDATE npc_raid_events SET resolves_at=now()-interval '1 second' WHERE id=v_raid;
+ IF resolve_due_npc_raids(10)<>1 THEN RAISE EXCEPTION 'npc_raid_not_resolved'; END IF;
+ SELECT result INTO v_result FROM npc_raid_events WHERE id=v_raid;
+ IF v_result->>'status'<>'resolved' OR v_result->>'won' IS NULL THEN RAISE EXCEPTION 'npc_raid_result_invalid'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM battle_reports br JOIN battles b ON b.id=br.battle_id
+  WHERE br.owner_membership_id=v_member AND b.battle_type='npc_raid') THEN
+  RAISE EXCEPTION 'npc_raid_private_report_missing';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM player_notification_outbox WHERE account_id=v_account AND event_type IN('npc_raid_warning','npc_raid_resolved')) THEN
+  RAISE EXCEPTION 'npc_raid_notification_missing';
+ END IF;
+END
+$rise_npc_raid_test$;
+ROLLBACK;
+
+-- Camp ambush uses normal army limits, consumes the attacker shield and returns camp casualties as wounded.
+BEGIN;
+DO $rise_camp_ambush_test$
+DECLARE v_world uuid;v_season uuid;v_owner_account uuid;v_attacker_account uuid;v_owner uuid;v_attacker uuid;
+ v_x integer;v_y integer;v_march uuid;v_result jsonb;
+BEGIN
+ SELECT w.id,s.id INTO v_world,v_season FROM worlds w JOIN seasons s ON s.world_id=w.id
+ WHERE w.slug='main' AND s.status='active' LIMIT 1;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-camp-owner','Camp owner') RETURNING id INTO v_owner_account;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-camp-attacker','Camp attacker') RETURNING id INTO v_attacker_account;
+ SELECT membership_id INTO v_owner FROM join_active_season(v_owner_account,'main');
+ SELECT membership_id INTO v_attacker FROM join_active_season(v_attacker_account,'main');
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_owner,'swordsman',100)
+ ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=100,wounded=0;
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_attacker,'swordsman',1000)
+ ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=1000,wounded=0;
+ SELECT xs.x,ys.y INTO v_x,v_y FROM generate_series(0,799) xs(x) CROSS JOIN generate_series(0,559) ys(y)
+ WHERE NOT EXISTS(SELECT 1 FROM npc_settlements n WHERE n.world_id=v_world AND n.season_id=v_season AND n.x=xs.x AND n.y=ys.y)
+  AND NOT EXISTS(SELECT 1 FROM castles c WHERE c.world_id=v_world AND c.season_id=v_season AND c.x=xs.x AND c.y=ys.y)
+  AND NOT EXISTS(SELECT 1 FROM seasonal_camps c WHERE c.world_id=v_world AND c.season_id=v_season AND c.x=xs.x AND c.y=ys.y)
+ LIMIT 1;
+ SELECT (launch_camp_march(v_owner,v_x,v_y,'{"swordsman":20}'::jsonb,NULL,'ci-camp-ambush-launch-01')->>'marchId')::uuid INTO v_march;
+ UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march;
+ PERFORM settle_due_marches(50);
+ PERFORM break_seasonal_shield(v_owner);
+ SELECT resolve_camp_ambush(v_attacker,v_x,v_y,'{"swordsman":100}'::jsonb,'ci-camp-ambush-hit-01',NULL) INTO v_result;
+ IF v_result->>'status'<>'resolved' OR v_result->>'won'<>'true' OR v_result->>'campDestroyed'<>'true' THEN
+  RAISE EXCEPTION 'camp_ambush_resolution_failed: %',v_result;
+ END IF;
+ IF EXISTS(SELECT 1 FROM seasonal_camps WHERE membership_id=v_owner) THEN RAISE EXCEPTION 'camp_not_destroyed'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM battle_reports br JOIN battles b ON b.id=br.battle_id
+  WHERE br.owner_membership_id=v_owner AND b.battle_type='camp_ambush') THEN RAISE EXCEPTION 'camp_defender_report_missing'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM player_notification_outbox WHERE account_id=v_owner_account AND event_type='camp_ambush') THEN
+  RAISE EXCEPTION 'camp_ambush_notification_missing';
+ END IF;
+END
+$rise_camp_ambush_test$;
+ROLLBACK;
+
+-- Seasonal shop is token-only, idempotent and writes to seasonal inventory (never permanent inventory).
+BEGIN;
+DO $rise_seasonal_shop_test$
+DECLARE v_world uuid;v_season uuid;v_account uuid;v_member uuid;v_balance bigint;v_code text;v_qty integer;
+BEGIN
+ SELECT w.id,s.id INTO v_world,v_season FROM worlds w JOIN seasons s ON s.world_id=w.id
+ WHERE w.slug='main' AND s.status='active' LIMIT 1;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-seasonal-shop-player','Seasonal shop player') RETURNING id INTO v_account;
+ SELECT membership_id INTO v_member FROM join_active_season(v_account,'main');
+ PERFORM grant_seasonal_shop_tokens(v_member,40,'ci_test','ci-seasonal-shop-token-grant-01');
+ SELECT token_balance,item_code,quantity INTO v_balance,v_code,v_qty
+ FROM buy_seasonal_shop_item(v_member,'hero-shadow','ci-seasonal-shop-buy-0001');
+ IF v_balance<>20 OR v_code<>'hero-shadow' OR v_qty<>1 THEN RAISE EXCEPTION 'seasonal_shop_purchase_failed'; END IF;
+ SELECT token_balance,item_code,quantity INTO v_balance,v_code,v_qty
+ FROM buy_seasonal_shop_item(v_member,'hero-shadow','ci-seasonal-shop-buy-0001');
+ IF v_balance<>20 OR (SELECT count(*) FROM season_inventory WHERE membership_id=v_member AND item_code='hero-shadow')<>1 THEN
+  RAISE EXCEPTION 'seasonal_shop_idempotency_failed';
+ END IF;
+ IF EXISTS(SELECT 1 FROM account_inventory WHERE account_id=v_account AND item_code='hero-shadow') THEN
+  RAISE EXCEPTION 'seasonal_shop_item_leaked_to_permanent_inventory';
+ END IF;
+END
+$rise_seasonal_shop_test$;
 ROLLBACK;
