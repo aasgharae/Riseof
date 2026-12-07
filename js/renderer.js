@@ -20,7 +20,7 @@ const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42'
 
 const WORLD_TILE_PX=30; // پیکسل کنواس برای هر تایل در زوم ۱
 
-function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=false){
+export function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=false){
   const s=Math.max(18,size),r=s*.5;
   const tribes=[
     {cloth:'#17191d',edge:'#8b8b91',ink:'#f5ead4',mark:'☠',roof:'#24262b',wood:'#3c3028',accent:'#b8b3a5'},
