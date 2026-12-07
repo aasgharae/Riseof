@@ -25,14 +25,13 @@ const commanderNames:Record<string,string>={lagerta:"لاگرتا",ariana:"آر�
 const tabs=["city","map","army","commanders","clans","leaderboard","boss","activities","shop","chat","account","admin"] as const;
 type Tab=typeof tabs[number];let activeTab:Tab="city";
 function shell(){app.innerHTML=`
- <header class="top" id="topbar">
-  <div class="brand-block"><div class="brand">RISE <span>OF CLANS</span></div><small id="player-name">در حال بارگذاری…</small></div>
-  <div class="top-actions"><div class="wallet">🪙 <b id="gold">—</b></div><button id="join-season" class="primary">ورود به فصل</button></div>
+ <header class="legacy-topbar" id="topbar">
+  <div class="legacy-brand"><b>RISE <span>OF CLANS</span></b><small id="player-name">در حال بارگذاری…</small></div>
+  <div class="legacy-wallet"><span>🪙</span><b id="gold">—</b><button id="join-season" class="primary">ورود به فصل</button></div>
  </header>
- <section id="season-line" class="season-line">جهان و فصل در حال بارگذاری…</section>
- <section id="resource-strip" class="resources"></section>
- <nav class="tabs" aria-hidden="true">${tabs.map(t=>`<button class="tab ${t===activeTab?"active":""}" data-tab="${t}" ${t==="admin"&&!profile?.is_owner?"hidden":""}>${({city:"قلعه",map:"نقشه",army:"ارتش",commanders:"فرماندهان",clans:"اتحاد",leaderboard:"رتبه‌ها",boss:"غول فصل",activities:"درمان و مأموریت",shop:"فروشگاه",chat:"پیام‌رسان",account:"حساب",admin:"مدیریت"} as Record<Tab,string>)[t]}</button>`).join("")}</nav>
- <main id="screen"></main>
+ <section id="season-line" class="legacy-season">جهان و فصل در حال بارگذاری…</section>
+ <section id="resource-strip" class="legacy-resources"></section>
+ <main id="screen" class="legacy-screen"></main>
  <nav id="dock" aria-label="میانبرهای بازی">
   <button data-tab="city"><em>🏰</em><small>قلعه</small></button>
   <button data-tab="map"><em>🌍</em><small>جهان</small></button>
@@ -41,23 +40,20 @@ function shell(){app.innerHTML=`
   <button data-tab="clans"><em>🛡️</em><small>اتحاد</small></button>
  </nav>
  <button id="menuToggle" aria-label="منوی اصلی" title="منوی اصلی">☰</button>
- <div id="sideDrawer" hidden>
-  <div id="drawerScrim"></div>
-  <aside id="drawerPanel" dir="rtl">
-   <div class="drawer-head"><b>منوی RISE</b><button id="drawerClose" aria-label="بستن">✕</button></div>
-   <div class="drawer-user"><span>👑</span><div><b id="drawerName">فرمانروا</b><small>امپراتوری تو، سرنوشت تو</small></div></div>
-   <button data-tab="profile" data-alias="account">👤 پروفایل و حساب</button>
-   <button data-tab="activities">🎯 مأموریت‌ها و دستاوردها</button>
-   <button data-tab="leaderboard">🏆 جدول رده‌بندی</button>
-   <button data-tab="city">🏰 امپراتوری و ساختمان‌ها</button>
-   <button data-tab="clans">🛡️ قبیله و اتحادها</button>
-   <button data-tab="chat">✉️ پیام‌ها</button>
-   <button data-tab="reports" data-alias="map">⚔️ تاریخچه نبردها</button>
-   <button data-tab="shop">🛒 فروشگاه</button>
-   <button data-tab="boss">🐉 غول فصل</button>
-   <button data-tab="admin" ${!profile?.is_owner?"hidden":""}>🛠️ مدیریت</button>
-  </aside>
- </div>
+ <div id="sideDrawer" hidden><div id="drawerScrim"></div><aside id="drawerPanel" dir="rtl">
+  <div class="drawer-head"><b>منوی RISE</b><button id="drawerClose" aria-label="بستن">✕</button></div>
+  <div class="drawer-user"><span>👑</span><div><b id="drawerName">فرمانروا</b><small>مشاهده پروفایل و امپراتوری</small></div></div>
+  <button data-tab="account">👤 پروفایل و حساب</button>
+  <button data-tab="activities">🎯 مأموریت‌ها و دستاوردها</button>
+  <button data-tab="leaderboard">🏆 جدول رده‌بندی</button>
+  <button data-tab="city">🏰 امپراتوری و ساختمان‌ها</button>
+  <button data-tab="clans">🛡️ قبیله و اتحادها</button>
+  <button data-tab="chat">✉️ پیام‌ها</button>
+  <button data-tab="map">⚔️ نقشه و تاریخچه نبردها</button>
+  <button data-tab="shop">🛒 فروشگاه و شیلد</button>
+  <button data-tab="boss">🐉 غول فصل</button>
+  <button data-tab="admin" ${!profile?.is_owner?"hidden":""}>🛠️ مدیریت</button>
+ </aside></div>
  <div id="notice" role="status" class="notice" hidden></div>`;}
 function notice(msg:string){const n=document.querySelector<HTMLElement>("#notice")!;n.textContent=msg;n.hidden=false;window.setTimeout(()=>n.hidden=true,3500)}
 function idempotency(){return crypto.randomUUID()}
