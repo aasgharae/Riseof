@@ -30,6 +30,8 @@ DECLARE
   v_distance numeric;
   v_speed numeric;
   v_seconds integer;
+  v_commander_speed numeric:=0;
+  v_commander_level integer:=1;
   v_total bigint:=0;
   v_hash text;
   v_old_hash text;
@@ -70,6 +72,12 @@ BEGIN
   END IF;
   IF v_target_season IS NULL THEN RAISE EXCEPTION 'target_not_found'; END IF;
   IF v_target_season<>v_season THEN RAISE EXCEPTION 'cross_season_attack_forbidden'; END IF;
+  IF p_commander IS NOT NULL THEN
+    SELECT cc.speed_bonus,sc.level INTO v_commander_speed,v_commander_level
+      FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
+      WHERE sc.membership_id=p_owner AND sc.commander_code=p_commander AND sc.is_unlocked=true AND cc.enabled;
+    IF NOT FOUND THEN RAISE EXCEPTION 'commander_not_unlocked'; END IF;
+  END IF;
 
   FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(p_manifest) LOOP
     IF v_kind !~ '^[a-z0-9_-]{2,40}$' OR v_count<0 OR v_count>1000000 THEN RAISE EXCEPTION 'invalid_troop_manifest'; END IF;
@@ -85,6 +93,7 @@ BEGIN
 
   SELECT min(speed) INTO v_speed FROM troop_catalog
     WHERE code IN (SELECT key FROM jsonb_each_text(p_manifest) WHERE value::bigint>0);
+  v_speed:=v_speed*(1+COALESCE(v_commander_speed,0)*(1+GREATEST(0,v_commander_level-1)*0.02));
   v_distance:=sqrt(power((v_target_x-v_origin_x)::numeric,2)+power((v_target_y-v_origin_y)::numeric,2));
   v_seconds:=LEAST(86400,GREATEST(45,ceil(v_distance/GREATEST(0.01,0.12*v_speed))::integer));
 
@@ -144,6 +153,11 @@ DECLARE
   v_taken_iron bigint;
   v_target_membership uuid;
   v_target_npc uuid;
+  v_attacker_bonus numeric:=0;
+  v_defender_bonus numeric:=0;
+  v_attacker_loss_multiplier numeric:=1;
+  v_defender_loss_multiplier numeric:=1;
+  v_wall_ignore numeric:=0;
   v_done integer:=0;
 BEGIN
   FOR m IN
@@ -181,6 +195,13 @@ BEGIN
 
     SELECT COALESCE(sum((e.value::numeric)*tc.attack),0) INTO v_attacker_power
       FROM jsonb_each_text(v_manifest) e JOIN troop_catalog tc ON tc.code=e.key;
+    IF m.commander_code IS NOT NULL THEN
+      SELECT cc.attack_bonus*(1+GREATEST(0,sc.level-1)*0.02),
+        cc.loss_multiplier INTO v_attacker_bonus,v_attacker_loss_multiplier
+        FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
+        WHERE sc.membership_id=m.owner_membership_id AND sc.commander_code=m.commander_code AND sc.is_unlocked=true;
+    END IF;
+    v_attacker_power:=v_attacker_power*(1+COALESCE(v_attacker_bonus,0));
     v_wall:=0;
 
     IF v_target_membership IS NOT NULL THEN
@@ -189,6 +210,10 @@ BEGIN
       SELECT COALESCE(sum(t.quantity*tc.attack),0) INTO v_defender_power
         FROM seasonal_troops t JOIN troop_catalog tc ON tc.code=t.troop_code
         WHERE t.membership_id=v_target_membership AND t.quantity>0;
+      SELECT cc.defense_bonus*(1+GREATEST(0,sc.level-1)*0.02),cc.loss_multiplier
+        INTO v_defender_bonus,v_defender_loss_multiplier
+        FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
+        WHERE sc.membership_id=v_target_membership AND sc.is_active=true AND sc.is_unlocked=true;
       SELECT level INTO v_wall FROM seasonal_buildings
         WHERE membership_id=v_target_membership AND building_code='wall';
       v_wall:=COALESCE(v_wall,0);
@@ -202,7 +227,16 @@ BEGIN
       v_wall:=GREATEST(0,COALESCE(v_wall,1)-1);
     END IF;
 
-    v_defender_power:=COALESCE(v_defender_power,0)+v_wall*15;
+    IF v_target_membership IS NOT NULL THEN
+      v_defender_power:=COALESCE(v_defender_power,0)*(1+COALESCE(v_defender_bonus,0));
+    END IF;
+    v_wall_ignore:=0;
+    IF m.commander_code IS NOT NULL THEN
+      SELECT cc.wall_ignore INTO v_wall_ignore FROM seasonal_commanders sc
+        JOIN commander_catalog cc ON cc.code=sc.commander_code
+        WHERE sc.membership_id=m.owner_membership_id AND sc.commander_code=m.commander_code;
+    END IF;
+    v_defender_power:=COALESCE(v_defender_power,0)+v_wall*15*(1-COALESCE(v_wall_ignore,0));
     v_win:=v_attacker_power>v_defender_power*1.02;
     IF v_win THEN
       v_attacker_rate:=LEAST(0.60,0.03+0.5*power(LEAST(1,v_defender_power/GREATEST(1,v_attacker_power)),1.5));
@@ -211,6 +245,8 @@ BEGIN
       v_attacker_rate:=LEAST(0.90,0.45+0.5*(1-LEAST(1,v_attacker_power/GREATEST(1,v_defender_power))));
       v_defender_rate:=LEAST(0.60,0.6*v_attacker_power/GREATEST(1,v_defender_power));
     END IF;
+    v_attacker_rate:=GREATEST(0,LEAST(0.90,v_attacker_rate*COALESCE(v_attacker_loss_multiplier,1)));
+    v_defender_rate:=GREATEST(0,LEAST(0.90,v_defender_rate*COALESCE(v_defender_loss_multiplier,1)));
 
     v_survivors:='{}'::jsonb;v_attacker_losses:='{}'::jsonb;v_defender_losses:='{}'::jsonb;
     FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(v_manifest) LOOP
