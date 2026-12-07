@@ -20,6 +20,10 @@ on:
         required: false
         type: string
 
+concurrency:
+  group: rise-v2-preview-deploy
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
