@@ -15,7 +15,7 @@ BEGIN
     FROM seasonal_profiles WHERE membership_id=p_membership FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'membership_not_found'; END IF;
   FOREACH v_level IN ARRAY ARRAY[10,20,30] LOOP
-    IF p_keep_level>=v_level AND NOT (v_granted ? v_level::text) THEN
+    IF p_keep_level>=v_level AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements_text(v_granted) e WHERE e.value=v_level::text) THEN
       v_granted:=v_granted||to_jsonb(v_level);
       v_new:=v_new+1;
     END IF;
