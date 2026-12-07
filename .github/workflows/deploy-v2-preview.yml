@@ -85,7 +85,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TELEGRAM_WEBAPP_URL: "https://rise-online-api-v2-preview.aasgharae.workers.dev"
+          TELEGRAM_WEBAPP_URL: "https://rise-online-api-v2-preview.aasgharae.workers.dev/?v=${{ github.sha }}"
         run: printf '%s' "$TELEGRAM_WEBAPP_URL" | npx --yes wrangler@4.50.0 secret put TELEGRAM_WEBAPP_URL --config apps/worker/wrangler.toml --env preview
 
       - name: Verify deployed Worker and Neon health
@@ -148,7 +148,7 @@ jobs:
           # actual V2 Worker/webhook deployment. The /start inline Web App
           # button remains the reliable entry point for users.
           menu_response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
-            --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE","web_app":{"url":"https://rise-online-api-v2-preview.aasgharae.workers.dev"}}')"
+            --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE","web_app":{"url":"https://rise-online-api-v2-preview.aasgharae.workers.dev/?v=${GITHUB_SHA}"}}')"
           echo "setChatMenuButton response: $menu_response"
           echo "$menu_response" | grep -q '"ok":true'
 
