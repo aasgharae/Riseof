@@ -33,6 +33,7 @@ export async function connectRiseOnlineV2() {
   return {
     api,
     user: login.user,
+    streak: login.streak || { currentStreak: 0, bestStreak: 0, totalActiveDays: 0, rewards: [] },
     player: { id: result.snapshot.player_id },
     snapshot: { ...result.snapshot, resourceAuthority: !!result.resourceAuthority },
     map,
