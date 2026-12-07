@@ -1,0 +1,47 @@
+name: Prepare isolated RISE v2 database
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout v2 branch
+        uses: actions/checkout@v4
+        with:
+          ref: rebuild-v2
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Verify database is fresh
+        working-directory: v2
+        env:
+          DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "Missing GitHub Actions secret V2_DATABASE_URL."
+            exit 1
+          fi
+          EXISTS=$(psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.accounts') IS NOT NULL")
+          if [ "$EXISTS" = "t" ]; then
+            echo "The target database already contains the v2 accounts table. Refusing to rerun initial migrations."
+            exit 1
+          fi
+
+      - name: Apply v2 migrations in filename order
+        working-directory: v2
+        env:
+          DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          for migration in database/migrations/*.sql; do
+            echo "Applying $migration"
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$migration"
+          done
