@@ -8,7 +8,7 @@ test("TypeScript cosmetics preserve four fixed base avatars and seasonal skins",
   assert.equal(BASE_AVATARS.length, 4);
   assert.equal(DEFAULT_AVATAR_ID, BASE_AVATARS[0].id);
   assert.equal(HERO_SKINS.length, 8);
-  assert.equal(CASTLE_SKINS.length, 8);
+  assert.equal(CASTLE_SKINS.length, 9);
   assert.equal(avatarById("base-warrior-f").id, "base-warrior-f");
   assert.equal(castleSkinById("castle-ice").id, "castle-ice");
   assert.equal(seasonCosmetics(1).hero.id, "hero-dragon");
