@@ -499,6 +499,11 @@ export default {
           }
           const skin = typeof body.castleSkinId === "string" ? body.castleSkinId : "";
           if (!/^[a-z0-9_-]{2,64}$/i.test(skin)) return json({ error: "invalid_castle_skin" }, 400);
+          if (skin === "castle-streak-365") {
+            const entitlement = await sql`SELECT 1 FROM account_streak_rewards
+              WHERE account_id=${actor.accountId}::uuid AND reward_code='castle-streak-365' LIMIT 1`;
+            if (!entitlement.length) return json({ error: "castle_skin_not_unlocked" }, 403);
+          }
           await sql`SELECT set_player_cosmetics(${membershipId}::uuid,NULL,${skin},NULL)`;
           return json({ ok: true, castleSkinId: skin });
         } catch (error) {
