@@ -166,7 +166,7 @@ BEGIN
     AND now() >= s.starts_at AND now() < s.ends_at
   ORDER BY s.season_number DESC
   LIMIT 1
-  FOR UPDATE OF s;
+  FOR SHARE OF s;
   IF v_season IS NULL THEN RAISE EXCEPTION 'active_season_not_found'; END IF;
 
   INSERT INTO account_wallets(account_id,gold) VALUES(p_account_id,0)
