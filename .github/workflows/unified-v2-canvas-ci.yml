@@ -6,7 +6,7 @@ on:
       - "v2-next/**"
       - ".github/workflows/unified-v2-canvas-ci.yml"
   pull_request:
-    branches: [classic-gameplay-integration]
+    branches: [classic-canvas-high-detail, classic-gameplay-integration]
     paths:
       - "v2-next/**"
       - ".github/workflows/unified-v2-canvas-ci.yml"
