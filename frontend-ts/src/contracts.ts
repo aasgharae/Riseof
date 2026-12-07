@@ -1,3 +1,5 @@
+import type { LegacyApi } from "./legacy-api.js";
+
 /** Stable typed contracts for the classic RISE interface.
  * These describe the existing online game; they do not change its runtime or save format.
  */
