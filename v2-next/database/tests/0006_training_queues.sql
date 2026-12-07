@@ -8,7 +8,7 @@ DECLARE
   v_queue uuid;
   v_cancel jsonb;
 BEGIN
-  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999992','Queue CI')
+  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999984','Queue CI')
     RETURNING id INTO v_account;
   SELECT membership_id INTO v_membership FROM join_active_season(v_account,'main');
   UPDATE seasonal_resources SET food=1000000,wood=1000000,stone=1000000,iron=1000000
