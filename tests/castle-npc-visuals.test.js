@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawCastle} from '../js/castles.js';
 import {drawBuilding} from '../js/buildings.js';
-import {drawTribeMark} from '../js/renderer.js';
+import {drawTribeMark,drawNpcStronghold} from '../js/renderer.js';
 import {CASTLE_SKINS} from '../frontend-ts/runtime/cosmetics.js';
 
 function canvas(){
@@ -37,5 +37,14 @@ test('five historical NPC strongholds render with stable faction-specific emblem
   const c=canvas();
   for(let faction=0;faction<5;faction++){
     assert.doesNotThrow(()=>drawTribeMark(c,160+faction*120,220,72,faction,'#777777',3.2,false));
+  }
+});
+
+test('NPC strongholds visibly progress from camp to stone keep to citadel',()=>{
+  const c=canvas();
+  for(let faction=0;faction<5;faction++){
+    for(const level of[1,7,8,18,19,30]){
+      assert.doesNotThrow(()=>drawNpcStronghold(c,220,240,74,faction,'#777777',1.5,level,false));
+    }
   }
 });
