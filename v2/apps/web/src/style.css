@@ -108,3 +108,29 @@ button:disabled{opacity:.45;cursor:not-allowed}
  .map-tools{right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 154px)}
  .map-hint{max-width:150px;font-size:8px}
 }
+
+/* PixiJS map viewport: the old CSS grid made the canvas occupy a single 23px grid row. */
+.map-board{
+ display:block!important;
+ position:relative!important;
+ width:100%;
+ height:clamp(480px,72vh,820px)!important;
+ min-height:480px!important;
+ max-height:none!important;
+ padding:0!important;
+ margin-top:12px;
+ overflow:hidden!important;
+ contain:layout paint;
+}
+.map-board>canvas{
+ display:block!important;
+ position:absolute!important;
+ inset:0!important;
+ width:100%!important;
+ height:100%!important;
+ min-width:100%!important;
+ min-height:100%!important;
+}
+.map-board>.map-tools{position:absolute;inset:10px 10px auto;z-index:5;pointer-events:none}
+.map-board>.map-tools button{pointer-events:auto}
+.map-board>.map-load-error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:20px;text-align:center;background:#182b22;color:#f5e6c6;z-index:6}
