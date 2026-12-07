@@ -98,7 +98,7 @@ BEGIN
   IF (SELECT level FROM seasonal_buildings WHERE membership_id=v_attacker AND building_code='keep')<>v_level THEN
     RAISE EXCEPTION 'building level changed before queue completion';
   END IF;
-  UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+  UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
   PERFORM settle_due_queues(v_attacker,100);
   IF (SELECT level FROM seasonal_buildings WHERE membership_id=v_attacker AND building_code='keep')<>v_level+1 THEN
     RAISE EXCEPTION 'building upgrade did not settle to target level';
