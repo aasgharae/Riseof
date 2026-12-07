@@ -70,9 +70,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({ok:false,service:"rise-online-api-v2",environment:env.APP_ENV,error:"service_not_configured"},503);
   try{
    await neon(env.DATABASE_URL)`SELECT 1`;
-   const telegram=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/getMe");
-   if(!telegram.ok)return json({ok:false,service:"rise-online-api-v2",environment:env.APP_ENV,database:"connected",error:"telegram_bot_unavailable"},503);
-   return json({ok:true,service:"rise-online-api-v2",environment:env.APP_ENV,database:"connected",telegram:"connected"});
+   return json({ok:true,service:"rise-online-api-v2",environment:env.APP_ENV,database:"connected",telegram:"configured"});
   }catch{return json({ok:false,service:"rise-online-api-v2",environment:env.APP_ENV,error:"dependency_unavailable"},503)}
  }
  if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({error:"service_not_configured"},503);
