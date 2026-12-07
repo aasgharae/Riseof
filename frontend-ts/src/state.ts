@@ -51,12 +51,12 @@ export function ensureDefaults(S:any):any{
     // غنیمت‌های ذخیره‌شده‌ی قلعه‌ها و مکان‌های قدیمی نیز با اقتصاد جدید هم‌مقیاس شوند.
     for(const t of S.tribes||[]){
       const lv=Math.max(1,Number(t.level)||1),f=Math.pow(lv,-0.6)/1.8;
-      const ratios={food:220/3000,wood:180/2500,stone:140/2000,iron:90/1200};
+      const ratios:Record<string,number>={food:220/3000,wood:180/2500,stone:140/2000,iron:90/1200};
       for(const k of Object.keys(ratios))if(t.loot?.[k]!=null)t.loot[k]=Math.floor(t.loot[k]*f*ratios[k]);
     }
     for(const site of S.sites||[]){
       const lv=Math.max(1,Number(site.level)||1),f=Math.pow(lv,-0.6);
-      const ratios=site.kind==='cave'?{food:180/4000,wood:140/3000,stone:520/14000,iron:360/9000,gold:12/60}
+      const ratios:Record<string,number>=site.kind==='cave'?{food:180/4000,wood:140/3000,stone:520/14000,iron:360/9000,gold:12/60}
         :site.kind==='treasure'?{food:260/6000,wood:260/6000,stone:140/3000,iron:100/2000,gold:45/260}
         :{food:420/12000,wood:480/14000,stone:100/2000,iron:70/1000,gold:25/140};
       for(const k of Object.keys(ratios))if(site.loot?.[k]!=null)site.loot[k]=Math.floor(site.loot[k]*f*ratios[k]);
@@ -111,11 +111,11 @@ export function ensureDefaults(S:any):any{
   // null is meaningful to clans.js: it initializes the first-day shield once.
   if(!Object.prototype.hasOwnProperty.call(S,'shield'))S.shield=null;
   if(!S.cmd)S.cmd={tokens:1,unlocked:[],levels:{},emblems:0,granted:[]};
-  S.buildings=S.buildings.filter(b=>b&&b.type!=='goldmine');
-  S.upgrades=S.upgrades.filter(u=>u&&u.type!=='goldmine');
+  S.buildings=(S.buildings as any[]).filter((b:any)=>b&&b.type!=='goldmine');
+  S.upgrades=(S.upgrades as any[]).filter((u:any)=>u&&u.type!=='goldmine');
   if(!S.resources.gold||S.resources.gold<0)S.resources.gold=0;
-  if(!S.buildings.some(b=>b&&b.type==='hospital'))S.buildings.push({id:'hosp-1',type:'hospital',x:22,y:13,level:1});
-  if(!S.buildings.some(b=>b&&b.type==='hideout'))S.buildings.push({id:'hideout-1',type:'hideout',x:22,y:15,level:1});
+  if(!S.buildings.some((b:any)=>b&&b.type==='hospital'))S.buildings.push({id:'hosp-1',type:'hospital',x:22,y:13,level:1});
+  if(!S.buildings.some((b:any)=>b&&b.type==='hideout'))S.buildings.push({id:'hideout-1',type:'hideout',x:22,y:15,level:1});
   if(!Number.isFinite(S.lastTickAt))S.lastTickAt=Date.now();
   migrateNpcPower(S);
   return S;
@@ -127,6 +127,6 @@ function loadRaw():any{try{const s=localStorage.getItem(SAVE_KEY);
 }catch(e){}const f=freshState();save(f);return f;}
 export const load=():any=>ensureDefaults(loadRaw());
 export function save(s:any):void{try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));}catch(e){}}
-export function storageCap(s:any):number{const k=(s.buildings.find(b=>b.type==='keep')?.level||1);return STORAGE_BASE+k*5000;}
+export function storageCap(s:any):number{const k=((s.buildings as any[]).find((b:any)=>b.type==='keep')?.level||1);return STORAGE_BASE+k*5000;}
 export function troopCap(s:any):number{return Infinity;}
-export function addLog(s:any,kind:string,text:string,detail?:any):void{const e={t:Date.now(),id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,text};if(detail)e.d=detail;s.log.unshift(e);if(s.log.length>120)s.log.length=120;}
+export function addLog(s:any,kind:string,text:string,detail?:any):void{const e:any={t:Date.now(),id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind,text};if(detail)e.d=detail;s.log.unshift(e);if(s.log.length>120)s.log.length=120;}
