@@ -178,6 +178,9 @@ BEGIN
   WHERE sm.account_id=p_account_id AND sm.season_id=v_season;
 
   IF v_membership IS NULL THEN
+    IF (SELECT count(*) FROM season_memberships WHERE season_id=v_season AND is_npc=false)>=500 THEN
+      RAISE EXCEPTION 'world_player_capacity_reached';
+    END IF;
     SELECT COALESCE(NULLIF(a.username,''),NULLIF(a.first_name,''),'بازیکن')
       INTO v_name FROM accounts a WHERE a.id=p_account_id;
     IF v_name IS NULL THEN RAISE EXCEPTION 'account_not_found'; END IF;
@@ -201,7 +204,7 @@ BEGIN
 
     INSERT INTO seasonal_resources(membership_id) VALUES(v_membership);
     INSERT INTO seasonal_buildings(membership_id,building_code,level)
-    SELECT v_membership,code,CASE WHEN code IN ('keep','farm','lumber','quarry','ironmine','barracks','hideout') THEN 1 ELSE 0 END
+    SELECT v_membership,code,CASE WHEN code IN ('keep','farm','lumber','quarry','ironmine','barracks','hideout','wall','muster','hospital') THEN 1 ELSE 0 END
     FROM building_catalog WHERE enabled;
     INSERT INTO seasonal_troops(membership_id,troop_code,quantity)
     SELECT v_membership,code,0 FROM troop_catalog WHERE enabled;
