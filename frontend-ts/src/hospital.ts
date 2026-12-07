@@ -15,7 +15,7 @@ export function createHospitalRules(config:HospitalRulesConfig){
   return{wounded,dead};
  }
  function troop(troopId:string):TroopDefinition{const definition=config.troops[troopId];if(!definition)throw new Error("Unknown troop type: "+troopId);return definition;}
- function healCost(troopId:string,count:number,discount=0):Record<string,number>{const definition=troop(troopId),cost:Record<string,number>={};for(const resource in definition.cost)cost[resource]=Math.ceil(definition.cost[resource]*config.healCostRatio*count*(1-Math.min(0.6,discount)));return cost;}
+ function healCost(troopId:string,count:number,discount=0):Record<string,number>{const definition=troop(troopId),cost:Record<string,number>={};for(const resource in definition.cost)cost[resource]=Math.ceil((definition.cost[resource]||0)*config.healCostRatio*count*(1-Math.min(0.6,discount)));return cost;}
  function healTime(troopId:string,count:number,level:number):number{return Math.max(1,Math.ceil(troop(troopId).time*config.healTimeRatio*Math.pow(count,0.7)/(1+level*0.22)*10));}
  return{hospitalLevel,woundedCount,healingCount,hospitalRoom,addWounded,healCost,healTime};
 }
