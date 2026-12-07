@@ -20,7 +20,7 @@ function canvas(){
 
 test('all nine castle skins render with their distinct silhouette ornaments',()=>{
   const c=canvas();
-  assert.equal(CASTLE_SKINS.length,8);
+  assert.equal(CASTLE_SKINS.length,9);
   for(const skin of CASTLE_SKINS){
     assert.doesNotThrow(()=>drawCastle(c,240,260,90,skin.colors.roof,1.2,0,24,skin));
   }
