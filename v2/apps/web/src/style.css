@@ -343,3 +343,14 @@ body.game-map-active #menuToggle{display:none!important}
 .troop-section h3{margin:0 0 10px;color:#e8d2a3}
 .troop-section .troop{background:linear-gradient(160deg,#243646,#182433);border:1px solid #c1a36b33;border-radius:13px;padding:10px}
 .troop-section .troop small{color:#aab8bc;font-size:9px}
+
+
+/* Persistent castle/world switch and compact legacy command dock. */
+#dock{position:fixed!important;z-index:24!important;left:8px!important;right:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 7px)!important;display:flex!important;align-items:stretch;justify-content:space-around;gap:3px;padding:5px!important;border:1px solid #c3a36a88!important;border-radius:15px!important;background:rgba(17,27,36,.97)!important;box-shadow:0 8px 26px #0008!important;backdrop-filter:blur(12px)}
+#dock button{flex:1 1 0!important;min-width:0!important;max-width:none!important;height:52px!important;display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:3px 1px!important;border-radius:10px!important;background:transparent;color:#cbd2d9!important}
+#dock button em{font-style:normal;font-size:19px;line-height:1.15}
+#dock button small{font-size:8px!important;white-space:nowrap;line-height:1.2;color:inherit}
+#dock button[data-tab="city"],#dock button[data-tab="map"]{color:#f4d28a!important;background:#d6ad5b12}
+body.game-map-active #dock{display:flex!important;left:8px!important;right:8px!important;max-width:none!important}
+body.game-map-active #dock button{flex:1 1 0!important;min-width:0!important;height:52px!important}
+@media(min-width:700px){#dock{left:50%!important;right:auto!important;transform:translateX(-50%);width:min(760px,calc(100vw - 32px))!important}}
