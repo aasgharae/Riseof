@@ -25,7 +25,7 @@ export const CASTLE_SKINS=[
   {id:'castle-storm',name:'دژ توفان',emoji:'⚡',className:'castle-skin-storm',colors:{wall:'#586c94',keep:'#a9b8d8',roof:'#5963b6',shade:'#29344f'}},
   {id:'castle-royal',name:'دژ سلطنتی',emoji:'👑',className:'castle-skin-royal',colors:{wall:'#80618f',keep:'#c7a3d4',roof:'#8d4fa8',shade:'#482b58'}}
 ];
-export const DEFAULT_AVATAR_ID=BASE_AVATARS[0].id;
+export const DEFAULT_AVATAR_ID=BASE_AVATARS[0]!.id;
 export function avatarById(id:string){return BASE_AVATARS.find(x=>x.id===id)||HERO_SKINS.find(x=>x.id===id)||BASE_AVATARS[0];}
 export function castleSkinById(id:string){return CASTLE_SKINS.find(x=>x.id===id)||null;}
 export function seasonCosmetics(seasonId:unknown){
