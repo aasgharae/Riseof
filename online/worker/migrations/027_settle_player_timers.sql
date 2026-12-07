@@ -32,6 +32,7 @@ BEGIN
   END IF;
 
   v_state := COALESCE(v_state, '{}'::jsonb);
+  v_state := jsonb_set(v_state, '{troops}', COALESCE(v_state->'troops', '{}'::jsonb), true);
   v_buildings := COALESCE(v_state->'buildings', '[]'::jsonb);
   v_upgrades := COALESCE(v_state->'upgrades', '[]'::jsonb);
   v_training := COALESCE(v_state->'training', '{}'::jsonb);
