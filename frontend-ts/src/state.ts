@@ -52,14 +52,14 @@ export function ensureDefaults(S:any):any{
     for(const t of S.tribes||[]){
       const lv=Math.max(1,Number(t.level)||1),f=Math.pow(lv,-0.6)/1.8;
       const ratios:Record<string,number>={food:220/3000,wood:180/2500,stone:140/2000,iron:90/1200};
-      for(const k of Object.keys(ratios))if(t.loot?.[k]!=null)t.loot[k]=Math.floor(t.loot[k]*f*ratios[k]);
+      for(const k of Object.keys(ratios))if(t.loot&&t.loot[k]!=null)t.loot[k]=Math.floor(t.loot[k]*f*(ratios[k]||0));
     }
     for(const site of S.sites||[]){
       const lv=Math.max(1,Number(site.level)||1),f=Math.pow(lv,-0.6);
       const ratios:Record<string,number>=site.kind==='cave'?{food:180/4000,wood:140/3000,stone:520/14000,iron:360/9000,gold:12/60}
         :site.kind==='treasure'?{food:260/6000,wood:260/6000,stone:140/3000,iron:100/2000,gold:45/260}
         :{food:420/12000,wood:480/14000,stone:100/2000,iron:70/1000,gold:25/140};
-      for(const k of Object.keys(ratios))if(site.loot?.[k]!=null)site.loot[k]=Math.floor(site.loot[k]*f*ratios[k]);
+      for(const k of Object.keys(ratios))if(site.loot&&site.loot[k]!=null)site.loot[k]=Math.floor(site.loot[k]*f*(ratios[k]||0));
     }
     // پاداش مأموریت‌های در حال انجام نیز از مقادیر قدیمی به مقیاس جدید تبدیل شود.
     for(const list of [S.quests?.daily,S.quests?.weekly])for(const q of list||[])if(q.reward){
