@@ -1,5 +1,5 @@
 import{attachClassicNavigation}from'./frontend-ts/runtime/classic-navigation.js';
-import{connectRiseOnline}from'./online/client/bootstrap.js?v=boot-diagnostics-20261206a';
+import{connectRiseOnlineV2}from'./frontend-ts/runtime/online/bootstrap-v2.js?v=unified-v2-20261207';
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
 import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
@@ -24,7 +24,7 @@ import{makeRng}from'./js/noise.js';
 import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.js';
 let ONLINE;
 try {
-  ONLINE = await connectRiseOnline();
+  ONLINE = await connectRiseOnlineV2();
   // Keep the loading artwork visible until the game UI and first map frame are ready.
 } catch (error) {
   const gate = document.getElementById('onlineGate');
@@ -456,7 +456,7 @@ window.launch=async(targetId)=>{
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
       if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ حمله فعلاً متوقف شد.');
-      const result=await ONLINE.api.attackNpc(tr.id,army,cmd);
+      const result=await ONLINE.api.attackNpc(tr.serverId||tr.id,army,cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی به قبیله ثبت نشد');
       for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
       spendEnergy(S,cost);
@@ -1471,7 +1471,7 @@ async function renderOnlineThread(pid){
   const input=$('chatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length,wasFocused=input===document.activeElement;const B=$('sheetBody'),p=playerById(S,pid);if(!p){B.innerHTML='<div class="card">بازیکن پیدا نشد.</div>';return;}
   B.innerHTML='<div class="card">در حال دریافت پیام‌ها…</div>';
   try{const result=await waitOnlineSocial(ONLINE.api.chatHistory({peerId:pid})),messages=result.messages||[];
-    B.innerHTML='<button class="btn sm ghost" onclick="closeThread()">‹ بازگشت به چت‌ها</button><div class="q">🔐 اطلاعیه: همه پیام‌های خصوصی و قبیله‌ای برای آرشیو به گروه خصوصی تلگرام بازی ارسال می‌شوند.</div><div class="card" style="padding:8px 12px"><b>'+escSocial(p.name)+'</b></div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">شروع گفتگو با '+escSocial(p.name)+'</div>')+'</div><div class="chatbar"><input id="chatIn" maxlength="500" placeholder="پیام خصوصی…"><button class="btn" onclick="sendChat()">ارسال</button></div></div>';
+    B.innerHTML='<button class="btn sm ghost" onclick="closeThread()">‹ بازگشت به چت‌ها</button><div class="q">🔐 اطلاعیه: پیام‌های خصوصی و قبیله‌ای فقط در حافظه موقت همین فصل نگهداری می‌شوند و حداکثر پس از ۴۸ ساعت خودکار حذف می‌شوند؛ متن پیام‌ها در دیتابیس بازی ذخیره نمی‌شود.</div><div class="card" style="padding:8px 12px"><b>'+escSocial(p.name)+'</b></div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">شروع گفتگو با '+escSocial(p.name)+'</div>')+'</div><div class="chatbar"><input id="chatIn" maxlength="500" placeholder="پیام خصوصی…"><button class="btn" onclick="sendChat()">ارسال</button></div></div>';
     const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('chatIn');if(ci){ci.value=draft;ci.onkeydown=e=>{if(e.key==='Enter')window.sendChat();};if(wasFocused){ci.focus();ci.setSelectionRange(caret,caret);}}
   }catch(e){B.innerHTML='<div class="card">خطا در دریافت پیام‌ها: '+escSocial(e.message)+'</div>';}
 }
@@ -1775,9 +1775,9 @@ async function refreshOnlineMap(){
       }
       serverTerritories=Array.isArray(npcData.territories)?npcData.territories:[];
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
-        const byId=new Map(npcData.settlements.map(t=>[t.id,t]));
+        const byId=new Map(npcData.settlements.map(t=>[String(t.id),t]));
         for(const tribe of S.tribes||[]){
-          const saved=byId.get(String(tribe.id));if(!saved)continue;
+          const saved=byId.get(String(tribe.serverId||tribe.id));if(!saved)continue;tribe.serverId=String(saved.id);
           tribe.x=Number(saved.x);tribe.y=Number(saved.y);tribe.level=Number(saved.level)||tribe.level;
           tribe.wall=Number(saved.wall)||0;tribe.garrison=saved.garrison||tribe.garrison;
           tribe.power=armyPower(tribe.garrison);tribe.loot=saved.loot||{};
