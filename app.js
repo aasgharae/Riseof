@@ -1731,6 +1731,23 @@ async function refreshOnlineMap(){
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     await claimServerLoot();
+    // Snapshot reads settle completed timers on the server; never award online troops or levels locally.
+    try{
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){
+        const mergedWounds={...(S.wounded||{})};
+        for(const [kind,count] of Object.entries(remote.wounded||{}))
+          mergedWounds[kind]=Math.max(Number(mergedWounds[kind])||0,Number(count)||0);
+        serverState=remote;
+        onlineStateVersion=Number(remote.stateVersion)||onlineStateVersion;
+        onlineSyncedResources={...(remote.resources||{})};
+        S=hydrateOnlinePlayerState(S,remote);
+        S.wounded=mergedWounds;
+        S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+        if(remote.cmd)S.cmd=remote.cmd;
+        window.__S=S;R.setState(S);save(S);updTop();
+      }
+    }catch(snapshotError){console.warn('online_snapshot_refresh_failed',snapshotError?.message||snapshotError);}
     // Fetch live marches after syncOnlineProgress: state hydration intentionally drops stale server rows.
     try{
       const live=await ONLINE.api.marches();
@@ -1756,16 +1773,6 @@ async function refreshOnlineMap(){
         npcData=await ONLINE.api.bootstrapNpcSettlements(S.tribes.map(t=>({id:t.id,x:t.x,y:t.y,level:t.level})));
       }
       serverTerritories=Array.isArray(npcData.territories)?npcData.territories:[];
-      const freshState=await ONLINE.api.snapshot('main');
-      const remoteState=freshState?.snapshot?.state;
-      if(remoteState){
-        const mergedWounds={...(S.wounded||{})};
-        for(const [kind,count] of Object.entries(remoteState.wounded||{}))
-          mergedWounds[kind]=Math.max(Number(mergedWounds[kind])||0,Number(count)||0);
-        S.wounded=mergedWounds;
-        if(remoteState.cmd)S.cmd=remoteState.cmd;
-        await syncHospitalOnline();
-      }
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
         const byId=new Map(npcData.settlements.map(t=>[t.id,t]));
         for(const tribe of S.tribes||[]){
@@ -1849,13 +1856,13 @@ setInterval(()=>{
     if(tickN%NPC.warEverySec===0)startWar(S,Math.random,R.terr);
   }
   if(!ONLINE?.snapshot?.resourceAuthority)for(const b of S.buildings){const p=buildingProd(b.type,b.level);for(const k in p)S.resources[k]+=p[k]/60*20*dt;}
-  for(const u of[...S.upgrades]){u.left-=dt;
-    if(u.left<=0){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;
+  for(const u of[...S.upgrades]){u.left=Math.max(0,(Number(u.left)||0)-dt);
+    if(u.left<=0&&!ONLINE?.api){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;
       S.upgrades=S.upgrades.filter(x=>x.id!==u.id);bump(S,'upgraded');
       addLog(S,'info','✅ '+BUILD_DEFS[u.type].name+' به Lv'+b.level+' رسید');
       toast('✅ '+BUILD_DEFS[u.type].name+' به Lv'+b.level+' رسید');}}
-  for(const barId in S.training){const q=S.training[barId][0];
-    if(q){q.left-=dt;if(q.left<=0){S.troops[q.tid]=(S.troops[q.tid]||0)+q.count;S.training[barId].shift();bump(S,'trained',q.count);
+  for(const barId in S.training){const q=S.training[barId]?.[0];
+    if(q){q.left=Math.max(0,(Number(q.left)||0)-dt);if(q.left<=0&&!ONLINE?.api){S.troops[q.tid]=(S.troops[q.tid]||0)+q.count;S.training[barId].shift();bump(S,'trained',q.count);
       addLog(S,'info','⚔ '+q.count+'× '+TROOPS[q.tid].name+' آماده شد');
       toast('✅ '+q.count+'× '+TROOPS[q.tid].name+' آماده شد');}}}
   const hj=S.healing[0];
