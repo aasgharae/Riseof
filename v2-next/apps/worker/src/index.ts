@@ -99,6 +99,8 @@ export default {
         const account = rows[0];
         if (!account) return json({ error: "account_upsert_failed" }, 500);
         if (account.is_banned) return json({ error: "account_banned" }, 403);
+        const streakRows = await sql`SELECT claim_daily_streak(${account.id}::uuid) AS streak`;
+        const streak = streakRows[0]?.streak ?? null;
         const token = await createSession({ sub: account.id, tg: account.telegram_id }, env.SESSION_SECRET);
         return json({
           token,
@@ -108,7 +110,8 @@ export default {
             name: account.username || account.first_name,
             firstName: account.first_name,
             username: account.username
-          }
+          },
+          streak
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : "telegram_auth_failed";
@@ -782,8 +785,25 @@ export default {
 
       if (request.method === "GET" && url.pathname === "/api/v2/me") {
         const rows = await sql`SELECT a.id::text,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,
-          w.gold FROM accounts a JOIN account_wallets w ON w.account_id=a.id WHERE a.id=${actor.accountId}::uuid`;
-        return json(rows[0] ?? null);
+          w.gold,s.current_streak,s.best_streak,s.total_active_days,s.last_claim_date,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('code',r.reward_code,'thresholdDays',r.threshold_days,'grantedAt',r.granted_at)
+            ORDER BY r.threshold_days) FROM account_streak_rewards r WHERE r.account_id=a.id),'[]'::jsonb) AS streak_rewards
+          FROM accounts a JOIN account_wallets w ON w.account_id=a.id
+          LEFT JOIN account_streaks s ON s.account_id=a.id
+          WHERE a.id=${actor.accountId}::uuid`;
+        const row = rows[0];
+        if (!row) return json({ error: "account_not_found" }, 404);
+        return json({
+          id: row.id, telegram_id: row.telegram_id, first_name: row.first_name,
+          last_name: row.last_name, username: row.username, photo_url: row.photo_url, gold: row.gold,
+          streak: {
+            currentStreak: Number(row.current_streak || 0),
+            bestStreak: Number(row.best_streak || 0),
+            totalActiveDays: Number(row.total_active_days || 0),
+            lastClaimDate: row.last_claim_date || null,
+            rewards: row.streak_rewards || []
+          }
+        });
       }
 
       if (request.method === "GET" && url.pathname === "/api/v2/game/snapshot") {
