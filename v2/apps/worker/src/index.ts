@@ -66,7 +66,11 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   }
  }
 
- if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,service:"rise-online-api-v2",environment:env.APP_ENV});
+ if(request.method==="GET"&&url.pathname==="/health"){
+  if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({ok:false,service:"rise-online-api-v2",environment:env.APP_ENV,error:"service_not_configured"},503);
+  try{await neon(env.DATABASE_URL)`SELECT 1`;return json({ok:true,service:"rise-online-api-v2",environment:env.APP_ENV,database:"connected"})}
+  catch{return json({ok:false,service:"rise-online-api-v2",environment:env.APP_ENV,error:"database_unavailable"},503)}
+ }
  if(!env.DATABASE_URL||!env.BOT_TOKEN)return json({error:"service_not_configured"},503);
  try{const actor=await actorFor(request,env);const sql=neon(env.DATABASE_URL);
   if(request.method==="GET"&&url.pathname==="/api/v2/me"){
