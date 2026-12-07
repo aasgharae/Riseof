@@ -14,6 +14,9 @@ BEGIN
 
   SELECT count(*) INTO v_npcs FROM npc_settlements WHERE season_id=v_season;
   IF v_npcs <> 600 THEN RAISE EXCEPTION 'expected 600 NPC settlements, got %',v_npcs; END IF;
+  IF EXISTS (SELECT 1 FROM npc_settlements WHERE season_id=v_season AND (x>=800 OR y>=560)) THEN
+    RAISE EXCEPTION 'NPC coordinates exceed the classic Canvas map bounds';
+  END IF;
 
   INSERT INTO accounts(telegram_id,first_name,username)
   VALUES('999999999999','CI Test','ci_test')
