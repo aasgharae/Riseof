@@ -1,11 +1,7 @@
 {
-  "name": "@rise/classic-typescript",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "typecheck": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "typescript": "^5.9.3"
-  }
+ "name":"@rise/classic-typescript",
+ "private":true,
+ "type":"module",
+ "scripts":{"typecheck":"tsc --noEmit","build":"tsc"},
+ "devDependencies":{"typescript":"^5.9.3"}
 }

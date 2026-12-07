@@ -1,3 +1,4 @@
+import{attachClassicNavigation}from'./frontend-ts/runtime/classic-navigation.js';
 import{connectRiseOnline}from'./online/client/bootstrap.js?v=boot-diagnostics-20261206a';
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
@@ -1595,14 +1596,16 @@ function setDock(){
   });
 }
 setDock();updateDrawerUser();
-$('menuToggle').onclick=openDrawer;$('drawerClose').onclick=closeDrawer;$('drawerScrim').onclick=closeDrawer;
-$('drawerPanel').querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>{
-  const a=b.dataset.menu;closeDrawer();
-  if(a==='profile')return window.openOwnProfile();
-  if(a==='settings'||a==='admin'){openSheet(a);return;}
-  if(a==='help'){openSheet('help');return;}
-  if(a==='quests')qTab='ach';
-  openSheet(a);
+attachClassicNavigation({
+  menuToggle:$('menuToggle'),
+  drawerClose:$('drawerClose'),
+  drawerScrim:$('drawerScrim'),
+  drawerPanel:$('drawerPanel'),
+  openDrawer,
+  closeDrawer,
+  openSheet,
+  openOwnProfile:()=>window.openOwnProfile(),
+  setQuestTab:()=>{qTab='ach';}
 });
 $('sheetClose').onclick=()=>$('sheet').hidden=true;
 $('btnSearch').onclick=()=>openSheet('search');

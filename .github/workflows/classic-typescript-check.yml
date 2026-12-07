@@ -1,34 +1,34 @@
 name: Classic TypeScript contract check
-
 on:
-  push:
-    branches: [classic-typescript-integration]
-    paths:
-      - "frontend-ts/**"
-      - ".github/workflows/classic-typescript-check.yml"
-  pull_request:
-    branches: [cloudflare-foundation]
-    paths:
-      - "frontend-ts/**"
-      - ".github/workflows/classic-typescript-check.yml"
-  workflow_dispatch:
-
+ push:
+  branches: [classic-typescript-integration]
+  paths: ["frontend-ts/**","app.js","online/client/**",".github/workflows/classic-typescript-check.yml"]
+ pull_request:
+  branches: [cloudflare-foundation]
+  paths: ["frontend-ts/**","app.js","online/client/**",".github/workflows/classic-typescript-check.yml"]
+ workflow_dispatch:
 permissions:
-  contents: read
-
+ contents: read
 jobs:
-  typecheck:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend-ts/package.json
-      - name: Install TypeScript
-        working-directory: frontend-ts
-        run: npm install --no-audit --no-fund
-      - name: Check contracts and menu registry
-        working-directory: frontend-ts
-        run: npm run typecheck
+ typecheck:
+  runs-on: ubuntu-latest
+  steps:
+   - uses: actions/checkout@v4
+   - uses: actions/setup-node@v4
+     with:
+      node-version: 22
+      cache: npm
+      cache-dependency-path: frontend-ts/package.json
+   - name: Install TypeScript
+     working-directory: frontend-ts
+     run: npm install --no-audit --no-fund
+   - name: Type-check TypeScript sources
+     working-directory: frontend-ts
+     run: npm run typecheck
+   - name: Build browser runtime modules
+     working-directory: frontend-ts
+     run: npm run build
+   - name: Verify generated runtime is committed
+     run: git diff --exit-code -- frontend-ts/runtime
+   - name: Run classic JavaScript syntax and regression tests
+     run: npm run check
