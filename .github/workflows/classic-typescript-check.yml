@@ -1,0 +1,34 @@
+name: Classic TypeScript contract check
+
+on:
+  push:
+    branches: [classic-typescript-integration]
+    paths:
+      - "frontend-ts/**"
+      - ".github/workflows/classic-typescript-check.yml"
+  pull_request:
+    branches: [cloudflare-foundation]
+    paths:
+      - "frontend-ts/**"
+      - ".github/workflows/classic-typescript-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend-ts/package.json
+      - name: Install TypeScript
+        working-directory: frontend-ts
+        run: npm install --no-audit --no-fund
+      - name: Check contracts and menu registry
+        working-directory: frontend-ts
+        run: npm run typecheck
