@@ -116,6 +116,28 @@ function drawFactionCrest(c:CanvasRenderingContext2D,x:number,y:number,r:number,
  }
  c.restore();
 }
+
+function drawFactionTent(c:CanvasRenderingContext2D,x:number,y:number,w:number,faction:string){
+ const p=factionPalettes[faction]??factionPalettes["siah-jamegan"]!,h=w*.72;
+ c.save();c.fillStyle="rgba(0,0,0,.32)";c.beginPath();c.ellipse(x,y,w*.72,w*.18,0,0,Math.PI*2);c.fill();
+ c.fillStyle=p.cloth;c.beginPath();
+ if(faction==="siah-jamegan"){
+  c.moveTo(x-w*.65,y);c.lineTo(x-w*.32,y-h*.72);c.lineTo(x,y-h);c.lineTo(x+w*.32,y-h*.72);c.lineTo(x+w*.65,y);c.closePath();
+ }else if(faction==="daylamian"){
+  c.moveTo(x-w*.68,y);c.quadraticCurveTo(x-w*.55,y-h*.9,x,y-h);c.quadraticCurveTo(x+w*.55,y-h*.9,x+w*.68,y);c.closePath();
+ }else if(faction==="espahbadan"){
+  c.moveTo(x-w*.62,y);c.lineTo(x-w*.48,y-h*.55);c.lineTo(x,y-h*1.18);c.lineTo(x+w*.48,y-h*.55);c.lineTo(x+w*.62,y);c.closePath();
+ }else if(faction==="ziyarid"){
+  c.moveTo(x-w*.68,y);c.quadraticCurveTo(x-w*.4,y-h*.45,x-w*.28,y-h*.72);c.quadraticCurveTo(x,y-h*1.15,x+w*.28,y-h*.72);c.quadraticCurveTo(x+w*.4,y-h*.45,x+w*.68,y);c.closePath();
+ }else{
+  c.moveTo(x-w*.68,y);c.lineTo(x-w*.55,y-h*.7);c.lineTo(x+w*.55,y-h*.7);c.lineTo(x+w*.68,y);c.closePath();
+ }
+ c.fill();c.fillStyle=p.dark;c.beginPath();c.moveTo(x,y-h);c.lineTo(x+w*.65,y);c.lineTo(x+w*.2,y);c.closePath();c.fill();
+ c.strokeStyle=p.trim;c.lineWidth=Math.max(.6,w*.045);c.beginPath();c.moveTo(x,y-h*.8);c.lineTo(x,y);c.stroke();
+ c.fillStyle="#211a13";c.beginPath();c.moveTo(x-w*.17,y);c.lineTo(x,y-h*.4);c.lineTo(x+w*.17,y);c.closePath();c.fill();
+ c.restore();
+}
+
 function drawNpcStronghold(c:CanvasRenderingContext2D,x:number,y:number,screenScale:number,faction:string,t:number,level:number|null){
  const p=factionPalettes[faction]??factionPalettes["siah-jamegan"]!;
  const scale=Math.max(.001,screenScale),size=clamp(scale*1.45,8,44),w=size;
@@ -137,7 +159,7 @@ function drawNpcStronghold(c:CanvasRenderingContext2D,x:number,y:number,screenSc
   c.fillStyle="#d7a94b";for(let i=0;i<8;i++){const a=i*Math.PI/4;c.beginPath();c.moveTo(Math.cos(a)*w*.15,-w*.99+Math.sin(a)*w*.15);c.lineTo(Math.cos(a)*w*.29,-w*.99+Math.sin(a)*w*.29);c.lineTo(Math.cos(a+.18)*w*.15,-w*.99+Math.sin(a+.18)*w*.15);c.closePath();c.fill()}
   c.beginPath();c.arc(0,-w*.99,w*.15,0,Math.PI*2);c.fill();
  }
- drawFactionCrest(c,0,-w*1.12,w*.2,faction);c.restore();
+ drawFactionTent(c,-w*.48,w*.03,w*.34,faction);drawFactionCrest(c,0,-w*1.12,w*.2,faction);c.restore();
 }
 
 function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,screenScale:number,color:string,t:number){
