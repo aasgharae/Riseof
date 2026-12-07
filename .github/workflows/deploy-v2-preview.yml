@@ -5,6 +5,7 @@ on:
     branches: [rebuild-v2]
     paths:
       - "v2/apps/worker/**"
+      - "v2/apps/web/**"
       - "v2/packages/**"
       - "v2/package.json"
       - ".github/workflows/deploy-v2-preview.yml"
