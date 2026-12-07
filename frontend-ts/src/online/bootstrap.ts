@@ -14,5 +14,5 @@ export async function connectRiseOnline():Promise<LegacyOnlineSession>{
  const map=await bootStep("مرحله ۳ از ۳: دریافت نقشه جهان…",()=>api.map("main"));
  if(!Array.isArray(map?.players))throw new Error("فهرست بازیکنان جهان دریافت نشد.");
  bootStatus("اطلاعات دریافت شد؛ در حال ساخت نقشه بازی…");
- return {api,user:login.user as TelegramMiniAppUser,player:{id:result.snapshot.player_id},snapshot:{...result.snapshot.snapshot,resourceAuthority:!!result.resourceAuthority},map};
+ return {api,user:login.user as TelegramMiniAppUser,player:{id:result.snapshot.player_id},snapshot:{...result.snapshot,resourceAuthority:!!result.resourceAuthority},map};
 }
