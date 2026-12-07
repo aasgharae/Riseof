@@ -35,7 +35,7 @@ BEGIN
     WHERE membership_id=v_attacker AND troop_code='swordsman';
   v_march:=dispatch_march(v_attacker,v_defender,NULL,'{"swordsman":1000}'::jsonb,NULL,'march:pvp:ci0001');
   v_march_id:=(v_march->>'marchId')::uuid;
-  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march_id;
+  UPDATE marches SET departs_at=now()-interval '2 seconds', arrives_at=now()-interval '1 second' WHERE id=v_march_id;
   IF settle_due_marches(50)<1 THEN RAISE EXCEPTION 'PvP attack did not resolve'; END IF;
 
   IF (SELECT status FROM marches WHERE id=v_march_id)<>'returning' THEN
@@ -54,7 +54,7 @@ BEGIN
     RAISE EXCEPTION 'PvP defender wounded and casualty accounting is invalid';
   END IF;
 
-  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march_id;
+  UPDATE marches SET departs_at=now()-interval '2 seconds', arrives_at=now()-interval '1 second' WHERE id=v_march_id;
   PERFORM settle_due_marches(50);
   IF (SELECT status FROM marches WHERE id=v_march_id)<>'completed' THEN
     RAISE EXCEPTION 'PvP return journey did not complete';
@@ -77,7 +77,7 @@ BEGIN
   v_march_id:=(v_march->>'marchId')::uuid;
   v_recall:=recall_player_march(v_attacker,v_march_id);
   IF v_recall->>'status'<>'returning' THEN RAISE EXCEPTION 'march recall did not start return'; END IF;
-  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march_id;
+  UPDATE marches SET departs_at=now()-interval '2 seconds', arrives_at=now()-interval '1 second' WHERE id=v_march_id;
   PERFORM settle_due_marches(50);
   IF (SELECT status FROM marches WHERE id=v_march_id)<>'completed' THEN
     RAISE EXCEPTION 'recalled march did not return';
