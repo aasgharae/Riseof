@@ -219,6 +219,106 @@ export default {
         return json({ error: "unknown_admin_action" }, 400);
       }
 
+      if (url.pathname === "/api/v2/social/clans" && request.method === "GET") {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        const seasonId = String(joined[0]?.season_id || "");
+        if (!membershipId || !seasonId) return json({ error: "active_membership_required" }, 409);
+        const myRows = await sql`SELECT clan_id::text FROM clan_members WHERE membership_id=${membershipId}::uuid LIMIT 1`;
+        const myClanId = String(myRows[0]?.clan_id || "");
+        const clans = await sql`SELECT c.id::text,c.name,c.tag,c.emblem,c.color,c.leader_membership_id::text AS owner_player_id,
+          leader.display_name AS owner_name,
+          (SELECT count(*) FROM clan_members cm WHERE cm.clan_id=c.id)::integer AS member_count,
+          EXISTS(SELECT 1 FROM clan_members mine WHERE mine.clan_id=c.id AND mine.membership_id=${membershipId}::uuid) AS is_member,
+          COALESCE((SELECT sum(st.quantity*tc.attack) FROM clan_members cm
+            JOIN seasonal_troops st ON st.membership_id=cm.membership_id
+            JOIN troop_catalog tc ON tc.code=st.troop_code WHERE cm.clan_id=c.id),0) AS power
+          FROM clans c JOIN season_memberships leader ON leader.id=c.leader_membership_id
+          WHERE c.season_id=${seasonId}::uuid ORDER BY power DESC,c.created_at ASC LIMIT 100`;
+        let members: unknown[] = [];
+        let requests: unknown[] = [];
+        if (myClanId) {
+          members = await sql`SELECT sm.id::text AS player_id,sm.display_name,cm.role
+            FROM clan_members cm JOIN season_memberships sm ON sm.id=cm.membership_id
+            WHERE cm.clan_id=${myClanId}::uuid ORDER BY CASE cm.role WHEN 'leader' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END,cm.joined_at`;
+          if (String(clans.find((c: { id: string }) => c.id === myClanId)?.owner_player_id || "") === membershipId) {
+            requests = await sql`SELECT cr.id::text,sm.display_name,sm.id::text AS player_id
+              FROM clan_requests cr JOIN season_memberships sm ON sm.id=cr.membership_id
+              WHERE cr.clan_id=${myClanId}::uuid AND cr.status='pending'
+              ORDER BY cr.created_at LIMIT 100`;
+          }
+        }
+        return json({ playerId: membershipId, myClanId: myClanId || null, clans, members, requests });
+      }
+
+      if (url.pathname === "/api/v2/social/clans" && request.method === "POST") {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_clan_payload" }, 400);
+        const name = typeof body.name === "string" ? body.name.trim() : "";
+        const tag = "R" + crypto.randomUUID().replace(/-/g, "").slice(0,5).toUpperCase();
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        try {
+          const rows = await sql`SELECT create_season_clan(${membershipId}::uuid,${name},${tag}) AS id`;
+          return json({ ok: true, clanId: String(rows[0]?.id || "") }, 201);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "clan_create_failed";
+          return json({ error: message }, message === "already_in_clan" ? 409 : 400);
+        }
+      }
+
+      const clanActionMatch = url.pathname.match(/^\\/api\\/v2\\/social\\/clans\\/([0-9a-f-]{36})\\/(request|approve|reject|leave|kick|transfer|disband|customize|invite)$/i);
+      if (clanActionMatch && request.method === "POST") {
+        const clanId = clanActionMatch[1]!;
+        const action = clanActionMatch[2]!.toLowerCase();
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) body = {};
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        try {
+          if (action === "request") {
+            const rows = await sql`SELECT request_season_clan(${membershipId}::uuid,${clanId}::uuid) AS id`;
+            return json({ ok: true, requestId: rows[0]?.id ?? null });
+          }
+          if (action === "approve" || action === "reject") {
+            const requestId = String(body.requestId || "");
+            if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "invalid_request_id" }, 400);
+            await sql`SELECT review_season_clan_request(${membershipId}::uuid,${requestId}::uuid,${action === "approve"})`;
+            return json({ ok: true });
+          }
+          if (action === "leave") {
+            await sql`SELECT leave_season_clan(${membershipId}::uuid,${clanId}::uuid)`;
+            return json({ ok: true });
+          }
+          if (action === "invite") {
+            const targetId = String(body.playerId || "");
+            const leader = await sql`SELECT 1 FROM clans WHERE id=${clanId}::uuid AND leader_membership_id=${membershipId}::uuid FOR UPDATE`;
+            if (!leader.length) return json({ error: "clan_owner_only" }, 403);
+            const target = await sql`SELECT id FROM season_memberships WHERE id=${targetId}::uuid
+              AND season_id=(SELECT season_id FROM clans WHERE id=${clanId}::uuid) AND is_npc=false`;
+            if (!target.length) return json({ error: "clan_member_not_found" }, 404);
+            if ((await sql`SELECT count(*)::int AS n FROM clan_members WHERE clan_id=${clanId}::uuid`)[0]?.n >= 15) return json({ error: "clan_full" }, 409);
+            await sql`INSERT INTO clan_members(clan_id,membership_id,role) VALUES(${clanId}::uuid,${targetId}::uuid,'member')`;
+            return json({ ok: true });
+          }
+          const targetId = typeof body.playerId === "string" ? body.playerId : null;
+          if (action === "customize") {
+            await sql`SELECT manage_season_clan(${membershipId}::uuid,${clanId}::uuid,'customize',NULL,
+              ${String(body.name || "")},${String(body.emblem || "")},${String(body.color || "")})`;
+          } else {
+            await sql`SELECT manage_season_clan(${membershipId}::uuid,${clanId}::uuid,${action},${targetId}::uuid,NULL,NULL,NULL)`;
+          }
+          return json({ ok: true });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "clan_action_failed";
+          return json({ error: message }, 400);
+        }
+      }
+
       if (url.pathname === "/api/v2/social/chat" && (request.method === "GET" || request.method === "POST")) {
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
