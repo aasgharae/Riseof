@@ -89,6 +89,15 @@ export function createRiseV2Api(baseUrl) {
     speedTraining: (_barracksId = "bar-1", world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "training", requestId: crypto.randomUUID()
     }),
+    speedHealing: (world = "main") => post("/api/v2/game/commands/speed", {
+      world, queueKind: "healing", requestId: crypto.randomUUID()
+    }),
+    heal: (troopCode, quantity, world = "main") => post("/api/v2/game/commands/heal", {
+      world, troopCode, quantity, requestId: crypto.randomUUID()
+    }),
+    cancelHealing: (queueIndex, world = "main") => post("/api/v2/game/commands/cancel-healing", {
+      world, queueIndex, requestId: crypto.randomUUID()
+    }),
     speedAll: (world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "all", requestId: crypto.randomUUID()
     }),
