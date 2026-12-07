@@ -1462,6 +1462,14 @@ function renderProfile(){
   const achDone=self?Object.values(S.quests?.ach||{}).reduce((a,v)=>a+(v||0),0):0;
   const featured=self?ACH.filter(a=>(S.quests?.ach?.[a.id]||0)>=a.goals.length).slice(0,3):[];
   let h='<div class="profile-hero"><div class="profile-avatar '+(frame?'profile-frame-'+frame.id:'')+'">'+avatarMarkup+'</div><div><div class="pname">'+safeHtml(name)+'</div><div class="psub">'+safeHtml(title)+' • '+safeHtml(flag)+'</div><div class="psub">'+(self?'حساب من':'پروفایل فرمانروا')+'</div></div></div>';
+  if(self){
+    const streak=ONLINE?.streak||{};
+    const currentStreak=Math.max(0,Number(streak.currentStreak)||0);
+    const bestStreak=Math.max(currentStreak,Number(streak.bestStreak)||0);
+    const nextMilestone=Number(streak.nextMilestone)||0;
+    const streakRewards=Array.isArray(streak.rewards)?streak.rewards:[];
+    h+='<div class="card"><div class="bhead"><b>🔥 استریک روزانه</b><span class="lvl">دائمی</span></div><div class="statgrid"><div class="stat">🔥 استریک فعلی<b>'+fmt(currentStreak)+' روز</b></div><div class="stat">🏆 بیشترین استریک<b>'+fmt(bestStreak)+' روز</b></div></div><div class="q">ورود روزانه به بازی، رکوردت را حفظ می‌کند. استریک با پایان فصل پاک نمی‌شود.</div>'+(nextMilestone?'<div class="q">🎯 هدف بعدی: '+fmt(nextMilestone)+' روز • '+fmt(Math.max(0,nextMilestone-bestStreak))+' روز تا رکورد بعدی</div>':'<div class="q">👑 تمام رکوردهای فعلی استریک تکمیل شده‌اند.</div>')+(streakRewards.some(x=>x.code==='castle-streak-365')?'<div class="q">🏰 قلعه افسانه‌ای یک‌سال استریک برای حسابت آزاد شده است.</div>':'<div class="q">🎁 جایزه ویژه: قلعه افسانه‌ای پس از ۳۶۵ روز استریک</div>')+'</div>';
+  }
   h+='<div class="card castle-skin-preview '+(castleSkin?safeHtml(castleSkin.className):'')+'"><b>🏰 اسکین قلعه</b><div class="castle-skin-art">'+(castleSkin?safeHtml(castleSkin.emoji):'🏰')+'</div><div class="q">'+(castleSkin?safeHtml(castleSkin.name):'دژ پایه')+'</div></div>';
   h+='<div class="statgrid" style="margin-top:10px">'
     +'<div class="stat">🏆 رتبه قدرت<b>#'+rank+'</b></div>'
