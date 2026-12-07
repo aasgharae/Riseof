@@ -1,9 +1,11 @@
 import { createRiseApi } from "./api.js";
 const API_BASE = "https://rise-online-api.aasgharae.workers.dev";
 function bootStatus(message, isError = false) {
-    const gate = document.getElementById("onlineGate"), node = gate?.querySelector("[data-online-message]");
-    if (gate)
+    const gate = document.getElementById("onlineGate");
+    const node = gate?.querySelector("[data-online-message]");
+    if (gate) {
         gate.classList.toggle("has-error", !!isError);
+    }
     if (node) {
         node.hidden = false;
         node.textContent = message;
@@ -21,7 +23,9 @@ async function bootStep(label, task, timeoutMs = 18000) {
         ]);
     }
     finally {
-        clearTimeout(timer);
+        if (timer !== undefined) {
+            clearTimeout(timer);
+        }
     }
 }
 export async function connectRiseOnline() {
@@ -29,16 +33,19 @@ export async function connectRiseOnline() {
     telegram?.ready?.();
     telegram?.expand?.();
     const initData = telegram?.initData || "";
-    if (!initData)
+    if (!initData) {
         throw new Error("برای ساخت حساب و دریافت سکه، بازی را از دکمه ورود داخل ربات تلگرام باز کن.");
+    }
     const api = createRiseApi(API_BASE);
     const login = await bootStep("مرحله ۱ از ۳: ورود امن به حساب تلگرام…", () => api.loginWithTelegram(initData));
     const result = await bootStep("مرحله ۲ از ۳: دریافت اطلاعات قلعه…", () => api.snapshot("main"));
-    if (!result.snapshot?.player_id)
+    if (!result.snapshot?.player_id) {
         throw new Error("بازیکن در جهان اصلی پیدا نشد؛ ورود دوباره را امتحان کن.");
+    }
     const map = await bootStep("مرحله ۳ از ۳: دریافت نقشه جهان…", () => api.map("main"));
-    if (!Array.isArray(map?.players))
+    if (!Array.isArray(map?.players)) {
         throw new Error("فهرست بازیکنان جهان دریافت نشد.");
+    }
     bootStatus("اطلاعات دریافت شد؛ در حال ساخت نقشه بازی…");
     return { api, user: login.user, player: { id: result.snapshot.player_id }, snapshot: { ...result.snapshot, resourceAuthority: !!result.resourceAuthority }, map };
 }
