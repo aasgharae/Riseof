@@ -1,158 +1,43 @@
 import { Application, Container, Graphics, Text } from "pixi.js";
 import type { MapTile } from "./api.js";
 
-export type MarchMarker = Readonly<{
- id:string;target_x:number;target_y:number;arrives_at:string;created_at:string;commander_code:string|null;
- status:string;result:Record<string,unknown>|null;
-}>;
-
-let application:Application|null=null;
-let currentHost:HTMLElement|null=null;
-let animation:(()=>void)|null=null;
-let resizeObserver:ResizeObserver|null=null;
-let wheelHandler:((event:WheelEvent)=>void)|null=null;
-let pointerDown:((event:PointerEvent)=>void)|null=null;
-let pointerMove:((event:PointerEvent)=>void)|null=null;
-let pointerUp:((event:PointerEvent)=>void)|null=null;
-let mapLayer:Container|null=null;
-let zoom=1,dragging=false,lastPointer={x:0,y:0},moved=false;
-const commanderMarks:Record<string,string>={lagerta:"⚔",ariana:"🐎",morgana:"✦",freya:"🛡",celine:"➶",rozhan:"♜",arthur:"♛",leon:"♞",dragon:"♨",victor:"♜",elric:"✧",kayan:"⚒"};
-const factionColors:Record<string,number>={"siah-jamegan":0x343943,daylamian:0x347b51,espahbadan:0x397dbb,ziyarid:0xd5ad48,bavandid:0x98613e};
-const terrainColors=[0x71834b,0x7b8b50,0x667b45,0x8d8750,0x9b895c,0x536f48,0x7c7950];
-const hash=(x:number,y:number)=>{let n=(x*374761393+y*668265263)|0;n=(n^(n>>>13))*1274126177;return ((n^(n>>>16))>>>0)/4294967295};
-const addText=(parent:Container,value:string,x:number,y:number,size:number,color=0xf5e7c7)=>{
- const t=new Text({text:value,style:{fontFamily:"Vazirmatn, Arial, sans-serif",fontSize:size,fill:color,fontWeight:"bold",align:"center",dropShadow:{color:0x171b16,alpha:.9,blur:3,distance:1}}});
- t.anchor.set(.5);t.position.set(x,y);parent.addChild(t);return t;
-};
-function diamond(g:Graphics,x:number,y:number,w:number,h:number,color:number,alpha=1){
- return g.poly([x,y-h/2,x+w/2,y,x,y+h/2,x-w/2,y]).fill({color,alpha});
-}
-function drawPine(parent:Container,x:number,y:number,s:number,shade:number){
- const g=new Graphics();
- g.ellipse(x+2,y+8*s,7*s,2.5*s).fill({color:0x1c291b,alpha:.35});
- g.poly([x,y-13*s,x-6*s,y-3*s,x-3*s,y-3*s,x-8*s,y+5*s,x+8*s,y+5*s,x+3*s,y-3*s,x+6*s,y-3*s]).fill(shade);
- g.moveTo(x,y-10*s).lineTo(x,y+3*s).stroke({color:0x9a9a5e,alpha:.35,width:1.2*s});
- parent.addChild(g);
-}
-function drawMountain(parent:Container,x:number,y:number,s:number){
- const g=new Graphics();
- g.ellipse(x+2,y+8*s,12*s,3*s).fill({color:0x26302b,alpha:.4});
- g.poly([x-13*s,y+7*s,x-3*s,y-11*s,x+2*s,y-3*s,x+8*s,y-15*s,x+17*s,y+7*s]).fill(0x696e67).stroke({color:0x343d3c,width:1.2});
- g.poly([x-3*s,y-11*s,x+2*s,y-3*s,x+8*s,y-15*s,x+6*s,y-5*s,x+2*s,y-1*s]).fill(0xd7d0b6);
- parent.addChild(g);
-}
-function drawCastle(parent:Container,x:number,y:number,color:number,isPlayer:boolean){
- const g=new Graphics();
- g.ellipse(x,y+9,13,4).fill({color:0x1b211c,alpha:.55});
- const stone=isPlayer?0xe2c58a:0xc9c2a8;
- g.poly([x-10,y-3,x,y-9,x+10,y-3,x+10,y+7,x-10,y+7]).fill(isPlayer?0x8b6a3e:0x66685d).stroke({color:0x2a2b25,width:1.4});
- g.rect(x-8,y-10,5,13).fill(stone).stroke({color:0x3a382e,width:1});
- g.rect(x+3,y-10,5,13).fill(stone).stroke({color:0x3a382e,width:1});
- g.rect(x-3,y-15,6,20).fill(isPlayer?0xa47c46:0x858477).stroke({color:0x34352f,width:1});
- for(const tx of [x-8,x-3,x+3])g.rect(tx,y-13,3,3).fill(stone);
- g.rect(x-2,y+1,4,6).fill(0x29251e);
- g.moveTo(x+1,y-18).lineTo(x+1,y-28).stroke({color:0x30281e,width:1.3});
- g.moveTo(x+2,y-27).lineTo(x+11,y-24).lineTo(x+2,y-20).fill(color);
- g.circle(x,y-2,15).stroke({color:isPlayer?0xffd56d:color,width:isPlayer?2.5:1.5,alpha:.85});
- parent.addChild(g);
-}
-function drawTribe(parent:Container,x:number,y:number,color:number){
- const g=new Graphics();
- g.ellipse(x,y+8,12,3.5).fill({color:0x1c241f,alpha:.5});
- g.circle(x,y-2,11).fill({color:0x222a2b,alpha:.95}).stroke({color,width:2});
- g.poly([x,y-9,x+7,y-3,x+5,y+6,x,y+10,x-5,y+6,x-7,y-3]).fill(color).stroke({color:0xe2d4ae,width:1});
- g.moveTo(x,y-6).lineTo(x,y+6).stroke({color:0xf1e7cf,width:1.4});
- g.moveTo(x-4,y-1).lineTo(x+4,y-1).stroke({color:0xf1e7cf,width:1.2});
- parent.addChild(g);
-}
-function drawCamp(parent:Container,x:number,y:number){
- const g=new Graphics();
- g.ellipse(x,y+8,11,3).fill({color:0x1c241f,alpha:.45});
- g.poly([x-10,y+5,x,y-8,x+10,y+5]).fill(0x9d7447).stroke({color:0xead3a1,width:1.2});
- g.poly([x-6,y+4,x,y-4,x+6,y+4]).fill(0x3b3327);
- g.moveTo(x,y-7).lineTo(x,y-17).stroke({color:0xe1d1a6,width:1});
- g.poly([x,y-17,x+8,y-14,x,y-11]).fill(0xc9a65c);
- parent.addChild(g);
-}
-function terrainAt(parent:Container,wx:number,wy:number,cx:number,cy:number,w:number,h:number){
- const n=hash(wx,wy),m=hash(wx+93,wy-47);
- let color=terrainColors[Math.floor(n*terrainColors.length)]!;
- const ridge=m>.91,forest=!ridge&&m>.66&&n>.28;
- if(ridge)color=0x777765;
- if(forest)color=0x526b43;
- diamond(new Graphics(),cx,cy,w,h,color);
- const tile=new Graphics();diamond(tile,cx,cy,w,h,color);tile.stroke({color:0xd9d3a3,alpha:.12,width:.7});parent.addChild(tile);
- if(ridge&&n>.94)drawMountain(parent,cx,cy-3,Math.min(w/38,1));
- else if(forest&&n>.75){drawPine(parent,cx-5,cy-2,.72,0x304b32);drawPine(parent,cx+5,cy+1,.58,0x3e5b36)}
- else if(n<.14){const rock=new Graphics();rock.ellipse(cx,cy+1,3,1.7).fill(0xb0a88a);rock.circle(cx-3,cy,1.5).fill(0xd0c7a5);parent.addChild(rock)}
- else if(n>.43&&n<.49){const scrub=new Graphics();scrub.circle(cx,cy,2).fill(0xb1a15e);scrub.circle(cx+3,cy+2,1.5).fill(0xc1aa63);parent.addChild(scrub)}
-}
-export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],center:{x:number;y:number},marches:readonly MarchMarker[],onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void):Promise<void>{
- host.style.height="min(72vh, 680px)";host.style.minHeight="430px";host.style.width="100%";host.style.position="relative";host.style.overflow="hidden";
- if(!application){
-  application=new Application();
-  await application.init({background:0x344333,antialias:true,autoDensity:true,resolution:Math.min(window.devicePixelRatio||1,2),width:host.clientWidth||360,height:host.clientHeight||540});
-  application.canvas.style.display="block";application.canvas.style.width="100%";application.canvas.style.height="100%";application.canvas.style.touchAction="none";
- }
- if(currentHost!==host){
-  currentHost=host;host.replaceChildren(application.canvas);
-  resizeObserver?.disconnect();resizeObserver=new ResizeObserver(()=>{if(!application||!currentHost)return;application.renderer.resize(Math.max(320,currentHost.clientWidth),Math.max(430,currentHost.clientHeight));if(mapLayer){mapLayer.position.set(application.screen.width/2,application.screen.height*.48)}});
-  resizeObserver.observe(host);
- }
- const app=application;app.renderer.resize(Math.max(320,host.clientWidth),Math.max(430,host.clientHeight));
- if(animation){app.ticker.remove(animation);animation=null}
- if(wheelHandler)app.canvas.removeEventListener("wheel",wheelHandler);
- if(pointerDown)app.canvas.removeEventListener("pointerdown",pointerDown);
- if(pointerMove)app.canvas.removeEventListener("pointermove",pointerMove);
- if(pointerUp){app.canvas.removeEventListener("pointerup",pointerUp);app.canvas.removeEventListener("pointercancel",pointerUp)}
- app.stage.removeChildren().forEach(child=>child.destroy({children:true}));
- const bg=new Graphics().rect(0,0,app.screen.width,app.screen.height).fill(0x344333);app.stage.addChild(bg);
- const glow=new Graphics().ellipse(app.screen.width*.5,app.screen.height*.45,app.screen.width*.8,app.screen.height*.55).fill({color:0x9a9b5c,alpha:.13});app.stage.addChild(glow);
- const world=new Container();mapLayer=world;app.stage.addChild(world);
- const cols=25,rows=25,cw=40,ch=22,midX=12,midY=12;
- world.position.set(app.screen.width/2,app.screen.height*.47);
- world.scale.set(zoom);
+let app:Application|null=null;
+let hostNow:HTMLElement|null=null;
+let observer:ResizeObserver|null=null;
+let wheel:((e:WheelEvent)=>void)|null=null;
+let down:((e:PointerEvent)=>void)|null=null;
+let move:((e:PointerEvent)=>void)|null=null;
+let up:((e:PointerEvent)=>void)|null=null;
+let worldLayer:Container|null=null;
+let zoom=1,drag=false,dragged=false,last={x:0,y:0};
+const factionColors:Record<string,number>={"siah-jamegan":0x252b31,daylamian:0x397d50,espahbadan:0x397bb7,ziyarid:0xd5ad45,bavandid:0x986044};
+const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
+const terrain=[0x788653,0x82905a,0x6d804e,0x93875a,0x9a8a62,0x60794d,0x74834d,0x68794a];
+const hash=(x:number,y:number)=>{let n=(x*374761393+y*668265263)|0;n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295};
+const poly=(g:Graphics,pts:number[],color:number,stroke=0)=>{g.poly(pts).fill(color);if(stroke)g.poly(pts).stroke({color:stroke,alpha:.65,width:1})};
+function text(parent:Container,s:string,x:number,y:number,size:number,color=0xf4e7c8){const t=new Text({text:s,style:{fontFamily:"Vazirmatn,Arial,sans-serif",fontSize:size,fill:color,fontWeight:"bold",align:"center",dropShadow:{color:0x111811,alpha:.9,blur:3,distance:1}}});t.anchor.set(.5);t.position.set(x,y);parent.addChild(t);return t}
+function diamond(g:Graphics,x:number,y:number,w:number,h:number,color:number){poly(g,[x,y-h/2,x+w/2,y,x,y+h/2,x-w/2,y],color)}
+function drawTree(parent:Container,x:number,y:number,s:number,variant:number){const g=new Graphics();g.ellipse(x+2*s,y+8*s,8*s,2.7*s).fill({color:0x18261c,alpha:.42});g.rect(x-1*s,y+1*s,2*s,7*s).fill(0x695338);const shades=[0x294b32,0x365b37,0x45643b];for(let i=0;i<3;i++){const yy=y-(11-i*5)*s;g.poly([x,yy-8*s,x-7*s,yy+3*s,x+7*s,yy+3*s]).fill(shades[(variant+i)%3]!)}parent.addChild(g)}
+function drawRock(parent:Container,x:number,y:number,s:number){const g=new Graphics();g.ellipse(x+2*s,y+7*s,12*s,3*s).fill({color:0x1e2b26,alpha:.35});g.poly([x-12*s,y+6*s,x-5*s,y-7*s,x+1*s,y-2*s,x+7*s,y-13*s,x+14*s,y+6*s]).fill(0x74786c).stroke({color:0x424b42,width:1});g.poly([x-5*s,y-7*s,x+1*s,y-2*s,x+7*s,y-13*s,x+5*s,y-3*s,x,y+1*s]).fill(0xd5d0b8);parent.addChild(g)}
+function drawRuin(parent:Container,x:number,y:number,s:number){const g=new Graphics();g.ellipse(x,y+7*s,10*s,2.5*s).fill({color:0x18251e,alpha:.35});g.rect(x-8*s,y-7*s,5*s,14*s).fill(0x9a9276).stroke({color:0x5a5748,width:1});g.rect(x+3*s,y-3*s,5*s,10*s).fill(0x817d69).stroke({color:0x5a5748,width:1});g.moveTo(x-8*s,y-7*s).lineTo(x-5*s,y-12*s).lineTo(x-3*s,y-7*s).stroke({color:0xaaa083,width:2});parent.addChild(g)}
+function drawCastle(parent:Container,x:number,y:number,color:number,selected:boolean){const g=new Graphics();g.ellipse(x,y+13,19,5).fill({color:0x101a17,alpha:.55});g.poly([x-16,y-3,x,y-13,x+16,y-3,x+13,y+10,x-13,y+10]).fill(0x80613d).stroke({color:0x29291f,width:1.5});g.rect(x-13,y-15,7,22).fill(0xc9b98f).stroke({color:0x504936,width:1});g.rect(x+6,y-15,7,22).fill(0xb9aa82).stroke({color:0x504936,width:1});g.rect(x-4,y-20,8,26).fill(0xe0d0a5).stroke({color:0x504936,width:1});for(const xx of [x-13,x-6,x+6,x+10])g.rect(xx,y-17,3,4).fill(0xe6d5a9);g.rect(x-3,y+1,6,9).fill(0x30271c);g.moveTo(x,y-22).lineTo(x,y-37).stroke({color:0x3a3020,width:1.5});g.poly([x,y-36,x+13,y-32,x,y-27]).fill(color);g.circle(x,y-5,22).stroke({color:selected?0xfff1b5:color,alpha:selected?1:.7,width:selected?3:1.5});if(selected)g.circle(x,y-5,27).stroke({color:0xffdf83,alpha:.6,width:1});parent.addChild(g)}
+function drawTribe(parent:Container,x:number,y:number,color:number,selected:boolean){const g=new Graphics();g.ellipse(x,y+10,15,4).fill({color:0x17221d,alpha:.45});g.circle(x,y-4,15).fill({color:0x252d2d}).stroke({color:selected?0xffedb2:color,width:selected?3:2});g.poly([x,y-15,x+10,y-5,x+7,y+8,x,y+13,x-7,y+8,x-10,y-5]).fill(color).stroke({color:0xe6d8b8,width:1});g.moveTo(x,y-10).lineTo(x,y+8).stroke({color:0xf5e8c8,width:1.6});g.moveTo(x-5,y-3).lineTo(x+5,y-3).stroke({color:0xf5e8c8,width:1.3});parent.addChild(g)}
+function drawCamp(parent:Container,x:number,y:number,selected:boolean){const g=new Graphics();g.ellipse(x,y+9,14,4).fill({color:0x17221d,alpha:.4});g.poly([x-13,y+7,x,y-11,x+13,y+7]).fill(0x94653d).stroke({color:0xe5c58a,width:1.3});g.poly([x-6,y+6,x,y-3,x+6,y+6]).fill(0x302a22);g.moveTo(x,y-10).lineTo(x,y-23).stroke({color:0xe7d5a7,width:1.2});g.poly([x,y-23,x+10,y-19,x,y-15]).fill(0xc9a24e);if(selected)g.circle(x,y,22).stroke({color:0xffedb2,width:2});parent.addChild(g)}
+function addTerrain(parent:Container,x:number,y:number,wx:number,wy:number,w:number,h:number){const n=hash(wx,wy),m=hash(wx+61,wy-37);let color=terrain[Math.floor(n*terrain.length)]!;if(m>.92)color=0x777866;else if(m>.70&&n>.25)color=0x526d45;else if(n<.12)color=0x8c8058;const base=new Graphics();diamond(base,x,y,w,h,color);base.poly([x,y-h/2,x+w/2,y,x,y+h/2,x-w/2,y]).stroke({color:0xe4d6a6,alpha:.19,width:.8});parent.addChild(base);
+ const detail=hash(wx+17,wy+29);if(m>.92&&detail>.42)drawRock(parent,x,y-3,.75);else if(m>.70&&n>.25){drawTree(parent,x-5,y-2,.65,Math.floor(n*3));drawTree(parent,x+7,y+2,.5,1)}else if(detail>.45&&detail<.51)drawRuin(parent,x,y-2,.7);else{const fleck=new Graphics();for(let i=0;i<3;i++){const ox=(hash(wx+i*7,wy-i*5)-.5)*w*.55,oy=(hash(wx-i*3,wy+i*11)-.5)*h*.45;fleck.circle(x+ox,y+oy,1).fill({color:0xe1d29b,alpha:.24})}parent.addChild(fleck)}}
+export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],center:{x:number;y:number},selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void):Promise<void>{
+ host.style.position="relative";host.style.overflow="hidden";host.style.touchAction="none";
+ if(!app){app=new Application();await app.init({background:0x354a39,antialias:true,autoDensity:true,resolution:Math.min(window.devicePixelRatio||1,2),width:Math.max(320,host.clientWidth),height:Math.max(430,host.clientHeight),powerPreference:"high-performance"});app.canvas.style.display="block";app.canvas.style.width="100%";app.canvas.style.height="100%";app.canvas.style.touchAction="none"}
+ if(hostNow!==host){hostNow=host;host.replaceChildren(app.canvas);observer?.disconnect();observer=new ResizeObserver(()=>{if(!app||!hostNow)return;app.renderer.resize(Math.max(320,hostNow.clientWidth),Math.max(430,hostNow.clientHeight));if(worldLayer)worldLayer.position.set(app.screen.width/2,app.screen.height*.49)});observer.observe(host)}
+ const pixi=app;pixi.renderer.resize(Math.max(320,host.clientWidth),Math.max(430,host.clientHeight));if(wheel)pixi.canvas.removeEventListener("wheel",wheel);if(down)pixi.canvas.removeEventListener("pointerdown",down);if(move)pixi.canvas.removeEventListener("pointermove",move);if(up){pixi.canvas.removeEventListener("pointerup",up);pixi.canvas.removeEventListener("pointercancel",up)}
+ pixi.stage.removeChildren().forEach(c=>c.destroy({children:true}));const w=pixi.screen.width,h=pixi.screen.height;
+ const backdrop=new Graphics().rect(0,0,w,h).fill(0x344735);pixi.stage.addChild(backdrop);
+ const haze=new Graphics().ellipse(w*.48,h*.43,w*.72,h*.54).fill({color:0xb4a36a,alpha:.12});pixi.stage.addChild(haze);
+ const cols=25,rows=25,cw=40,ch=23,mid=12;const world=new Container();worldLayer=world;world.position.set(w/2,h*.49);world.scale.set(zoom);pixi.stage.addChild(world);
+ const project=(gx:number,gy:number)=>({x:(gx-gy)*cw/2,y:(gx+gy-24)*ch/2});
  const occupied=new Set(tiles.map(t=>t.x+":"+t.y));
- const project=(gx:number,gy:number)=>({x:(gx-midX-gy+midY)*cw/2,y:(gx-midX+gy-midY)*ch/2});
- for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){
-  const wx=center.x+gx-midX,wy=center.y+gy-midY,p=project(gx,gy);
-  const n=hash(wx,wy),c=terrainColors[Math.floor(n*terrainColors.length)]!;
-  const tileG=new Graphics();
-  diamond(tileG,p.x,p.y,cw,ch,c);tileG.stroke({color:0xe5d7a6,alpha:.16,width:.8});
-  tileG.eventMode="static";tileG.cursor="pointer";tileG.on("pointertap",()=>{if(!moved&&!occupied.has(wx+":"+wy))onEmpty(wx,wy)});
-  world.addChild(tileG);
-  const m=hash(wx+21,wy+73);
-  if(m>.90&&m<.94){drawMountain(world,p.x,p.y-2,.8)}
-  else if(m>.73&&m<.80){drawPine(world,p.x-4,p.y-2,.6,0x385437);drawPine(world,p.x+5,p.y+1,.5,0x45613b)}
-  else if(m>.43&&m<.46){const rock=new Graphics();rock.ellipse(p.x,p.y+1,3,2).fill(0xb4ad8d);world.addChild(rock)}
- }
- const tileSorted=[...tiles].sort((a,b)=>(a.x+a.y)-(b.x+b.y));
- for(const tile of tileSorted){
-  const gx=tile.x-center.x+midX,gy=tile.y-center.y+midY;if(gx<0||gx>=cols||gy<0||gy>=rows)continue;
-  const p=project(gx,gy),isNpc=tile.kind==="npc",isCamp=tile.kind==="camp";
-  const color=isCamp?0x9d7447:isNpc?(factionColors[tile.faction??""]??0x54718c):0xd1a34f;
-  const halo=new Graphics().circle(p.x,p.y-3,isNpc?13:15).fill({color,alpha:.18}).stroke({color,alpha:.7,width:1.2});world.addChild(halo);
-  if(isCamp)drawCamp(world,p.x,p.y-3);else if(isNpc)drawTribe(world,p.x,p.y-3,color);else drawCastle(world,p.x,p.y-3,color,tile.membership_id!==null&&tile.membership_id!==undefined&&tile.owner_name===null);
-  const hit=new Graphics().circle(p.x,p.y-4,18).fill({color:0xffffff,alpha:.001});hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>{if(!moved)onSelect(tile)});world.addChild(hit);
-  if(tile.owner_name)addText(world,tile.owner_name.slice(0,12),p.x,p.y+17,9,0xf8edcf);
-  if(tile.level)addText(world,"Lv "+tile.level,p.x,p.y+27,8,0xffe0a0);
- }
- const routeLayer=new Container();world.addChild(routeLayer);
- const animated:Array<{dot:Graphics;label:Text;startX:number;startY:number;endX:number;endY:number;start:number;end:number}>=[];
- for(const march of marches.filter(m=>m.status==="marching")){
-  const gx=march.target_x-center.x+midX,gy=march.target_y-center.y+midY;if(gx<0||gx>=cols||gy<0||gy>=rows)continue;
-  const a=project(midX,midY),b=project(gx,gy),startX=a.x,startY=a.y-4,endX=b.x,endY=b.y-4;
-  const line=new Graphics().moveTo(startX,startY).lineTo(endX,endY).stroke({color:0xf4cf78,width:2.5,alpha:.72});routeLayer.addChild(line);
-  const dot=new Graphics().circle(0,0,6).fill(0xf4d17b).stroke({color:0x29352b,width:2});routeLayer.addChild(dot);
-  const label=addText(routeLayer,commanderMarks[march.commander_code??""]??"⚔",0,0,15,0xffffff);
-  animated.push({dot,label,startX,startY,endX,endY,start:new Date(march.created_at).getTime(),end:new Date(march.arrives_at).getTime()});
- }
- const update=()=>{const now=Date.now();for(const item of animated){const t=Math.max(0,Math.min(.98,(now-item.start)/Math.max(1,item.end-item.start)));const x=item.startX+(item.endX-item.startX)*t,y=item.startY+(item.endY-item.startY)*t;item.dot.position.set(x,y);item.label.position.set(x,y-15)}};
- update();animation=update;app.ticker.add(update);
- let pointerCount=0;
- pointerDown=(e:PointerEvent)=>{if(e.button!==0)return;dragging=true;moved=false;lastPointer={x:e.clientX,y:e.clientY};pointerCount++;app.canvas.setPointerCapture?.(e.pointerId)};
- pointerMove=(e:PointerEvent)=>{if(!dragging)return;const dx=e.clientX-lastPointer.x,dy=e.clientY-lastPointer.y;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;if(moved&&mapLayer){mapLayer.position.x+=dx;mapLayer.position.y+=dy}lastPointer={x:e.clientX,y:e.clientY}};
- pointerUp=()=>{dragging=false;pointerCount=0;window.setTimeout(()=>{moved=false},80)};
- wheelHandler=(e:WheelEvent)=>{e.preventDefault();zoom=Math.max(.48,Math.min(1.65,zoom*(e.deltaY<0?1.1:.9)));world.scale.set(zoom)};
- app.canvas.addEventListener("pointerdown",pointerDown);app.canvas.addEventListener("pointermove",pointerMove);app.canvas.addEventListener("pointerup",pointerUp);app.canvas.addEventListener("pointercancel",pointerUp);app.canvas.addEventListener("wheel",wheelHandler,{passive:false});
+ for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){const wx=center.x+gx-mid,wy=center.y+gy-mid,p=project(gx,gy);const shadow=new Graphics();diamond(shadow,p.x+1,p.y+4,cw,ch,0x1a2a20);shadow.alpha=.28;world.addChild(shadow);addTerrain(world,p.x,p.y,wx,wy,cw,ch);const hit=new Graphics();diamond(hit,p.x,p.y,cw,ch,0xffffff);hit.alpha=.001;hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>{if(!dragged&&!occupied.has(wx+":"+wy))onEmpty(wx,wy)});world.addChild(hit)}
+ const ordered=[...tiles].sort((a,b)=>(a.x+a.y)-(b.x+b.y));for(const tile of ordered){const gx=tile.x-center.x+mid,gy=tile.y-center.y+mid;if(gx<0||gx>=cols||gy<0||gy>=rows)continue;const p=project(gx,gy),isNpc=tile.kind==="npc",isCamp=tile.kind==="camp",isSelected=selected?.x===tile.x&&selected?.y===tile.y;const color=isCamp?0x9d7447:isNpc?(factionColors[tile.faction??""]??0x64839b):0xd0a653;const halo=new Graphics().circle(p.x,p.y-5,isNpc?22:25).fill({color,alpha:.16}).stroke({color,alpha:.62,width:1.2});world.addChild(halo);if(isCamp)drawCamp(world,p.x,p.y-5,isSelected);else if(isNpc)drawTribe(world,p.x,p.y-5,color,isSelected);else drawCastle(world,p.x,p.y-5,color,isSelected);const hit=new Graphics().circle(p.x,p.y-5,25).fill({color:0xffffff,alpha:.001});hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>{if(!dragged)onSelect(tile)});world.addChild(hit);if(tile.owner_name)text(world,tile.owner_name.slice(0,12),p.x,p.y+22,9,0xfff0cf);else if(isNpc)text(world,factionNames[tile.faction??""]??tile.name.slice(0,12),p.x,p.y+21,8,color);if(tile.level)text(world,"سطح "+tile.level,p.x,p.y+32,8,0xffdfa0)}
+ const border=new Graphics();for(let i=0;i<4;i++){const p1=project(i===0?0:i===1?24:i===2?24:0,i===0?0:i===1?0:i===2?24:24);if(i===0)border.moveTo(p1.x,p1.y);else border.lineTo(p1.x,p1.y)}border.closePath().stroke({color:0xe1c27b,alpha:.42,width:1.5});world.addChild(border);
+ let movedFar=false;down=(e:PointerEvent)=>{if(e.button!==0)return;drag=true;dragged=false;last={x:e.clientX,y:e.clientY};pixi.canvas.setPointerCapture?.(e.pointerId)};move=(e:PointerEvent)=>{if(!drag)return;const dx=e.clientX-last.x,dy=e.clientY-last.y;if(Math.abs(dx)+Math.abs(dy)>4)dragged=true;if(dragged&&worldLayer){worldLayer.position.x+=dx;worldLayer.position.y+=dy}last={x:e.clientX,y:e.clientY}};up=()=>{drag=false;if(dragged)window.setTimeout(()=>{dragged=false},100)};wheel=(e:WheelEvent)=>{e.preventDefault();zoom=Math.max(.45,Math.min(1.5,zoom*(e.deltaY<0?1.08:.92)));world.scale.set(zoom)};pixi.canvas.addEventListener("pointerdown",down);pixi.canvas.addEventListener("pointermove",move);pixi.canvas.addEventListener("pointerup",up);pixi.canvas.addEventListener("pointercancel",up);pixi.canvas.addEventListener("wheel",wheel,{passive:false});
 }
