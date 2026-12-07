@@ -446,7 +446,7 @@ const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_lim
   commander_busy:'این فرمانده همین حالا در مأموریت است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
   already_owned:'این قبیله همین حالا در اختیار توست',npc_protected:'این قلعه پس از تصرف تا پایان محافظت ۶ ساعته قابل حمله نیست',cannot_attack_ally:'حمله به هم‌قبیله‌ای ممنوع است',cannot_attack_self:'نمی‌توانی به خودت حمله کنی',
   march_conflict_retry:'همزمان تغییری ثبت شد؛ دوباره امتحان کن',castle_position_unavailable:'موقعیت قلعه ثبت نشده؛ یک‌بار قلعه را روی نقشه تنظیم کن',
-  target_not_found:'هدف پیدا نشد',npc_not_found:'قبیله پیدا نشد',march_not_recallable:'این لشکر دیگر قابل فراخوانی نیست',empty_attack:'سربازی انتخاب نشده',
+  target_not_found:'هدف پیدا نشد',npc_not_found:'قبیله پیدا نشد',march_not_recallable:'این لشکر دیگر قابل فراخوانی نیست',insufficient_energy:'انرژی کافی نیست',empty_attack:'سربازی انتخاب نشده',
   unauthorized:'نشست تو منقضی شده؛ بازی را دوباره باز کن',pvp_sync_conflict:'همگام‌سازی همزمان شد؛ چند ثانیه بعد دوباره امتحان کن'};
 const errFa=e=>ERR_FA[e?.message]||e?.message||'خطای سرور';
 window.launch=async(targetId)=>{
