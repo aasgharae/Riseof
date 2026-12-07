@@ -871,6 +871,9 @@ export default {
         const profileRows = await sql`SELECT avatar_id,castle_skin_id,profile_frame_id,
           commander_tokens,commander_emblems,commander_granted
           FROM seasonal_profiles WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
+        const permanentCastleRows = await sql`SELECT reward_code FROM account_streak_rewards
+          WHERE account_id=${actor.accountId}::uuid AND reward_code LIKE 'castle-%'`;
+        const permanentCastleSkins = permanentCastleRows.map(row => String(row.reward_code));
         const commanderRows = await sql`SELECT commander_code,level,is_unlocked,is_active
           FROM seasonal_commanders WHERE membership_id=${membership.membershipId}::uuid ORDER BY commander_code`;
         const cmd = {
@@ -900,7 +903,10 @@ export default {
             frameId: String(profile.frameId || cosmetics.profile_frame_id || "frame-default"),
             flag: String(profile.flag || "🏰"), title: String(profile.title || "فرمانروا"),
             bio: String(profile.bio || ""), unlockedHeroSkins: Array.isArray(profile.unlockedHeroSkins) ? profile.unlockedHeroSkins : [],
-            unlockedCastleSkins: Array.isArray(profile.unlockedCastleSkins) ? profile.unlockedCastleSkins : [],
+            unlockedCastleSkins: [...new Set([
+              ...(Array.isArray(profile.unlockedCastleSkins) ? profile.unlockedCastleSkins : []),
+              ...permanentCastleSkins
+            ])],
             unlockedFrames: Array.isArray(profile.unlockedFrames) ? profile.unlockedFrames : []
           },
           training,
