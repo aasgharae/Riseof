@@ -1809,7 +1809,7 @@ async function refreshOnlineMap(){
         const left=Math.max(0,Number(m.seconds_left)||0),returning=m.status==='returning';
         const distance=Math.hypot(Number(m.target_x)-Number(m.origin_x),Number(m.target_y)-Number(m.origin_y));
         const outboundTotal=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
-        const returnTotal=Number(m.resolved_at)?Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.resolved_at).getTime())/1000)||left):outboundTotal;
+        const returnTotal=m.resolved_at?Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.resolved_at).getTime())/1000)||left):outboundTotal;
         const total=returning?returnTotal:outboundTotal;
         const route=Array.isArray(m.route)?(returning?[...m.route].reverse():m.route):[];
         return{id:m.id,serverManaged:true,cmd:m.command_id||null,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id||m.target_npc_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'هدف'):(m.attacker_name||'مهاجم')),
