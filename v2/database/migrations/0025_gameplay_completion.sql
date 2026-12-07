@@ -1,6 +1,11 @@
 -- RISE V2 completion pack: hospital, hideout, recurring quests, achievements and weekly competition.
 -- All rewards and battle settlement remain server-authoritative and transactional.
 
+CREATE TABLE IF NOT EXISTS telegram_webhook_updates (
+ update_id bigint PRIMARY KEY,
+ received_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS weekly_competitive_scores (
  week_start date NOT NULL,
  membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
@@ -254,7 +259,12 @@ BEGIN
  IF NOT FOUND THEN RAISE EXCEPTION 'active_membership_required'; END IF;
  SELECT q.id,q.completes_at INTO queue_id,completes_at FROM seasonal_queues q
  WHERE q.membership_id=p_membership AND q.idempotency_key=p_idempotency_key;
- IF FOUND THEN RETURN NEXT;RETURN; END IF;
+ IF FOUND THEN
+  IF (SELECT payload->>'troopCode' FROM seasonal_queues WHERE id=queue_id)<>p_troop_code
+   OR (SELECT (payload->>'quantity')::integer FROM seasonal_queues WHERE id=queue_id)<>p_quantity
+   THEN RAISE EXCEPTION 'idempotency_conflict'; END IF;
+  RETURN NEXT;RETURN;
+ END IF;
  SELECT level INTO v_level FROM seasonal_buildings WHERE membership_id=p_membership AND building_code='hospital' FOR UPDATE;
  IF COALESCE(v_level,0)<=0 THEN RAISE EXCEPTION 'hospital_required'; END IF;
  SELECT wounded INTO v_wounded FROM seasonal_troops WHERE membership_id=p_membership AND troop_code=p_troop_code FOR UPDATE;
