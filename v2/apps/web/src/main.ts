@@ -24,11 +24,40 @@ const commanderNames:Record<string,string>={lagerta:"لاگرتا",ariana:"آر�
 const tabs=["city","map","army","commanders","clans","leaderboard","boss","activities","shop","chat","account","admin"] as const;
 type Tab=typeof tabs[number];let activeTab:Tab="city";
 function shell(){app.innerHTML=`
- <header class="top"><div><div class="brand">RISE <span>OF</span> CLANS</div><small>امپراتوری تو، سرنوشت تو</small></div><div class="wallet">🪙 <b id="gold">—</b></div></header>
- <section class="hero"><div><small>فرمانده</small><h1 id="player-name">در حال بارگذاری…</h1><p id="season-line">برای شروع وارد فصل فعال شو.</p></div><button id="join-season" class="primary">ورود به فصل فعال</button></section>
+ <header class="top" id="topbar">
+  <div class="brand-block"><div class="brand">RISE <span>OF CLANS</span></div><small id="player-name">در حال بارگذاری…</small></div>
+  <div class="top-actions"><div class="wallet">🪙 <b id="gold">—</b></div><button id="join-season" class="primary">ورود به فصل</button></div>
+ </header>
+ <section id="season-line" class="season-line">جهان و فصل در حال بارگذاری…</section>
  <section id="resource-strip" class="resources"></section>
- <nav class="tabs">${tabs.map(t=>`<button class="tab ${t===activeTab?"active":""}" data-tab="${t}" ${t==="admin"&&!profile?.is_owner?"hidden":""}>${({city:"قلعه",map:"نقشه",army:"ارتش",commanders:"فرماندهان",clans:"اتحاد",leaderboard:"رتبه‌ها",boss:"غول فصل",activities:"درمان و مأموریت",shop:"فروشگاه",chat:"پیام‌رسان",account:"حساب",admin:"مدیریت"} as Record<Tab,string>)[t]}</button>`).join("")}</nav>
- <main id="screen"></main><div id="notice" role="status" class="notice" hidden></div>`;}
+ <nav class="tabs" aria-hidden="true">${tabs.map(t=>`<button class="tab ${t===activeTab?"active":""}" data-tab="${t}" ${t==="admin"&&!profile?.is_owner?"hidden":""}>${({city:"قلعه",map:"نقشه",army:"ارتش",commanders:"فرماندهان",clans:"اتحاد",leaderboard:"رتبه‌ها",boss:"غول فصل",activities:"درمان و مأموریت",shop:"فروشگاه",chat:"پیام‌رسان",account:"حساب",admin:"مدیریت"} as Record<Tab,string>)[t]}</button>`).join("")}</nav>
+ <main id="screen"></main>
+ <nav id="dock" aria-label="میانبرهای بازی">
+  <button data-tab="city"><em>🏰</em><small>قلعه</small></button>
+  <button data-tab="map"><em>🌍</em><small>جهان</small></button>
+  <button data-tab="army"><em>⚔️</em><small>ارتش</small></button>
+  <button data-tab="commanders"><em>👑</em><small>فرماندهان</small></button>
+  <button data-tab="clans"><em>🛡️</em><small>اتحاد</small></button>
+ </nav>
+ <button id="menuToggle" aria-label="منوی اصلی" title="منوی اصلی">☰</button>
+ <div id="sideDrawer" hidden>
+  <div id="drawerScrim"></div>
+  <aside id="drawerPanel" dir="rtl">
+   <div class="drawer-head"><b>منوی RISE</b><button id="drawerClose" aria-label="بستن">✕</button></div>
+   <div class="drawer-user"><span>👑</span><div><b id="drawerName">فرمانروا</b><small>امپراتوری تو، سرنوشت تو</small></div></div>
+   <button data-tab="profile" data-alias="account">👤 پروفایل و حساب</button>
+   <button data-tab="activities">🎯 مأموریت‌ها و دستاوردها</button>
+   <button data-tab="leaderboard">🏆 جدول رده‌بندی</button>
+   <button data-tab="city">🏰 امپراتوری و ساختمان‌ها</button>
+   <button data-tab="clans">🛡️ قبیله و اتحادها</button>
+   <button data-tab="chat">✉️ پیام‌ها</button>
+   <button data-tab="reports" data-alias="map">⚔️ تاریخچه نبردها</button>
+   <button data-tab="shop">🛒 فروشگاه</button>
+   <button data-tab="boss">🐉 غول فصل</button>
+   <button data-tab="admin" ${!profile?.is_owner?"hidden":""}>🛠️ مدیریت</button>
+  </aside>
+ </div>
+ <div id="notice" role="status" class="notice" hidden></div>`;}
 function notice(msg:string){const n=document.querySelector<HTMLElement>("#notice")!;n.textContent=msg;n.hidden=false;window.setTimeout(()=>n.hidden=true,3500)}
 function idempotency(){return crypto.randomUUID()}
 async function loadProfile(){profile=await api.me();document.querySelector("#player-name")!.textContent=profile.username?"@"+profile.username:profile.first_name;document.querySelector("#gold")!.textContent=fa(profile.gold)}
@@ -138,7 +167,8 @@ async function refreshGame(){await loadGame();render()}
 async function activate(tab:Tab){activeTab=tab;if(tab==="map"&&game?.castle){try{const [p,reports,marchPage]=await Promise.all([api.map(game.castle.x,game.castle.y,12),api.battleReports(),api.marches()]);mapTiles=p.tiles;mapCenter=p.center;battleReports=reports.reports;marches=marchPage.marches}catch(e){notice(errorText(e))}}if(tab==="commanders"){try{await loadCommanders()}catch(e){notice(errorText(e))}}if(tab==="clans"){try{await loadClans()}catch(e){notice(errorText(e))}}if(tab==="admin"){try{await loadAdmin()}catch(e){notice(errorText(e))}}if(tab==="leaderboard"){try{await loadRankings()}catch(e){notice(errorText(e))}}if(tab==="boss"){try{await loadBoss()}catch(e){notice(errorText(e))}}if(tab==="shop"){try{[shieldState,seasonalShopState]=await Promise.all([api.shield(),api.seasonalShop()])}catch(e){notice(errorText(e))}}if(tab==="activities"){try{[activities,weeklyBoard,npcRaidState]=await Promise.all([api.activities(),api.weeklyLeaderboard(),api.npcRaids()])}catch(e){notice(errorText(e))}}if(tab==="account"){try{cosmetics=await api.cosmetics()}catch(e){notice(errorText(e))}}render();if(tab==="chat"){void loadPlayers();if(selected)void loadMessages()}}
 function bindGlobal(){
  document.querySelector("#join-season")!.addEventListener("click",async()=>{try{const result=await api.join("main");await loadProfile();await loadGame();notice("وارد فصل شدی؛ موجودی دائمی: "+fa(result.gold_balance)+" سکه");await activate("city")}catch(e){notice(errorText(e))}});
- document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b=>b.onclick=()=>void activate(b.dataset.tab as Tab));
+ document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b=>b.onclick=()=>{const alias=b.dataset.alias;const tab=(alias??b.dataset.tab) as Tab;const drawer=document.querySelector<HTMLElement>("#sideDrawer");if(drawer)drawer.hidden=true;if(tabs.includes(tab))void activate(tab);else if(b.dataset.tab==="profile")void activate("account");else if(b.dataset.tab==="reports")void activate("map")});
+ const drawer=document.querySelector<HTMLElement>("#sideDrawer");document.querySelector("#menuToggle")?.addEventListener("click",()=>{if(drawer)drawer.hidden=false});document.querySelector("#drawerClose")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});document.querySelector("#drawerScrim")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});
 }
 async function start(){shell();bindGlobal();if(!tg?.initData){notice("این بازی باید از داخل ربات تلگرام باز شود.");return}try{await loadProfile();await loadGame();render();if(!game)notice("برای شروع، ورود به فصل فعال را بزن.")}catch(e){notice(errorText(e))}}
 void start();
