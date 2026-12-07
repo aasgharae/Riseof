@@ -26,7 +26,7 @@ export function createHospitalRules(config) {
     function healCost(troopId, count, discount = 0) {
         const definition = troop(troopId), cost = {};
         for (const resource in definition.cost)
-            cost[resource] = Math.ceil(definition.cost[resource] * config.healCostRatio * count * (1 - Math.min(0.6, discount)));
+            cost[resource] = Math.ceil((definition.cost[resource] || 0) * config.healCostRatio * count * (1 - Math.min(0.6, discount)));
         return cost;
     }
     function healTime(troopId, count, level) {
