@@ -14,7 +14,7 @@ const commanderMarks:Record<string,string>={
  arthur:"🦁",leon:"🐎",dragon:"🐉",victor:"👑",elric:"🛡",kayan:"🗡"
 };
 const factionColors:Record<string,number>={
- siah_jamegan:0x30343b,daylamian:0x347a50,espahbadan:0x397bb5,ziyarid:0xd6b64b,bavandid:0x96623e
+ "siah-jamegan":0x30343b,daylamian:0x347a50,espahbadan:0x397bb5,ziyarid:0xd6b64b,bavandid:0x96623e
 };
 const addText=(parent:Container,value:string,x:number,y:number,size:number,color=0xf5e7c7)=>{
  const t=new Text({text:value,style:{fontFamily:"Arial, sans-serif",fontSize:size,fill:color,fontWeight:"bold",align:"center"}});
