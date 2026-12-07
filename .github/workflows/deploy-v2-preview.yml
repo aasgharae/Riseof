@@ -51,6 +51,15 @@ jobs:
           npm run typecheck
           npm test
 
+      - name: Stage shared game artwork for V2 static hosting
+        working-directory: v2
+        run: |
+          mkdir -p apps/web/public
+          rm -rf apps/web/public/assets
+          cp -R ../assets apps/web/public/assets
+          test -f apps/web/public/assets/commanders/celine.webp
+          test -f apps/web/public/assets/commanders/lagerta.webp
+
       - name: Build V2 Telegram Mini App for same-origin hosting
         working-directory: v2
         env:
