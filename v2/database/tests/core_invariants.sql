@@ -287,3 +287,77 @@ BEGIN
  IF v_count<>0 THEN RAISE EXCEPTION 'message_read_receipt_not_idempotent'; END IF;
 END $$;
 ROLLBACK;
+
+
+-- V2 completion pack: healing, hideout protection, recurring quests, achievements and weekly scoring.
+BEGIN;
+DO $rise_completion_test$
+DECLARE
+ v_world uuid;v_season uuid;v_account_a uuid;v_account_b uuid;v_a uuid;v_b uuid;
+ v_x integer;v_y integer;v_result jsonb;v_queue uuid;v_complete timestamptz;
+ v_progress bigint;v_status text;v_balance bigint;v_gold bigint;v_wounded bigint;
+ v_week date;
+BEGIN
+ SELECT w.id,s.id INTO v_world,v_season FROM worlds w JOIN seasons s ON s.world_id=w.id
+ WHERE w.slug='main' AND s.status='active' LIMIT 1;
+ IF v_world IS NULL OR v_season IS NULL THEN RAISE EXCEPTION 'completion_test_active_season_missing'; END IF;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-completion-a','Completion A') RETURNING id INTO v_account_a;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-completion-b','Completion B') RETURNING id INTO v_account_b;
+ SELECT membership_id INTO v_a FROM join_active_season(v_account_a,'main');
+ SELECT membership_id INTO v_b FROM join_active_season(v_account_b,'main');
+ UPDATE seasonal_buildings SET level=10 WHERE membership_id=v_a AND building_code='hospital';
+ UPDATE seasonal_buildings SET level=30 WHERE membership_id=v_b AND building_code='hideout';
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_a,'royal',100)
+ ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=EXCLUDED.quantity,wounded=0;
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_b,'swordsman',1)
+ ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=EXCLUDED.quantity,wounded=0;
+ SELECT x,y INTO v_x,v_y FROM castles WHERE membership_id=v_b;
+ PERFORM break_seasonal_shield(v_b);
+ SELECT resolve_battle_action_with_recovery(v_a,v_x,v_y,'{"royal":100}'::jsonb,'attack','ci-completion-pvp-0001')
+ INTO v_result;
+ IF v_result->>'status'<>'resolved' OR v_result->>'win'<>'true' THEN
+  RAISE EXCEPTION 'completion_test_battle_failed: %',v_result;
+ END IF;
+ IF COALESCE((v_result->'protectedLoot'->>'food')::bigint,0)<=0 THEN
+  RAISE EXCEPTION 'completion_test_hideout_protection_missing: %',v_result;
+ END IF;
+ SELECT COALESCE(sum(wounded),0) INTO v_wounded FROM seasonal_troops WHERE membership_id=v_a;
+ IF v_wounded<=0 THEN RAISE EXCEPTION 'completion_test_battle_wounds_missing'; END IF;
+
+ INSERT INTO domain_events(membership_id,event_type,payload,idempotency_key)
+ VALUES(v_a,'march_launched','{}'::jsonb,'ci-completion-march-0001')
+ ON CONFLICT(idempotency_key) DO NOTHING;
+ SELECT progress,status INTO v_progress,v_status FROM membership_quest_progress
+ WHERE membership_id=v_a AND quest_code='daily_march' AND period_start=current_rise_quest_period('daily');
+ IF v_progress<1 OR v_status<>'completed' THEN RAISE EXCEPTION 'completion_test_daily_quest_progress_failed'; END IF;
+ SELECT gold_balance,reward_gold INTO v_balance,v_gold FROM claim_rise_quest(v_a,'daily_march');
+ IF v_gold<>30 THEN RAISE EXCEPTION 'completion_test_quest_reward_failed'; END IF;
+
+ INSERT INTO domain_events(membership_id,event_type,payload,idempotency_key)
+ VALUES(v_a,'pvp_battle','{"win":true,"defenderLosses":{"swordsman":1}}'::jsonb,'ci-completion-achievement-0001')
+ ON CONFLICT(idempotency_key) DO NOTHING;
+ IF NOT EXISTS(SELECT 1 FROM account_achievement_progress WHERE account_id=v_account_a
+  AND achievement_code='first_battle' AND completed_at IS NOT NULL) THEN
+  RAISE EXCEPTION 'completion_test_achievement_progress_failed';
+ END IF;
+ SELECT gold_balance,reward_gold INTO v_balance,v_gold FROM claim_rise_achievement(v_account_a,'first_battle');
+ IF v_gold<>100 THEN RAISE EXCEPTION 'completion_test_achievement_reward_failed'; END IF;
+
+ SELECT queue_id,completes_at INTO v_queue,v_complete
+ FROM start_troop_healing(v_a,'royal',1,'ci-completion-heal-0001');
+ UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+ PERFORM settle_due_queues(100);
+ IF (SELECT wounded FROM seasonal_troops WHERE membership_id=v_a AND troop_code='royal')>=v_wounded THEN
+  RAISE EXCEPTION 'completion_test_hospital_healing_failed';
+ END IF;
+
+ v_week:=date_trunc('week',now() AT TIME ZONE 'UTC')::date;
+ IF NOT EXISTS(SELECT 1 FROM weekly_competitive_scores WHERE membership_id=v_a AND week_start=v_week AND score>0) THEN
+  RAISE EXCEPTION 'completion_test_weekly_score_missing';
+ END IF;
+ IF NOT EXISTS(SELECT 1 FROM list_weekly_leaderboard(v_world,v_season,v_week,100) WHERE membership_id=v_a) THEN
+  RAISE EXCEPTION 'completion_test_weekly_leaderboard_missing';
+ END IF;
+END
+$rise_completion_test$;
+ROLLBACK;
