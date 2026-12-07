@@ -33,8 +33,8 @@ test('online building upgrades use the authoritative command and reconcile serve
   assert.match(upgrade,/ONLINE\.api\.snapshot\('main'\)/);
   assert.match(upgrade,/__RISE_UPGRADE_PENDING__/);
   assert.doesNotMatch(upgrade.slice(0,upgrade.indexOf('  const c=upgradeCost')),/pay\(c\);S\.upgrades\.push/);
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
-  assert.match(api,/upgrade:\(buildingId,world="main"\)=>request\("\/api\/game\/command"/);
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
+  assert.match(api,/upgrade:\(buildingId,world="main"\)=>post\("\/api\/game\/command"/);
   const engine=fs.readFileSync(new URL('../online/migrations/0002_game_engine.sql',import.meta.url),'utf8');
   assert.match(engine,/IF p_action='upgrade' THEN/);
 });
@@ -79,7 +79,7 @@ test('empty map cells are selectable without camp mode and snap to cell centers'
 
 test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>{
   const wallet=fs.readFileSync(new URL('../online/worker/migrations/006_gold_spending.sql',import.meta.url),'utf8');
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.match(worker,/api\/game\/gold\/spend/);
   assert.match(worker,/rise_spend_gold\(\$1::uuid/);
   assert.match(wallet,/FOR UPDATE/);
@@ -128,7 +128,7 @@ test('NPC tribes render as six distinct non-castle settlements and public NPC wa
 });
 test('player castle skins persist server-side and map rendering uses the selected skin',()=>{
   const migration=fs.readFileSync(new URL('../online/worker/migrations/010_player_castle_skin.sql',import.meta.url),'utf8');
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.match(migration,/ADD COLUMN IF NOT EXISTS castle_skin_id/);
   assert.match(worker,/api\/game\/profile\/castle-skin/);
   assert.match(worker,/p\.castle_skin_id/);
@@ -151,8 +151,8 @@ test('map attack action renders the troop-selection detail page without an out-o
 });
 
 test('castle relocation is persisted by the online API and worker with bounds and occupancy checks',()=>{
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
-  assert.match(api,/setCastlePosition:\(x,y\)=>request\("\/api\/game\/profile\/castle-position"/);
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
+  assert.match(api,/setCastlePosition:\(x,y\)=>post\("\/api\/game\/profile\/castle-position"/);
   assert.match(worker,/api\/game\/profile\/castle-position/);
   assert.match(worker,/invalid_castle_position/);
   assert.match(worker,/castle_location_occupied/);
@@ -162,7 +162,7 @@ test('castle relocation is persisted by the online API and worker with bounds an
 });
 
 test('player attacks create persistent server marches instead of resolving instantly in the browser',()=>{
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.match(api,/createMarch:/);
   assert.match(api,/recallMarch:/);
   assert.match(worker,/api\/game\/marches/);
@@ -186,7 +186,7 @@ test('battle reports are private to the authenticated player and exposed through
   assert.ok(worker.includes('url.pathname === "/api/game/battle-reports"'));
   assert.ok(worker.includes('FROM game_battle_reports r'));
   assert.ok(worker.includes('ORDER BY r.created_at DESC LIMIT $2'));
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.ok(api.includes('battleReports:(limit=20)=>'));
 });
 test('online battle reports are visible in the in-game reports tab',()=>{
@@ -232,7 +232,7 @@ test('NPC settlements bootstrap once and persist server-generated garrisons and 
 });
 
 test('player campaigns against NPC tribes use persistent server marches and resolve server-side',()=>{
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.match(api,/attackNpc:/);
   assert.match(worker,/api\/game\/npc\/attack/);
   assert.match(worker,/INSERT INTO marches\(world_id,attacker_player_id,target_npc_id/);
@@ -306,7 +306,7 @@ test('server persists validated commander progression and applies commander batt
   assert.match(worker,/battleMods\(attackerFx\)/);
   assert.match(worker,/homeBattleFxSet\(sql,defender\.id,defState\)/);
   assert.match(worker,/command_id,sent_army/);
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.match(api,/commandId=null/);
   assert.match(app,/commanders:S\.cmd\|\|\{\}/);
 });
@@ -394,7 +394,7 @@ test('client claims server loot once and only counts own marches against the que
 });
 
 test('player progress is imported once, restored from server snapshots, and synced with optimistic version checks',()=>{
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.match(worker,/api\/game\/state\/import/);
   assert.match(worker,/api\/game\/state\/sync/);
   assert.match(worker,/function cleanLegacyPlayerState/);
@@ -412,7 +412,7 @@ test('march settlement retries expired marches after concurrent player-state upd
 });
 
 test('legacy save migration preserves progress and resource sync cannot mint resources',()=>{
-  const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');
+  const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');
   assert.match(app,/hasPlayerProgress\(S\)/);
   assert.match(app,/window\.__RISE_PENDING_SAVE_WARNING__/);
   assert.match(app,/onlineSyncedResources/);
@@ -427,7 +427,7 @@ test('legacy save migration preserves progress and resource sync cannot mint res
 test('authoritative engine supports atomic troop training and gold speed-up/cancel commands',()=>{
  const engine=fs.readFileSync(new URL('../online/worker/migrations/021_authoritative_training_speedups.sql',import.meta.url),'utf8');
  const batchLimit=fs.readFileSync(new URL('../online/worker/migrations/022_raise_troop_batch_limit.sql',import.meta.url),'utf8');
- const worker=fs.readFileSync(new URL('../online/worker/index.js',import.meta.url),'utf8');const api=fs.readFileSync(new URL('../online/client/api.js',import.meta.url),'utf8');const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
+ const worker=fs.readFileSync(new URL('../online/worker/index.js',import.meta.url),'utf8');const api=fs.readFileSync(new URL('../frontend-ts/src/online/api.ts',import.meta.url),'utf8');const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
  for(const action of ['speed_upgrade','speed_all','speed_training','cancel_training'])assert.match(engine,new RegExp("p_action='"+action+"'"));
  assert.match(worker,/"speed_upgrade", "speed_all", "speed_training", "cancel_training"/);assert.match(api,/speedUpgrade:/);assert.match(api,/speedTraining:/);assert.match(api,/cancelTraining:/);
  assert.ok(app.includes("ONLINE.api.train(tid,count,barId,'main',false)"));assert.ok(app.includes("ONLINE.api.train(tid,count,barId,'main',true)"));
@@ -440,7 +440,7 @@ test('recall rejects marches that have already arrived and malformed JSON maps t
 });
 
 test('boot progress messages do not set the error state or dim the loading art',()=>{
-  const bootstrap=fs.readFileSync(new URL('../online/client/bootstrap.js',import.meta.url),'utf8');
+  const bootstrap=fs.readFileSync(new URL('../frontend-ts/src/online/bootstrap.ts',import.meta.url),'utf8');
   assert.match(bootstrap,/classList\.toggle\("has-error",\s*!!isError\)/);
   assert.match(bootstrap,/bootStatus\("اطلاعات دریافت شد؛ در حال ساخت نقشه بازی…"\)/);
 });
