@@ -13,6 +13,7 @@ new_sqlite_classes = ["ChatRoom"]
 
 [vars]
 APP_ENV = "preview"
+OWNER_TELEGRAM_ID = "237446410"
 
 [triggers]
 crons = ["* * * * *"]
