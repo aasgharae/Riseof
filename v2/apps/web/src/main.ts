@@ -34,37 +34,40 @@ function shell(){app.innerHTML=`
   <div class="legacy-wallet"><span>🪙</span><b id="gold">—</b></div>
  </header>
  <section id="resource-strip" class="legacy-resources"></section>
+ <div id="mapBtns" aria-label="ابزارهای نقشه">
+  <button id="btnView" title="قلعه من / جهان" aria-label="قلعه من / جهان"><img src="/assets/ui/castle.svg" alt=""/></button>
+  <button id="btnSearch" title="جستجوی بازیکنان" aria-label="جستجو"><img src="/assets/ui/search.svg" alt=""/></button>
+  <button id="btnHome2" title="رفتن به قلعه من" aria-label="قلعه من"><img src="/assets/ui/pin.svg" alt=""/></button>
+ </div>
  <main id="screen" class="legacy-screen"></main>
- <nav id="dock" aria-label="میانبرهای بازی">
-  <button data-tab="city"><em>🏰</em><small>قلعه</small></button>
-  <button data-tab="map"><em>🌍</em><small>جهان</small></button>
-  <button data-tab="army"><em>⚔️</em><small>ارتش</small></button>
-  <button data-tab="commanders"><em>👑</em><small>فرماندهان</small></button>
-  <button data-tab="clans"><em>🛡️</em><small>اتحاد</small></button>
- </nav>
- <button id="menuToggle" aria-label="منوی اصلی" title="منوی اصلی">☰</button>
- <div id="sideDrawer" hidden><div id="drawerScrim"></div><aside id="drawerPanel" dir="rtl">
-  <div class="drawer-head"><b>منوی RISE</b><button id="drawerClose" aria-label="بستن">✕</button></div>
-  <div class="drawer-user"><span>👑</span><div><b id="drawerName">فرمانروا</b><small>مشاهده پروفایل و امپراتوری</small></div></div>
-  <button data-tab="account">👤 پروفایل و حساب</button>
-  <button data-tab="activities">🎯 مأموریت‌ها و دستاوردها</button>
-  <button data-tab="leaderboard">🏆 جدول رده‌بندی</button>
-  <button data-tab="city">🏰 امپراتوری و ساختمان‌ها</button>
-  <button data-tab="clans">🛡️ قبیله و اتحادها</button>
-  <button data-tab="chat">✉️ پیام‌ها</button>
-  <button data-tab="map">⚔️ نقشه و تاریخچه نبردها</button>
-  <button data-tab="shop">🛒 فروشگاه و شیلد</button>
-  <button data-tab="boss">🐉 غول فصل</button>
-  <button data-tab="admin" ${!profile?.is_owner?"hidden":""}>🛠️ مدیریت</button>
- </aside></div>
+ <nav id="dock" aria-label="میانبرهای نقشه"></nav>
+ <button id="menuToggle" aria-label="باز کردن منوی اصلی" title="منوی اصلی"><img src="/assets/ui/menu.svg" alt=""/></button>
+ <div id="sideDrawer" hidden>
+  <div id="drawerScrim"></div>
+  <aside id="drawerPanel" dir="rtl">
+   <div class="drawer-head"><b>منوی RISE</b><button id="drawerClose" aria-label="بستن">✕</button></div>
+   <div class="drawer-user" data-tab="account"><span id="drawerAvatar">👑</span><div><b id="drawerName">فرمانروا</b><small>مشاهده پروفایل من</small></div><span>‹</span></div>
+   <button data-tab="account"><img src="/assets/ui/profile.svg" alt=""><span>پروفایل من</span></button>
+   <button data-tab="activities"><img src="/assets/ui/quests.svg" alt=""><span>دستاوردها و مأموریت‌ها</span></button>
+   <button data-tab="leaderboard"><img src="/assets/ui/trophy.svg" alt=""><span>قدرت و جدول رده‌بندی</span></button>
+   <button data-tab="city"><img src="/assets/ui/empire.svg" alt=""><span>امپراتوری و ساختمان‌ها</span></button>
+   <button data-tab="clans"><img src="/assets/ui/clan.svg" alt=""><span>قبیله و اتحادها</span></button>
+   <button data-tab="chat"><img src="/assets/ui/messages.svg" alt=""><span>پیام‌ها</span></button>
+   <button data-tab="map"><img src="/assets/ui/reports.svg" alt=""><span>تاریخچه نبردها</span></button>
+   <button data-tab="shop"><img src="/assets/ui/shop.svg" alt=""><span>فروشگاه</span></button>
+   <button data-tab="account"><span class="menu-emoji">⚙️</span><span>تنظیمات بازی</span></button>
+   <button data-tab="admin" id="adminMenuItem" hidden><span class="menu-emoji">🛡️</span><span>پنل مدیریت</span></button>
+   <button data-tab="activities"><img src="/assets/ui/book.svg" alt=""><span>راهنمای بازی</span></button>
+  </aside>
+ </div>
  <div id="notice" role="status" class="notice" hidden></div>`;}
 function notice(msg:string){const n=document.querySelector<HTMLElement>("#notice")!;n.textContent=msg;n.hidden=false;window.setTimeout(()=>n.hidden=true,3500)}
 function idempotency(){return crypto.randomUUID()}
-async function loadProfile(){profile=await api.me();document.querySelector("#player-name")!.textContent=profile.username?"@"+profile.username:profile.first_name;const dn=document.querySelector("#drawerName");if(dn)dn.textContent=profile.username?"@"+profile.username:profile.first_name;document.querySelector("#gold")!.textContent=fa(profile.gold)}
+async function loadProfile(){profile=await api.me();const display=profile.username?"@"+profile.username:profile.first_name;document.querySelector("#player-name")!.textContent=display;const dn=document.querySelector("#drawerName");if(dn)dn.textContent=display;const gold=document.querySelector("#gold");if(gold)gold.textContent=fa(profile.gold);const admin=document.querySelector<HTMLElement>("#adminMenuItem");if(admin)admin.hidden=!profile.is_owner;renderResources()}
 async function loadGame(){game=await api.gameState();renderResources()}
 function renderMapDetails(){const d=document.querySelector<HTMLElement>("#map-detail");if(d){d.innerHTML=selectedTile?"<b>"+esc(tileDisplayName(selectedTile))+"</b> • "+(selectedTile.kind==="npc"?"دودمان تاریخی NPC":selectedTile.kind==="camp"?"اردوگاه موقت":"قلعه بازیکن")+" • ("+selectedTile.x+", "+selectedTile.y+")"+(selectedTile.level?" • سطح "+selectedTile.level:"")+(selectedTile.owner_name?" • مالک: "+esc(selectedTile.owner_name):"")+(selectedTile.capture_lock_until&&new Date(selectedTile.capture_lock_until)>new Date()?(selectedTile.kind==="camp"?" • پایان اردوگاه تا ":" • مصونیت تا ")+new Date(selectedTile.capture_lock_until).toLocaleTimeString("fa-IR"):"")+(selectedTile.kind==="camp"&&selectedTile.membership_id===game?.membershipId?"<div class=\"battle-controls\"><button class=\"small-btn\" data-camp-recall=\"true\">بازگشت نیروهای اردوگاه</button></div>":selectedTile.kind==="camp"&&selectedTile.membership_id!==game?.membershipId?"<div class=\"battle-controls\"><button class=\"small-btn\" data-camp-ambush=\"true\">کمین به اردوگاه</button></div>":selectedTile.kind!=="camp"&&selectedTile.membership_id!==game?.membershipId&&selectedTile.owner_membership_id!==game?.membershipId?"<div class=\"battle-controls\"><button class=\"small-btn\" data-battle=\"march\">اعزام لشکر</button><button class=\"small-btn\" data-battle=\"spy\">جاسوسی فوری</button></div>":""):"یک قلعه یا قبیله را روی نقشه انتخاب کن.";}const ml=document.querySelector<HTMLElement>("#march-list");if(ml)ml.innerHTML="<h3>لشکرهای در حرکت</h3>"+(marches.filter(m=>m.status==="marching").map(m=>"<article class=\"queue-row\"><span>"+(commanderNames[m.commander_code??""]??"بدون فرمانده")+" • مقصد ("+m.target_x+", "+m.target_y+")</span><span>"+new Date(m.arrives_at).toLocaleTimeString("fa-IR")+" <button class=\"small-btn\" data-speed-march=\""+m.id+"\">تسریع</button></span></article>").join("")||"<p class=muted>لشکر در حرکتی نداری.</p>");const bh=document.querySelector<HTMLElement>("#battle-history");if(bh)bh.innerHTML="<h3>گزارش‌های محرمانه نبرد</h3>"+(battleReports.map(r=>"<div class=\"queue-row\"><span>"+esc(String(r.report.targetName??r.report.action??r.report.type??"نبرد"))+"</span><time>"+new Date(r.created_at).toLocaleString("fa-IR")+"</time></div>").join("")||"<p class=muted>گزارشی ثبت نشده است.</p>");}
-function renderResources(){const el=document.querySelector("#resource-strip")!;if(!game){el.innerHTML="";return}el.innerHTML=Object.entries(game.resources).map(([k,v])=>`<div class="resource"><small>${({food:"غذا",wood:"چوب",stone:"سنگ",iron:"آهن"} as Record<string,string>)[k]}</small><b>${fa(String(v))}</b></div>`).join("")}
-function renderDock(){const dock=document.querySelector<HTMLElement>("#dock");if(!dock)return;const world=[{tab:"city",icon:"🏰",label:"قلعه"},{tab:"map",icon:"🌍",label:"جهان"},{tab:"army",icon:"⚔️",label:"لشکر"},{tab:"chat",icon:"✉️",label:"پیام‌ها"},{tab:"clans",icon:"🛡️",label:"اتحاد"}];const castle=[{tab:"city",icon:"🏰",label:"قلعه"},{tab:"map",icon:"🌍",label:"جهان"},{tab:"barracks",icon:"⚔️",label:"سربازخانه"},{tab:"hospital",icon:"✚",label:"بیمارستان"},{tab:"construction",icon:"🏗️",label:"ساخت‌وساز"},{tab:"commanders",icon:"👑",label:"فرمانده ارشد"}];const items=activeTab==="map"?world:castle;dock.innerHTML=items.map(x=>`<button data-tab="${x.tab}" class="${(activeTab===x.tab||(x.tab==="construction"&&activeTab==="city")||(x.tab==="barracks"&&activeTab==="army"))?"active":""}" aria-label="${x.label}"><em>${x.icon}</em><small>${x.label}</small></button>`).join("");dock.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b=>b.onclick=()=>void activate(b.dataset.tab as Tab))}
+function renderResources(){const el=document.querySelector<HTMLElement>("#resource-strip");if(!el)return;if(!game){el.innerHTML="";return}const labels:Record<string,string>={food:"غذا",wood:"چوب",stone:"سنگ",iron:"آهن"};const icons:Record<string,string>={food:"food",wood:"wood",stone:"stone",iron:"iron"};el.innerHTML=Object.entries(game.resources).map(([k,v])=>`<div class="resource"><small><img src="/assets/ui/${icons[k]??k}.svg" alt=""/>${labels[k]??k}</small><b>${fa(String(v))}</b></div>`).join("")+`<div class="resource"><small><img src="/assets/ui/gold.svg" alt=""/>سکه</small><b>${fa(profile?.gold??0)}</b></div>`;const day=document.querySelector<HTMLElement>("#dayLabel");if(day){const keep=game.buildings.find(b=>b.code==="keep")?.level??1;day.textContent="🏰 قلعه سطح "+fa(keep)}}
+function renderDock(){const dock=document.querySelector<HTMLElement>("#dock");if(!dock)return;const world=[{tab:"army",icon:"march",label:"لشکرها"},{tab:"chat",icon:"search",label:"جستجو"},{tab:"leaderboard",icon:"trophy",label:"رتبه‌ها"},{tab:"clans",icon:"clan",label:"قبیله"},{tab:"chat",icon:"messages",label:"پیام‌ها"}];const castle=[{tab:"construction",icon:"buildings",label:"ساخت"},{tab:"barracks",icon:"barracks",label:"سربازخانه"},{tab:"hospital",icon:"hospital",label:"بیمارستان"},{tab:"army",icon:"march",label:"لشکر"},{tab:"commanders",icon:"commander",label:"فرمانده"}];const items=activeTab==="map"?world:castle;dock.innerHTML=items.map(x=>`<button data-tab="${x.tab}" title="${x.label}" class="${(activeTab===x.tab||(x.tab==="construction"&&activeTab==="city")||(x.tab==="barracks"&&activeTab==="army"))?"active":""}"><img src="/assets/ui/${x.icon}.svg" alt=""/><small>${x.label}</small></button>`).join("");dock.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b,i)=>b.onclick=()=>{if(activeTab==="map"&&i===1){void activate("chat");return}void activate(b.dataset.tab as Tab)})}
 function render(){disposeMap?.();disposeMap=null;disposeCastle?.();disposeCastle=null;document.body.classList.toggle("game-map-active",activeTab==="map");renderDock();const root=document.querySelector<HTMLElement>("#screen")!;document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b=>{b.classList.toggle("active",b.dataset.tab===activeTab);if(b.dataset.tab==="admin")b.hidden=!profile?.is_owner});
  if(activeTab==="city"||activeTab==="construction"){
   const chosen=game?.buildings.find(b=>b.id===selectedBuildingId)??game?.buildings.find(b=>b.code==="keep")??game?.buildings[0]??null;
@@ -216,10 +219,12 @@ async function activate(tab:Tab){
 function bindGlobal(){
  const screen=document.querySelector<HTMLElement>("#screen")!;
  screen.addEventListener("click",async(event)=>{const target=event.target as HTMLElement;const buildingButton=target.closest<HTMLElement>("[data-castle-building]");if(buildingButton){selectedBuildingId=buildingButton.dataset.castleBuilding??null;render();return}const upgrade=target.closest<HTMLButtonElement>("[data-upgrade]");if(upgrade){try{await api.upgradeBuilding(upgrade.dataset.upgrade!,idempotency());notice("ارتقا در صف قرار گرفت.");await refreshGame()}catch(e){notice(errorText(e))}}});
-
-
- document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b=>b.onclick=()=>{const alias=b.dataset.alias;const tab=(alias??b.dataset.tab) as Tab;const drawer=document.querySelector<HTMLElement>("#sideDrawer");if(drawer)drawer.hidden=true;if(tabs.includes(tab))void activate(tab);else if(b.dataset.tab==="profile")void activate("account");else if(b.dataset.tab==="reports")void activate("map")});
- const drawer=document.querySelector<HTMLElement>("#sideDrawer");document.querySelector("#menuToggle")?.addEventListener("click",()=>{if(drawer)drawer.hidden=false});document.querySelector("#drawerClose")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});document.querySelector("#drawerScrim")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});
+ const drawer=document.querySelector<HTMLElement>("#sideDrawer");
+ document.querySelectorAll<HTMLButtonElement>("#drawerPanel [data-tab]").forEach(b=>b.onclick=()=>{const tab=b.dataset.tab as Tab;if(drawer)drawer.hidden=true;if(tabs.includes(tab))void activate(tab)});
+ document.querySelector("#menuToggle")?.addEventListener("click",()=>{if(drawer)drawer.hidden=false});document.querySelector("#drawerClose")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});document.querySelector("#drawerScrim")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});
+ document.querySelector("#btnView")?.addEventListener("click",()=>void activate(activeTab==="map"?"city":"map"));
+ document.querySelector("#btnSearch")?.addEventListener("click",()=>{void activate("chat").then(()=>document.querySelector<HTMLInputElement>("#player-search")?.focus())});
+ document.querySelector("#btnHome2")?.addEventListener("click",()=>void activate("map"));
 }
 function showFatalError(error:unknown){
  const message=errorText(error);
