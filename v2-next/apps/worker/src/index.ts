@@ -575,8 +575,7 @@ export default {
           m.target_membership_id::text AS target_player_id,m.target_npc_id::text,
           m.owner_membership_id::text AS attacker_player_id,
           m.origin_x,m.origin_y,m.target_x,m.target_y,
-          m.troop_manifest AS army,m.troop_manifest AS sent_army,
-          COALESCE(m.survivor_manifest,m.troop_manifest) AS survivor_manifest,
+          COALESCE(m.survivor_manifest,m.troop_manifest) AS army,m.troop_manifest AS sent_army,
           m.loot_manifest AS loot,m.commander_code AS command_id,
           m.departs_at AS launched_at,m.arrives_at,m.resolved_at,
           GREATEST(0,extract(epoch FROM(m.arrives_at-now()))) AS seconds_left,
@@ -586,7 +585,7 @@ export default {
           JOIN season_memberships owner ON owner.id=m.owner_membership_id
           LEFT JOIN season_memberships target ON target.id=m.target_membership_id
           LEFT JOIN npc_settlements npc ON npc.id=m.target_npc_id
-          WHERE m.owner_membership_id=${membershipId}::uuid
+          WHERE m.owner_membership_id=${membershipId}::uuid OR m.target_membership_id=${membershipId}::uuid
           ORDER BY m.created_at DESC LIMIT 100`;
         return json({ marches: rows });
       }
