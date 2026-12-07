@@ -56,6 +56,13 @@ function asObject(rows: Array<{ code: string; quantity: number | string }>): Rec
 export { ChatRoom } from "./chat-room.js";
 
 export default {
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (!env.DATABASE_URL) return;
+    ctx.waitUntil((async () => {
+      const sql = neon(env.DATABASE_URL);
+      await sql`SELECT settle_due_marches(500)`;
+    })());
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
@@ -113,7 +120,7 @@ export default {
       const sql = neon(env.DATABASE_URL);
       const world = url.searchParams.get("world") || "main";
 
-      const ownerTelegramId = String(env.OWNER_TELEGRAM_ID || "237446410");
+      const ownerTelegramId = String(env.OWNER_TELEGRAM_ID || "");
       const isOwner = actor.telegramId === ownerTelegramId;
       const adminRows = isOwner ? [{ ok: true }] : await sql`SELECT 1 AS ok FROM game_admins WHERE telegram_id=${actor.telegramId} LIMIT 1`;
       const isAdmin = isOwner || adminRows.length > 0;
