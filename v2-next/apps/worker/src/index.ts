@@ -175,7 +175,11 @@ export default {
       }
 
       if (request.method === "GET" && url.pathname === "/api/v2/game/map") {
-        const membership = await membershipFor(sql, actor, world);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const joinedRow = joined[0];
+        const membershipId = String(joinedRow?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
         const players = await sql`SELECT sm.id::text AS player_id,sm.display_name,sm.x,sm.y,
           row_number() OVER (ORDER BY sm.joined_at,sm.id) AS map_slot
           FROM season_memberships sm WHERE sm.season_id=${membership.seasonId}::uuid
@@ -196,7 +200,11 @@ export default {
       }
 
       if (request.method === "GET" && url.pathname === "/api/v2/npc/settlements") {
-        const membership = await membershipFor(sql, actor, world);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const joinedRow = joined[0];
+        const membershipId = String(joinedRow?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
         const npcs = await sql`SELECT id::text,faction_code,name,x,y,level,garrison,captured_by::text
           FROM npc_settlements WHERE season_id=${membership.seasonId}::uuid ORDER BY id`;
         return json({ settlements: npcs });
