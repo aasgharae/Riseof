@@ -25,6 +25,8 @@ BEGIN
     WHERE season_id=(SELECT season_id FROM season_memberships WHERE id=v_membership)
       AND captured_by IS NULL ORDER BY id LIMIT 1;
   IF v_npc IS NULL THEN RAISE EXCEPTION 'NPC target not available'; END IF;
+  -- Make the scout fixture deterministic regardless of randomly seeded NPC UUID ordering.
+  UPDATE npc_settlements SET level=1,garrison='{"swordsman":1}'::jsonb,loot='{}'::jsonb WHERE id=v_npc;
 
   INSERT INTO seasonal_energy(membership_id,energy,energy_day)
     VALUES(v_membership,0,current_date-1)
