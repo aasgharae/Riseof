@@ -32,4 +32,17 @@ BEGIN
   IF (SELECT status FROM seasonal_queues WHERE id=(v_result->>'queueId')::uuid)<>'cancelled' THEN
     RAISE EXCEPTION 'training queue cancellation state not persisted';
   END IF;
+
+  v_result:=queue_troop_training(v_membership,'swordsman',1,'train:ci:queue0003');
+  v_queue:=(v_result->>'queueId')::uuid;
+  UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
+  BEGIN
+    PERFORM cancel_training_queue(v_membership,0,'cancel:ci:queue0003');
+    RAISE EXCEPTION 'completed training queue was incorrectly cancellable';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM<>'training_queue_not_found' THEN RAISE; END IF;
+  END;
+  IF (SELECT quantity FROM seasonal_troops WHERE membership_id=v_membership AND troop_code='swordsman')<>v_after+1 THEN
+    RAISE EXCEPTION 'completed training queue was not settled before cancellation';
+  END IF;
 END $$;
