@@ -178,7 +178,7 @@ BEGIN
   WHERE sm.account_id=p_account_id AND sm.season_id=v_season;
 
   IF v_membership IS NULL THEN
-    IF (SELECT count(*) FROM season_memberships WHERE season_id=v_season AND is_npc=false)>=500 THEN
+    IF (SELECT count(*) FROM season_memberships AS sm_count WHERE sm_count.season_id=v_season AND sm_count.is_npc=false)>=500 THEN
       RAISE EXCEPTION 'world_player_capacity_reached';
     END IF;
     SELECT COALESCE(NULLIF(a.username,''),NULLIF(a.first_name,''),'بازیکن')
