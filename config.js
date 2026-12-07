@@ -13,11 +13,11 @@ export const CASTLE_COUNT=600;
 
 // ---- ۵ قبیله بزرگ NPC: هر کدام قلمرو، رنگ و نام خودشان را دارند ----
 export const FACTIONS=[
- {id:'wolf',name:'گرگ‌های شمال',icon:'🐺',color:'#7fb4e0'},
- {id:'falcon',name:'شاهین‌های صحرا',icon:'🦅',color:'#e0b34d'},
- {id:'dragon',name:'اژدهایان آتش',icon:'🐉',color:'#e05c4d'},
- {id:'bear',name:'خرس‌های کوهستان',icon:'🐻',color:'#b08a5a'},
- {id:'serpent',name:'مارهای جنوب',icon:'🐍',color:'#6fc46f'}];
+ {id:'wolf',name:'سیاه‌جامگان',icon:'☠',color:'#24262b'},
+ {id:'falcon',name:'دیلمیان',icon:'♌',color:'#39804f'},
+ {id:'dragon',name:'اسپهبدان',icon:'🦅',color:'#347da8'},
+ {id:'bear',name:'زیاریان',icon:'☾',color:'#d5aa28'},
+ {id:'serpent',name:'باوندیان',icon:'☀',color:'#8a603d'}];
 
 // قلمرو قبیله‌ها: جهان به ۵ قطاع زاویه‌ای دور مرکز تقسیم می‌شود
 export function factionAt(x,y){
