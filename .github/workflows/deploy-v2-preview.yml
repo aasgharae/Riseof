@@ -77,6 +77,8 @@ jobs:
       - name: Set preview Web App URL for the V2 bot handler
         working-directory: v2
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TELEGRAM_WEBAPP_URL: "https://rise-online-api-v2-preview.aasgharae.workers.dev"
         run: printf '%s' "$TELEGRAM_WEBAPP_URL" | npx --yes wrangler@4.50.0 secret put TELEGRAM_WEBAPP_URL --config apps/worker/wrangler.toml --env preview
 
