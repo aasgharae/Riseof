@@ -25,8 +25,8 @@ BEGIN
   PERFORM queue_troop_training(v_membership,'swordsman',10,'train:cancel:ci0001');
   PERFORM cancel_training_queue(v_membership,0,'cancel:training:ci0001');
   SELECT food INTO v_food_after FROM seasonal_resources WHERE membership_id=v_membership;
-  IF v_food_after-v_food_before<>100 THEN
-    RAISE EXCEPTION 'training cancellation should refund 50 percent food, got %',v_food_after-v_food_before;
+  IF v_food_after-v_food_before<>-100 THEN
+    RAISE EXCEPTION 'training cancellation should refund 50 percent of the 200 food cost, got net delta %',v_food_after-v_food_before;
   END IF;
 
   PERFORM buy_resource_pack(v_membership,'wood',1000,'resource:wood:ci0001');
