@@ -1,4 +1,4 @@
-name: Apply RISE V2 gameplay completion migrations (0025-0026)
+name: Apply RISE V2 gameplay completion migrations (0025-0027)
 
 on:
   workflow_dispatch:
