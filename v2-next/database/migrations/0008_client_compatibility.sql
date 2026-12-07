@@ -117,14 +117,28 @@ END $$;
 
 CREATE OR REPLACE FUNCTION recall_player_march(p_membership uuid,p_march uuid)
 RETURNS jsonb LANGUAGE plpgsql AS $$
-DECLARE m marches%ROWTYPE; v_seconds integer;
+DECLARE
+  m marches%ROWTYPE;
+  v_seconds integer;
+  v_speed numeric;
+  v_commander_speed numeric:=0;
+  v_commander_level integer:=1;
 BEGIN
   SELECT * INTO m FROM marches WHERE id=p_march AND owner_membership_id=p_membership FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'march_not_found'; END IF;
   IF m.status<>'marching' THEN RAISE EXCEPTION 'march_not_recallable'; END IF;
-  v_seconds:=GREATEST(45,LEAST(86400,ceil(sqrt(power((m.target_x-m.origin_x)::numeric,2)+power((m.target_y-m.origin_y)::numeric,2))/0.12)::integer));
-  UPDATE marches SET status='returning',survivor_manifest=troop_manifest,loot_manifest='{}'::jsonb,
-    arrives_at=now()+make_interval(secs=>v_seconds)
+  SELECT min(speed) INTO v_speed FROM troop_catalog
+    WHERE code IN (SELECT key FROM jsonb_each_text(m.troop_manifest) WHERE value::bigint>0);
+  v_speed:=COALESCE(v_speed,1);
+  IF m.commander_code IS NOT NULL THEN
+    SELECT cc.speed_bonus,sc.level INTO v_commander_speed,v_commander_level
+      FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
+      WHERE sc.membership_id=p_membership AND sc.commander_code=m.commander_code AND sc.is_unlocked=true;
+  END IF;
+  v_seconds:=GREATEST(45,LEAST(86400,ceil(sqrt(power((m.target_x-m.origin_x)::numeric,2)+power((m.target_y-m.origin_y)::numeric,2))
+    /GREATEST(0.01,0.12*v_speed*(1+COALESCE(v_commander_speed,0)*(1+GREATEST(0,v_commander_level-1)*0.02))))::integer));
+  UPDATE marches SET status='returning',survivor_manifest=troop_manifest,
+    wounded_manifest='{}'::jsonb,loot_manifest='{}'::jsonb,arrives_at=now()+make_interval(secs=>v_seconds)
     WHERE id=m.id;
   RETURN jsonb_build_object('ok',true,'marchId',m.id,'status','returning','arrivesAt',now()+make_interval(secs=>v_seconds));
 END $$;
