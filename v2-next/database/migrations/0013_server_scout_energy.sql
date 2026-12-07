@@ -219,7 +219,7 @@ BEGIN
   SELECT COALESCE(max(cc.spy_bonus*(1+0.12*(sc.level-1))),0) INTO v_bonus
     FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
     WHERE sc.membership_id=p_owner AND sc.is_unlocked=true AND cc.enabled;
-  v_bonus:=LEAST(0.90,GREATEST(0,COALESCE(v_hideout_level,0)*0.03));
+  v_bonus:=LEAST(0.90,GREATEST(0,COALESCE(v_bonus,0)));
   v_mine:=p_spies*(1+v_bonus);
 
   INSERT INTO seasonal_energy(membership_id,energy,energy_day)
