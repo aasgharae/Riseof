@@ -1,0 +1,39 @@
+const TOKEN_KEY = "rise_v2_session_v1";
+
+export function createRiseV2Api(baseUrl) {
+  const base = String(baseUrl || "").replace(/\/$/, "");
+  if (!base) throw new Error("آدرس API نسخه جدید RISE تنظیم نشده است.");
+
+  async function request(path, options = {}) {
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    const headers = new Headers(options.headers || {});
+    if (options.body) headers.set("content-type", "application/json");
+    if (token) headers.set("authorization", "Bearer " + token);
+    const response = await fetch(base + path, { ...options, headers, cache: "no-store" });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = payload && typeof payload === "object" && "error" in payload
+        ? String(payload.error || "درخواست به سرور ناموفق بود.")
+        : "درخواست به سرور ناموفق بود.";
+      throw Object.assign(new Error(message), { payload, status: response.status });
+    }
+    return payload;
+  }
+
+  const get = path => request(path);
+  const post = (path, body) => request(path, { method: "POST", body: JSON.stringify(body) });
+
+  return {
+    async loginWithTelegram(initData) {
+      const result = await post("/api/v2/auth/telegram", { initData });
+      if (typeof result.token !== "string" || !result.token) throw new Error("توکن ورود V2 از سرور دریافت نشد.");
+      sessionStorage.setItem(TOKEN_KEY, result.token);
+      return result;
+    },
+    me: () => get("/api/v2/me"),
+    snapshot: (world = "main") => get("/api/v2/game/snapshot?world=" + encodeURIComponent(world)),
+    map: (world = "main") => get("/api/v2/game/map?world=" + encodeURIComponent(world)),
+    npcSettlements: (world = "main") => get("/api/v2/npc/settlements?world=" + encodeURIComponent(world)),
+    logout() { sessionStorage.removeItem(TOKEN_KEY); }
+  };
+}
