@@ -35,11 +35,17 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     webhookUpdateId=update.update_id;
     const sql=neon(env.DATABASE_URL);
     const claimed=await sql`INSERT INTO telegram_webhook_updates(update_id) VALUES(${webhookUpdateId})
-     ON CONFLICT(update_id) DO NOTHING RETURNING update_id`;
+     ON CONFLICT(update_id) DO UPDATE SET received_at=now()
+     WHERE telegram_webhook_updates.processed=false
+      AND telegram_webhook_updates.received_at<now()-interval '5 minutes'
+     RETURNING update_id`;
     if(!claimed.length)return json({ok:true,duplicate:true});
    }
    const candidate=isRecord(update.message)?update.message:isRecord(update.edited_message)?update.edited_message:null;
-   if(!candidate||!isRecord(candidate.chat)||typeof candidate.chat.id!=="number"||typeof candidate.text!=="string")return json({ok:true});
+   if(!candidate||!isRecord(candidate.chat)||typeof candidate.chat.id!=="number"||typeof candidate.text!=="string"){
+    if(webhookUpdateId!==null)await neon(env.DATABASE_URL)`UPDATE telegram_webhook_updates SET processed=true,processed_at=now() WHERE update_id=${webhookUpdateId}`;
+    return json({ok:true});
+   }
    const chatId=candidate.chat.id;
    const command=candidate.text.trim();
    let payload:Record<string,unknown>={chat_id:chatId,text:"به RISE OF CLANS خوش آمدی. برای ورود به بازی از دکمه زیر استفاده کن."};
@@ -52,6 +58,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     if(webhookUpdateId!==null)await neon(env.DATABASE_URL)`DELETE FROM telegram_webhook_updates WHERE update_id=${webhookUpdateId}`;
     return json({error:"telegram_send_failed"},502);
    }
+   if(webhookUpdateId!==null)await neon(env.DATABASE_URL)`UPDATE telegram_webhook_updates SET processed=true,processed_at=now() WHERE update_id=${webhookUpdateId}`;
    return json({ok:true});
   }catch{
    if(webhookUpdateId!==null&&env.DATABASE_URL){try{await neon(env.DATABASE_URL)`DELETE FROM telegram_webhook_updates WHERE update_id=${webhookUpdateId}`;}catch{/* Preserve original webhook error. */}}
