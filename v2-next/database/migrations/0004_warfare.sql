@@ -188,6 +188,8 @@ BEGIN
       CONTINUE;
     END IF;
 
+    v_attacker_bonus:=0;v_defender_bonus:=0;
+    v_attacker_loss_multiplier:=1;v_defender_loss_multiplier:=1;v_wall_ignore:=0;
     v_manifest:=m.troop_manifest;
     v_defender:='{}'::jsonb;
     v_target_membership:=m.target_membership_id;
