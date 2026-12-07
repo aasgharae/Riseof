@@ -39,6 +39,7 @@ export class Api {
  battleAction(action:"attack"|"spy",targetX:number,targetY:number,troops:Record<string,number>,reference:string,commanderCode?:string|null){return this.request<Record<string,unknown>>("/api/v2/battle/action",{method:"POST",body:JSON.stringify({action,targetX,targetY,troops,reference,commanderCode:commanderCode??null})})}
  battleReports(limit=20){return this.request<{reports:Array<{battle_id:string;report:Record<string,unknown>;created_at:string}>}>("/api/v2/battle/reports?limit="+limit)}
  map(x:number,y:number,radius=12){const p=new URLSearchParams({x:String(x),y:String(y),radius:String(radius)});return this.request<{center:{x:number;y:number};own:{x:number;y:number}|null;tiles:MapTile[]}>("/api/v2/map?"+p)}
+ worldMap(){return this.request<{width:number;height:number;own:{x:number;y:number}|null;tiles:MapTile[]}>("/api/v2/world-map")}
  upgradeBuilding(buildingId:string,idempotencyKey:string){return this.request("/api/v2/buildings/upgrade",{method:"POST",body:JSON.stringify({buildingId,idempotencyKey})})}
  train(code:string,count:number,idempotencyKey:string){return this.request("/api/v2/troops/train",{method:"POST",body:JSON.stringify({code,count,idempotencyKey})})}
  commanders(){return this.request<{commanders:Commander[]}>("/api/v2/commanders")}
