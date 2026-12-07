@@ -43,6 +43,10 @@ export function createRiseV2Api(baseUrl) {
       post("/api/v2/game/profile/castle-skin", { world, castleSkinId }),
     spendGold: (amount, reason, world = "main") =>
       post("/api/v2/game/gold/spend", { world, amount, reason, requestId: crypto.randomUUID() }),
+    scout: (targetId, spies, targetType = "npc", world = "main") => post("/api/v2/game/scout", {
+      world, targetPlayerId: targetType === "player" ? targetId : null,
+      targetNpcId: targetType === "npc" ? targetId : null, spies, requestId: crypto.randomUUID()
+    }),
     recallMarch: (marchId, world = "main") =>
       post("/api/v2/game/marches/" + encodeURIComponent(marchId) + "/recall?world=" + encodeURIComponent(world), { world }),
     map: (world = "main") => get("/api/v2/game/map?world=" + encodeURIComponent(world)),
