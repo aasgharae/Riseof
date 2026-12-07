@@ -74,4 +74,21 @@ SELECT sm.id,cc.code,1,
 FROM season_memberships sm CROSS JOIN commander_catalog cc
 ON CONFLICT(membership_id,commander_code) DO NOTHING;
 
+
+CREATE OR REPLACE FUNCTION seed_membership_progression() RETURNS trigger
+LANGUAGE plpgsql AS $
+BEGIN
+  IF NEW.is_npc THEN RETURN NEW; END IF;
+  INSERT INTO seasonal_profiles(membership_id) VALUES(NEW.id)
+    ON CONFLICT(membership_id) DO NOTHING;
+  INSERT INTO seasonal_commanders(membership_id,commander_code,level,is_unlocked,is_active)
+    SELECT NEW.id,cc.code,1,cc.code IN ('lagertha','ardashir','babak'),cc.code='ardashir'
+    FROM commander_catalog cc
+    ON CONFLICT(membership_id,commander_code) DO NOTHING;
+  RETURN NEW;
+END $;
+CREATE TRIGGER season_membership_progression_seed
+AFTER INSERT ON season_memberships FOR EACH ROW
+EXECUTE FUNCTION seed_membership_progression();
+
 COMMIT;
