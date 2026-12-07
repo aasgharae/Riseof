@@ -26,9 +26,18 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
  if(request.method==="POST"&&url.pathname==="/telegram/webhook"){
   if(!env.TELEGRAM_WEBHOOK_SECRET||request.headers.get("X-Telegram-Bot-Api-Secret-Token")!==env.TELEGRAM_WEBHOOK_SECRET)return json({error:"unauthorized"},401);
   if(!env.BOT_TOKEN)return json({error:"bot_not_configured"},503);
+  let webhookUpdateId:number|null=null;
   try{
    const update:unknown=await request.json();
    if(!isRecord(update))return json({ok:true});
+   if(!env.DATABASE_URL)return json({error:"database_not_configured"},503);
+   if(typeof update.update_id==="number"&&Number.isSafeInteger(update.update_id)){
+    webhookUpdateId=update.update_id;
+    const sql=neon(env.DATABASE_URL);
+    const claimed=await sql`INSERT INTO telegram_webhook_updates(update_id) VALUES(${webhookUpdateId})
+     ON CONFLICT(update_id) DO NOTHING RETURNING update_id`;
+    if(!claimed.length)return json({ok:true,duplicate:true});
+   }
    const candidate=isRecord(update.message)?update.message:isRecord(update.edited_message)?update.edited_message:null;
    if(!candidate||!isRecord(candidate.chat)||typeof candidate.chat.id!=="number"||typeof candidate.text!=="string")return json({ok:true});
    const chatId=candidate.chat.id;
@@ -39,9 +48,15 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     else payload.text="نسخه جدید بازی هنوز به نشانی وب متصل نشده است. به‌زودی در دسترس قرار می‌گیرد.";
    }else if(command==="/help")payload.text="برای ورود به بازی از دکمه «ورود به RISE» استفاده کن. اطلاعات حساب با احراز هویت امن تلگرام بررسی می‌شود.";
    const sent=await fetch("https://api.telegram.org/bot"+env.BOT_TOKEN+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
-   if(!sent.ok)return json({error:"telegram_send_failed"},502);
+   if(!sent.ok){
+    if(webhookUpdateId!==null)await neon(env.DATABASE_URL)`DELETE FROM telegram_webhook_updates WHERE update_id=${webhookUpdateId}`;
+    return json({error:"telegram_send_failed"},502);
+   }
    return json({ok:true});
-  }catch{return json({error:"webhook_failed"},500)}
+  }catch{
+   if(webhookUpdateId!==null&&env.DATABASE_URL){try{await neon(env.DATABASE_URL)`DELETE FROM telegram_webhook_updates WHERE update_id=${webhookUpdateId}`;}catch{/* Preserve original webhook error. */}}
+   return json({error:"webhook_failed"},500)
+  }
  }
 
  if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,service:"rise-online-api-v2",environment:env.APP_ENV});
