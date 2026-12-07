@@ -13,3 +13,6 @@ new_sqlite_classes = ["ChatRoom"]
 
 [vars]
 APP_ENV = "preview"
+
+[triggers]
+crons = ["* * * * *"]
