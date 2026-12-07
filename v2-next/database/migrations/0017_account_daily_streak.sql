@@ -90,11 +90,11 @@ BEGIN
     'lastClaimDate',v_row.last_claim_date,
     'claimedToday',v_row.last_claim_date=v_today AND v_claimed,
     'alreadyClaimedToday',v_row.last_claim_date=v_today AND NOT v_claimed,
-    'nextMilestone',CASE WHEN v_row.best_streak<7 THEN 7
-      WHEN v_row.best_streak<30 THEN 30
-      WHEN v_row.best_streak<90 THEN 90
-      WHEN v_row.best_streak<180 THEN 180
-      WHEN v_row.best_streak<365 THEN 365 ELSE NULL END,
+    'nextMilestone',CASE WHEN v_row.current_streak<7 THEN 7
+      WHEN v_row.current_streak<30 THEN 30
+      WHEN v_row.current_streak<90 THEN 90
+      WHEN v_row.current_streak<180 THEN 180
+      WHEN v_row.current_streak<365 THEN 365 ELSE NULL END,
     'rewards',v_reward
   );
 END $$;
