@@ -354,3 +354,47 @@ body.game-map-active #menuToggle{display:none!important}
 body.game-map-active #dock{display:flex!important;left:8px!important;right:8px!important;max-width:none!important}
 body.game-map-active #dock button{flex:1 1 0!important;min-width:0!important;height:52px!important}
 @media(min-width:700px){#dock{left:50%!important;right:auto!important;transform:translateX(-50%);width:min(760px,calc(100vw - 32px))!important}}
+
+
+/* CLOUDflare-foundation classic shell: bring back the original RISE HUD, quick dock and right drawer. */
+:root{--gold:#ffc94d;--gold2:#e0a100;--bg:#121821;--card:#1a2330;--card2:#212d3d;--line:#31435a;--txt:#eef3fa;--dim:#9fb2c8;--green:#46a758;--red:#e5484d}
+#topbar{position:fixed;z-index:15;top:calc(env(safe-area-inset-top,0px) + 6px);right:8px;left:8px;display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+#topbar>*{pointer-events:auto}
+#topbar .legacy-brand{padding:5px 9px;border-radius:12px;background:rgba(14,19,26,.86);border:1px solid var(--line);backdrop-filter:blur(8px)}
+#topbar .legacy-wallet{padding:6px 10px;border-radius:12px;background:rgba(14,19,26,.88);border:1px solid #d5ad5d66}
+.legacy-resources{position:fixed!important;z-index:14!important;top:calc(env(safe-area-inset-top,0px) + 59px)!important;left:8px!important;right:8px!important;display:flex!important;gap:5px!important;overflow-x:auto!important;scrollbar-width:none!important;pointer-events:none!important;padding:0!important}
+.legacy-resources::-webkit-scrollbar{display:none}
+.legacy-resources .resource{flex:0 0 auto;min-width:57px;padding:5px 7px;background:rgba(14,19,26,.88);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(8px);pointer-events:auto;display:flex;flex-direction:column;gap:2px}
+.legacy-resources .resource small{display:flex;align-items:center;gap:4px;color:#c9c4b8;font-size:9px}
+.legacy-resources .resource small img{width:13px;height:13px;object-fit:contain}
+.legacy-resources .resource b{font-size:11px;color:#f6d58e}
+#mapBtns{position:fixed;z-index:17;left:8px;top:calc(env(safe-area-inset-top,0px) + 7px);display:flex;flex-direction:column;gap:6px}
+#mapBtns button{width:42px;height:42px;display:grid;place-items:center;border:1px solid #596577;border-radius:13px;background:rgba(26,35,48,.94);box-shadow:0 4px 14px #0007;backdrop-filter:blur(8px)}
+#mapBtns button img{width:23px;height:23px;object-fit:contain}
+#mapBtns button:active{transform:scale(.94)}
+#dock{position:fixed!important;z-index:16!important;left:8px!important;right:68px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;max-width:calc(100% - 84px)!important;display:flex!important;gap:3px!important;overflow-x:auto!important;overflow-y:hidden!important;justify-content:flex-start!important;scrollbar-width:none!important;padding:5px 6px!important;background:rgba(22,30,41,.97)!important;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:0 10px 30px #0008!important;backdrop-filter:blur(12px)!important}
+#dock::-webkit-scrollbar{display:none}
+#dock button{position:relative;flex:1 0 53px!important;min-width:53px!important;height:48px!important;padding:2px 3px!important;border:0!important;border-radius:11px!important;background:transparent!important;color:var(--txt)!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:1px!important}
+#dock button img{width:22px;height:22px;object-fit:contain}
+#dock button small{font-size:9px!important;color:#c4cbd4!important;white-space:nowrap}
+#dock button:active,#dock button.active{background:#d5ad5d22!important;outline:1px solid #d5ad5d66!important}
+#menuToggle{position:fixed!important;z-index:18!important;right:9px!important;left:auto!important;bottom:calc(env(safe-area-inset-bottom,0px) + 9px)!important;width:51px!important;height:51px!important;display:grid!important;place-items:center!important;border-radius:15px!important;border:1px solid #9b7538!important;background:linear-gradient(180deg,#34465a,#172333)!important;box-shadow:0 8px 24px #0008!important}
+#menuToggle img{width:25px;height:25px;object-fit:contain}
+#sideDrawer{position:fixed!important;inset:0!important;z-index:30!important}
+#sideDrawer[hidden]{display:none!important}
+#drawerScrim{position:absolute;inset:0;background:#000a;backdrop-filter:blur(3px)}
+#drawerPanel{position:absolute;right:0;top:0;bottom:0;width:min(340px,88vw);overflow:auto;background:linear-gradient(180deg,#202d3d,#121b27);border-left:1px solid var(--line);box-shadow:-12px 0 35px #0008;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px calc(env(safe-area-inset-bottom,0px) + 18px);animation:drawerIn .2s ease}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;color:var(--gold);font-size:17px;margin-bottom:15px}
+.drawer-head button{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:10px;width:36px;height:36px}
+.drawer-user{display:flex;align-items:center;gap:12px;padding:13px;background:var(--card2);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;color:var(--gold);font-size:25px;cursor:pointer}
+.drawer-user small{display:block;color:var(--dim);font-size:11px;margin-top:3px}
+#drawerPanel>button{width:100%;display:flex;align-items:center;gap:11px;text-align:right;padding:13px 12px;margin:4px 0;border:1px solid transparent;border-bottom-color:var(--line);border-radius:10px;background:transparent;color:var(--txt);font-size:14px;cursor:pointer}
+#drawerPanel>button img{width:21px;height:21px;object-fit:contain}
+#drawerPanel>button:active{background:var(--card2)}
+#drawerPanel>button[hidden]{display:none!important}
+#drawerPanel .menu-emoji{width:21px;text-align:center}
+body.game-map-active #menuToggle{display:grid!important}
+body.game-map-active #mapBtns{display:flex!important}
+body.game-map-active #dock{left:8px!important;right:68px!important;max-width:calc(100% - 84px)!important}
+body.game-map-active .legacy-resources{display:flex!important}
+@media(min-width:700px){#drawerPanel{width:360px}#dock{max-width:620px!important}#mapBtns{left:14px}}
