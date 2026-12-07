@@ -9,14 +9,15 @@ import {drawCastle} from "./legacy-render/castles.js";
 type Point={x:number;y:number};
 type Deco={x:number;y:number;s:number;k:number;v:number};
 const WORLD_W=800,WORLD_H=560,WORLD_TILE_PX=30;
-const factionColors:Record<string,string>={"siah-jamegan":"#252b31",daylamian:"#397d50",espahbadan:"#397bb7",ziyarid:"#d5ad45",bavandid:"#986044"};
+const factionColors:Record<string,string>={"siah-jamegan":"#25272d",daylamian:"#39804f",espahbadan:"#347da8",ziyarid:"#d5aa28",bavandid:"#8a603d"};
 const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
+const factionEmblems:Record<string,string>={"siah-jamegan":"☠","daylamian":"♌","espahbadan":"🦅","ziyarid":"☾","bavandid":"☀"};
 const factionPalettes:Record<string,{cloth:string;light:string;dark:string;trim:string;banner:string}>={
- "siah-jamegan":{cloth:"#292d35",light:"#59616b",dark:"#111820",trim:"#b7a58a",banner:"#242a32"},
- daylamian:{cloth:"#477e4c",light:"#80a85e",dark:"#244d32",trim:"#d7c58c",banner:"#397d50"},
- espahbadan:{cloth:"#376f9f",light:"#72a5c9",dark:"#1c3e66",trim:"#e0d1a2",banner:"#397bb7"},
- ziyarid:{cloth:"#b88c32",light:"#e0bd64",dark:"#76551d",trim:"#f0dfaa",banner:"#d5ad45"},
- bavandid:{cloth:"#89583e",light:"#b98760",dark:"#4d3028",trim:"#d8c09a",banner:"#986044"}
+ "siah-jamegan":{cloth:"#292d35",light:"#59616b",dark:"#111820",trim:"#b7a58a",banner:"#25272d"},
+ daylamian:{cloth:"#39804f",light:"#80a85e",dark:"#244d32",trim:"#d7c58c",banner:"#39804f"},
+ espahbadan:{cloth:"#347da8",light:"#72a5c9",dark:"#1c3e66",trim:"#e0d1a2",banner:"#347da8"},
+ ziyarid:{cloth:"#d5aa28",light:"#f0d36e",dark:"#76551d",trim:"#f8e6a5",banner:"#d5aa28"},
+ bavandid:{cloth:"#8a603d",light:"#b98760",dark:"#4d3028",trim:"#d8c09a",banner:"#8a603d"}
 };
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 let cachedTerrain:ReturnType<typeof makeTerrain>|null=null;
@@ -152,9 +153,9 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
    const own=tile.kind==="player"&&tile.x===center.x&&tile.y===center.y;
    const col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e";
    if(tile.kind==="npc"){
-    const size=Math.max(.75,Math.min(18,8/s));
-    drawTribalCamp(ctx!,tile.x,tile.y,size,tile.faction??"",t);
-    if(s>.85){ctx!.font="bold "+Math.max(.35,Math.min(24,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=tile.name||factionNames[tile.faction??""]||"قبیله";ctx!.strokeText(label,tile.x,tile.y+size*.62);ctx!.fillText(label,tile.x,tile.y+size*.62)}
+    const faction=tile.faction??"siah-jamegan";
+    drawNpcStronghold(ctx!,tile.x,tile.y,s,faction,t,tile.level);
+    if(s>.85){ctx!.font="bold "+Math.max(5,Math.min(13,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=Math.max(.5,.8/s);const label=factionNames[faction]??"قبیله NPC";ctx!.strokeText(label,tile.x,tile.y+Math.max(7,14/s));ctx!.fillText(label,tile.x,tile.y+Math.max(7,14/s))}
    }else if(tile.kind==="camp"){
     const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"",t);
    }else{
