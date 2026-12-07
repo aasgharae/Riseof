@@ -1,0 +1,15 @@
+export const CLASSIC_DRAWER_ITEMS = [
+    { id: "profile", label: "پروفایل من", icon: "assets/ui/profile.svg", sheet: "profile", group: "player" },
+    { id: "quests", label: "دستاوردها و مأموریت‌ها", icon: "assets/ui/quests.svg", sheet: "quests", group: "player" },
+    { id: "board", label: "جدول رده‌بندی", icon: "assets/ui/trophy.svg", sheet: "board", group: "player" },
+    { id: "empire", label: "امپراتوری", icon: "assets/ui/empire.svg", sheet: "empire", group: "kingdom" },
+    { id: "clan", label: "قبیله و اتحادها", icon: "assets/ui/clan.svg", sheet: "clan", group: "social" },
+    { id: "msgs", label: "پیام‌ها", icon: "assets/ui/messages.svg", sheet: "msgs", group: "social" },
+    { id: "reports", label: "تاریخچه نبردها", icon: "assets/ui/reports.svg", sheet: "reports", group: "social" },
+    { id: "shop", label: "فروشگاه", icon: "assets/ui/shop.svg", sheet: "shop", group: "kingdom" },
+    { id: "settings", label: "تنظیمات بازی", icon: "⚙️", sheet: "settings", group: "system" },
+    { id: "admin", label: "پنل مدیریت", icon: "🛡️", sheet: "admin", group: "system" },
+    { id: "help", label: "راهنمای بازی", icon: "assets/ui/book.svg", sheet: "help", group: "system" }
+];
+export function drawerItem(id) { return CLASSIC_DRAWER_ITEMS.find(item => item.id === id); }
+export function sheetForDrawerItem(id) { return drawerItem(id)?.sheet; }
