@@ -31,7 +31,7 @@ BEGIN
 
   v_second:=queue_troop_healing(v_membership,'swordsman',5,'heal:ci:queue0003');
   v_queue:=(v_second->>'queueId')::uuid;
-  UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+  UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
   PERFORM settle_due_queues(v_membership,100);
   SELECT wounded INTO v_wounded FROM seasonal_troops
     WHERE membership_id=v_membership AND troop_code='swordsman';
