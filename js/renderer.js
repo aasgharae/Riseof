@@ -261,12 +261,25 @@ export class Renderer{
     }
     const x0=Math.max(0,Math.floor(vx0)-2),x1=Math.min(WORLD_W,Math.ceil(vx1)+2);
     const y0=Math.max(0,Math.floor(vy0)-2),y1=Math.min(WORLD_H,Math.ceil(vy1)+4);
-    // مرز قلمرو قبیله‌ها (خط‌چین از مرکز)
-    {const[wx0,wy0]=scr(0,0);c.save();c.beginPath();c.rect(wx0,wy0,WORLD_W*ppu,WORLD_H*ppu);c.clip();
-     c.setLineDash([ppu*1.4,ppu*1.1]);c.lineWidth=Math.max(1.5,ppu*0.09);c.strokeStyle='rgba(255,232,160,.30)';
+    // مرزهای قلمرو: خط پایه تیره + لبه روشن و نشانگرهای سنگی کم‌تراکم
+    {c.save();c.beginPath();c.rect(0,0,W,H);c.clip();
      const[cx,cy]=scr(WORLD_W/2,WORLD_H/2);
-     for(let i=0;i<FACTIONS.length;i++){const a=i*Math.PI*2/FACTIONS.length;
-       c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*WORLD_W*ppu,cy+Math.sin(a)*WORLD_W*ppu);c.stroke();}
+     for(let i=0;i<FACTIONS.length;i++){
+       const a=i*Math.PI*2/FACTIONS.length,dx=Math.cos(a),dy=Math.sin(a);
+       c.setLineDash([ppu*1.8,ppu*.95]);c.lineCap='round';
+       c.lineWidth=Math.max(2.2,ppu*.15);c.strokeStyle='rgba(25,29,25,.38)';
+       c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+dx*WORLD_W*ppu,cy+dy*WORLD_H*ppu);c.stroke();
+       c.lineWidth=Math.max(.9,ppu*.045);c.strokeStyle='rgba(255,226,155,.48)';
+       c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+dx*WORLD_W*ppu,cy+dy*WORLD_H*ppu);c.stroke();
+       c.setLineDash([]);
+       for(let d=18;d<Math.max(WORLD_W,WORLD_H)*.55;d+=24){
+         const wx=WORLD_W/2+dx*d,wy=WORLD_H/2+dy*d;
+         if(wx<0||wy<0||wx>=WORLD_W||wy>=WORLD_H)continue;
+         const[px,py]=scr(wx,wy),r=Math.max(1.5,ppu*.075);
+         if(px<-r*3||px>W+r*3||py<-r*3||py>H+r*3)continue;
+         c.fillStyle='rgba(229,207,157,.42)';c.beginPath();c.moveTo(px,py-r*1.8);c.lineTo(px+r,py);c.lineTo(px,py+r*1.8);c.lineTo(px-r,py);c.closePath();c.fill();
+       }
+     }
      c.restore();}
     // Connected, deterministic dirt roads are painted beneath terrain texture and the grid.
     drawRoadNetwork(c,this.terr,WORLD_W,WORLD_H,{left:vx0,top:vy0,right:vx1,bottom:vy1},ppu,BIOME);
