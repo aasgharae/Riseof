@@ -43,12 +43,10 @@ BEGIN
   v_second:=queue_troop_healing(v_membership,'swordsman',5,'heal:ci:queue0004');
   v_queue:=(v_second->>'queueId')::uuid;
   UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
-  BEGIN
-    PERFORM cancel_healing_queue(v_membership,0,'cancel:heal:ci0002');
-    RAISE EXCEPTION 'completed healing queue was incorrectly cancellable';
-  EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM<>'healing_queue_not_found' THEN RAISE; END IF;
-  END;
+  v_cancel:=cancel_healing_queue(v_membership,0,'cancel:heal:ci0002');
+  IF v_cancel->>'cancelled'<>'false' OR v_cancel->>'completed'<>'true' THEN
+    RAISE EXCEPTION 'completed healing queue was not reported as completed';
+  END IF;
   SELECT wounded INTO v_wounded FROM seasonal_troops
     WHERE membership_id=v_membership AND troop_code='swordsman';
   IF v_wounded<>10 THEN RAISE EXCEPTION 'completed healing queue was not settled before cancellation'; END IF;
