@@ -550,6 +550,7 @@ CREATE OR REPLACE FUNCTION cancel_training_queue(
 ) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
   v_queue seasonal_queues%ROWTYPE;
+  v_queue_id uuid;
   v_status text;
   v_troop text;
   v_quantity bigint;
@@ -581,12 +582,13 @@ BEGIN
     WHERE membership_id=p_membership_id AND queue_type='training' AND status='running'
     ORDER BY completes_at,id LIMIT 1 OFFSET p_queue_index;
   IF NOT FOUND THEN RAISE EXCEPTION 'training_queue_not_found'; END IF;
+  v_queue_id:=v_queue.id;
 
   IF v_queue.completes_at<=now() THEN
     PERFORM settle_due_queues(p_membership_id,100);
-    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue.id;
+    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue_id;
     IF v_status='completed' OR v_status='failed' THEN
-      v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',false,
+      v_response:=jsonb_build_object('queueId',v_queue_id,'cancelled',false,
         'completed',v_status='completed','failed',v_status='failed');
       UPDATE command_idempotency SET response=v_response
         WHERE actor_membership_id=p_membership_id AND command_scope='cancel_training' AND idempotency_key=p_idempotency_key;
@@ -594,9 +596,9 @@ BEGIN
     END IF;
   END IF;
 
-  SELECT * INTO v_queue FROM seasonal_queues WHERE id=v_queue.id AND status='running' FOR UPDATE;
+  SELECT * INTO v_queue FROM seasonal_queues WHERE id=v_queue_id AND status='running' FOR UPDATE;
   IF NOT FOUND THEN
-    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue.id;
+    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue_id;
     IF v_status='completed' OR v_status='failed' THEN
       v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',false,
         'completed',v_status='completed','failed',v_status='failed');
@@ -616,7 +618,7 @@ BEGIN
   v_iron:=floor(COALESCE((v_cost->>'iron')::numeric,0)*v_quantity*0.5)::bigint;
 
   UPDATE seasonal_queues SET status='cancelled',settled_at=now(),failure_code='cancelled_by_player'
-    WHERE id=v_queue.id;
+    WHERE id=v_queue_id;
   UPDATE seasonal_resources SET food=food+v_food,wood=wood+v_wood,
     stone=stone+v_stone,iron=iron+v_iron,updated_at=now()
     WHERE membership_id=p_membership_id RETURNING * INTO v_resources;
@@ -629,7 +631,7 @@ BEGIN
   INSERT INTO resource_ledger(membership_id,resource_code,delta,balance_after,reason,reference_key)
     SELECT p_membership_id,'iron',v_iron,v_resources.iron,'training_cancel_refund','cancel:'||p_idempotency_key||':iron' WHERE v_iron>0;
 
-  v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',true,
+  v_response:=jsonb_build_object('queueId',v_queue_id,'cancelled',true,
     'refund',jsonb_build_object('food',v_food,'wood',v_wood,'stone',v_stone,'iron',v_iron));
   UPDATE command_idempotency SET response=v_response
     WHERE actor_membership_id=p_membership_id AND command_scope='cancel_training' AND idempotency_key=p_idempotency_key;
@@ -719,6 +721,7 @@ CREATE OR REPLACE FUNCTION cancel_healing_queue(
 ) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
   v_queue seasonal_queues%ROWTYPE;
+  v_queue_id uuid;
   v_status text;
   v_hash text;
   v_old_hash text;
@@ -742,12 +745,13 @@ BEGIN
     WHERE membership_id=p_membership AND queue_type='healing' AND status='running'
     ORDER BY completes_at,id LIMIT 1 OFFSET p_queue_index;
   IF NOT FOUND THEN RAISE EXCEPTION 'healing_queue_not_found'; END IF;
+  v_queue_id:=v_queue.id;
 
   IF v_queue.completes_at<=now() THEN
     PERFORM settle_due_queues(p_membership,100);
-    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue.id;
+    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue_id;
     IF v_status='completed' OR v_status='failed' THEN
-      v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',false,
+      v_response:=jsonb_build_object('queueId',v_queue_id,'cancelled',false,
         'completed',v_status='completed','failed',v_status='failed');
       UPDATE command_idempotency SET response=v_response
         WHERE actor_membership_id=p_membership AND command_scope='cancel_healing' AND idempotency_key=p_idempotency_key;
@@ -755,9 +759,9 @@ BEGIN
     END IF;
   END IF;
 
-  SELECT * INTO v_queue FROM seasonal_queues WHERE id=v_queue.id AND status='running' FOR UPDATE;
+  SELECT * INTO v_queue FROM seasonal_queues WHERE id=v_queue_id AND status='running' FOR UPDATE;
   IF NOT FOUND THEN
-    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue.id;
+    SELECT status INTO v_status FROM seasonal_queues WHERE id=v_queue_id;
     IF v_status='completed' OR v_status='failed' THEN
       v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',false,
         'completed',v_status='completed','failed',v_status='failed');
@@ -769,7 +773,7 @@ BEGIN
   END IF;
 
   UPDATE seasonal_queues SET status='cancelled',settled_at=now(),failure_code='cancelled_by_player'
-    WHERE id=v_queue.id;
+    WHERE id=v_queue_id;
   v_response:=jsonb_build_object('queueId',v_queue.id,'cancelled',true);
   UPDATE command_idempotency SET response=v_response
     WHERE actor_membership_id=p_membership AND command_scope='cancel_healing' AND idempotency_key=p_idempotency_key;
