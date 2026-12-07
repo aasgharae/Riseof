@@ -384,6 +384,119 @@ export default {
         return new Response(await response.text(), { status: response.status, headers: { ...headers } });
       }
 
+      if (request.method === "POST" && (
+        url.pathname === "/api/v2/game/state/import" ||
+        url.pathname === "/api/v2/game/state/sync"
+      )) {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_state_payload" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const incoming = isRecord(body.state) ? body.state : {};
+        const profile = isRecord(incoming.profile) ? incoming.profile : {};
+        const safe = {
+          profile: {
+            name: String(profile.name || actor.firstName).trim().slice(0, 80),
+            avatarId: String(profile.avatarId || "base-warrior-f").slice(0, 64),
+            flag: String(profile.flag || "🏰").slice(0, 8),
+            title: String(profile.title || "فرمانروا").slice(0, 32),
+            bio: String(profile.bio || "").slice(0, 160),
+            frameId: String(profile.frameId || "frame-default").slice(0, 64),
+            unlockedHeroSkins: Array.isArray(profile.unlockedHeroSkins) ? profile.unlockedHeroSkins.filter(x => typeof x === "string").slice(0, 32) : [],
+            unlockedCastleSkins: Array.isArray(profile.unlockedCastleSkins) ? profile.unlockedCastleSkins.filter(x => typeof x === "string").slice(0, 32) : [],
+            unlockedFrames: Array.isArray(profile.unlockedFrames) ? profile.unlockedFrames.filter(x => typeof x === "string").slice(0, 32) : []
+          },
+          stats: isRecord(incoming.stats) ? incoming.stats : {},
+          quests: isRecord(incoming.quests) ? incoming.quests : {},
+          kills: Math.max(0, Math.min(1000000000, Number(incoming.kills) || 0)),
+          conquered: Math.max(0, Math.min(1000000, Number(incoming.conquered) || 0)),
+          factionKills: isRecord(incoming.factionKills) ? incoming.factionKills : {}
+        };
+        try {
+          const expected = Number.isSafeInteger(Number(body.expectedStateVersion)) ? Number(body.expectedStateVersion) : 0;
+          const rows = await sql`SELECT * FROM save_seasonal_player_state(${membershipId}::uuid,${JSON.stringify(safe)}::jsonb,${expected}::bigint)`;
+          return json({ ok: true, stateVersion: Number(rows[0]?.state_version || 0), state: rows[0]?.data || safe });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "state_sync_failed";
+          return json({ error: message }, message === "state_version_conflict" ? 409 : 400);
+        }
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/v2/game/gold/spend") {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_gold_payload" }, 400);
+        const amount = Number(body.amount);
+        const reason = typeof body.reason === "string" ? body.reason : "game_purchase";
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if (!Number.isSafeInteger(amount) || !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_gold_payload" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        try {
+          const rows = await sql`SELECT spend_account_gold(${membershipId}::uuid,${amount},${reason},${requestId}) AS result`;
+          return json(rows[0]?.result ?? null);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "gold_spend_failed";
+          return json({ error: message }, message === "insufficient_gold" ? 409 : 400);
+        }
+      }
+
+      if (request.method === "POST" && (
+        url.pathname === "/api/v2/game/profile/castle-position" ||
+        url.pathname === "/api/v2/game/profile/castle-skin"
+      )) {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_profile_payload" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        try {
+          if (url.pathname.endsWith("castle-position")) {
+            const x = Number(body.x), y = Number(body.y);
+            if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return json({ error: "invalid_castle_position" }, 400);
+            await sql`SELECT move_player_castle(${membershipId}::uuid,${x},${y})`;
+            return json({ ok: true, x, y });
+          }
+          const skin = typeof body.castleSkinId === "string" ? body.castleSkinId : "";
+          if (!/^[a-z0-9_-]{2,64}$/i.test(skin)) return json({ error: "invalid_castle_skin" }, 400);
+          await sql`SELECT set_player_cosmetics(${membershipId}::uuid,NULL,${skin},NULL)`;
+          return json({ ok: true, castleSkinId: skin });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "profile_update_failed";
+          return json({ error: message }, message === "castle_location_occupied" ? 409 : 400);
+        }
+      }
+
+      const recallMatch = url.pathname.match(/^\/api\/v2\/game\/marches\/([0-9a-f-]{36})\/recall$/i);
+      if (request.method === "POST" && recallMatch) {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        try {
+          const rows = await sql`SELECT recall_player_march(${membershipId}::uuid,${recallMatch[1]}::uuid) AS result`;
+          return json(rows[0]?.result ?? null);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "march_recall_failed";
+          return json({ error: message }, 409);
+        }
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/v2/game/leaderboard/sync") {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        const troops = await sql`SELECT troop_code AS code,quantity,wounded FROM seasonal_troops WHERE membership_id=${membershipId}::uuid`;
+        const powerRows = await sql`SELECT COALESCE(sum(st.quantity*tc.attack),0) AS power,
+          COALESCE(sum(st.wounded),0) AS wounded FROM seasonal_troops st
+          JOIN troop_catalog tc ON tc.code=st.troop_code WHERE st.membership_id=${membershipId}::uuid`;
+        return json({
+          leaderboard: { troops: asObject(troops.map(row => ({ code: String(row.code), quantity: Number(row.quantity) }))),
+            power: Number(powerRows[0]?.power || 0), kills: 0 },
+          hospital: { wounded: asObject(troops.map(row => ({ code: String(row.code), quantity: Number(row.wounded) }))) }
+        });
+      }
+
       if (request.method === "POST" && [
         "/api/v2/game/commands/speed",
         "/api/v2/game/commands/cancel-training",
