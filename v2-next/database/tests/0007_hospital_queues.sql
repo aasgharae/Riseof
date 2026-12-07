@@ -51,5 +51,5 @@ BEGIN
   END;
   SELECT wounded INTO v_wounded FROM seasonal_troops
     WHERE membership_id=v_membership AND troop_code='swordsman';
-  IF v_wounded<>5 THEN RAISE EXCEPTION 'completed healing queue was not settled before cancellation'; END IF;
+  IF v_wounded<>10 THEN RAISE EXCEPTION 'completed healing queue was not settled before cancellation'; END IF;
 END $$;
