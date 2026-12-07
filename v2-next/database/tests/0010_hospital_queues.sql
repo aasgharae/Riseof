@@ -5,7 +5,7 @@ DECLARE
   v_result jsonb;
   v_wounded bigint;
 BEGIN
-  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999991','Hospital CI')
+  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999982','Hospital CI')
     RETURNING id INTO v_account;
   SELECT membership_id INTO v_membership FROM join_active_season(v_account,'main');
   UPDATE seasonal_troops SET quantity=100,wounded=20
