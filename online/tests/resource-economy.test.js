@@ -5,7 +5,7 @@ import fs from "node:fs";
 const read = path => fs.readFileSync(new URL(path, import.meta.url), "utf8");
 const worker = read("../worker/index.js");
 const app = read("../../app.js");
-const api = read("../../online/client/api.js");
+const api = read("../../frontend-ts/src/online/api.ts");
 const migration = read("../worker/migrations/018_resource_economy_shop.sql");
 const settlementFix = read("../worker/migrations/019_resource_settlement_precision.sql");
 const retroactiveFix = read("../worker/migrations/020_prevent_retroactive_resource_grants.sql");

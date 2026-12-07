@@ -1,0 +1,42 @@
+name: Classic TypeScript contract check
+on:
+ push:
+  branches: [classic-typescript-integration]
+  paths: ["frontend-ts/**","app.js","online/client/**","energy.js","hospital.js","combat.js","tests/**","online/tests/**","scripts/**","package.json",".github/workflows/classic-typescript-check.yml"]
+ pull_request:
+  branches: [cloudflare-foundation]
+  paths: ["frontend-ts/**","app.js","online/client/**","energy.js","hospital.js","combat.js","tests/**","scripts/**","package.json",".github/workflows/classic-typescript-check.yml"]
+ workflow_dispatch:
+permissions:
+ contents: write
+jobs:
+ typecheck:
+  runs-on: ubuntu-latest
+  steps:
+   - uses: actions/checkout@v4
+   - uses: actions/setup-node@v4
+     with:
+      node-version: 22
+      cache: npm
+      cache-dependency-path: frontend-ts/package.json
+   - name: Install TypeScript
+     working-directory: frontend-ts
+     run: npm install --no-audit --no-fund
+   - name: Type-check TypeScript sources
+     working-directory: frontend-ts
+     run: npm run typecheck
+   - name: Build browser runtime modules
+     working-directory: frontend-ts
+     run: npm run build
+   - name: Commit generated browser runtime on branch pushes
+     if: github.event_name == 'push'
+     run: |
+      git config user.name "github-actions[bot]"
+      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      git add frontend-ts/runtime
+      if ! git diff --cached --quiet; then
+       git commit -m "Build TypeScript runtime"
+       git push
+      fi
+   - name: Run classic JavaScript syntax and regression tests
+     run: npm run check

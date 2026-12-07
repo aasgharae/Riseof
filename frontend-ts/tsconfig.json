@@ -1,0 +1,4 @@
+{
+ "compilerOptions":{"target":"ES2022","module":"ESNext","moduleResolution":"Bundler","strict":true,"noEmit":false,"rootDir":"src","outDir":"runtime","skipLibCheck":true,"lib":["ES2022","DOM"],"exactOptionalPropertyTypes":true,"noUncheckedIndexedAccess":true},
+ "include":["src/**/*.ts"]
+}
