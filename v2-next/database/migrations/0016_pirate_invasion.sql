@@ -47,7 +47,7 @@ CREATE TABLE pirate_battle_reports (
   invasion_id uuid NOT NULL REFERENCES pirate_invasions(id) ON DELETE CASCADE,
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
   attacker_membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
-  clan_id uuid REFERENCES clans(id) ON DELETE SET NULL,
+  clan_id uuid,
   attacker_power numeric NOT NULL CHECK (attacker_power >= 0),
   pressure_factor numeric NOT NULL CHECK (pressure_factor >= 1),
   pirates_killed bigint NOT NULL CHECK (pirates_killed >= 0),
@@ -75,7 +75,11 @@ CREATE INDEX pirate_player_scores_rank_idx
 
 CREATE TABLE pirate_clan_scores (
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
-  clan_id uuid NOT NULL REFERENCES clans(id) ON DELETE CASCADE,
+  clan_id uuid NOT NULL,
+  clan_name text NOT NULL,
+  clan_tag text NOT NULL,
+  clan_emblem text NOT NULL DEFAULT '🏴‍☠️',
+  clan_color text NOT NULL DEFAULT '#d4af37',
   pirates_killed bigint NOT NULL DEFAULT 0 CHECK (pirates_killed >= 0),
   damage_score numeric NOT NULL DEFAULT 0 CHECK (damage_score >= 0),
   attacks integer NOT NULL DEFAULT 0 CHECK (attacks >= 0),
@@ -90,7 +94,11 @@ CREATE TABLE pirate_event_winners (
   winner_kind text NOT NULL CHECK (winner_kind IN ('player','clan')),
   rank integer NOT NULL CHECK (rank BETWEEN 1 AND 100),
   membership_id uuid REFERENCES season_memberships(id) ON DELETE SET NULL,
-  clan_id uuid REFERENCES clans(id) ON DELETE SET NULL,
+  clan_id uuid,
+  clan_name text,
+  clan_tag text,
+  clan_emblem text,
+  clan_color text,
   pirates_killed bigint NOT NULL CHECK (pirates_killed >= 0),
   damage_score numeric NOT NULL CHECK (damage_score >= 0),
   reward_status text NOT NULL DEFAULT 'pending_config'
@@ -246,6 +254,10 @@ DECLARE
   v_wounded jsonb;
   v_survivors jsonb;
   v_clan uuid;
+  v_clan_name text;
+  v_clan_tag text;
+  v_clan_emblem text;
+  v_clan_color text;
   v_done integer:=0;
 BEGIN
   FOR m IN
@@ -295,7 +307,10 @@ BEGIN
       END IF;
     END LOOP;
 
-    SELECT clan_id INTO v_clan FROM clan_members WHERE membership_id=m.owner_membership_id LIMIT 1;
+    SELECT c.id,c.name,c.tag,c.emblem,c.color
+      INTO v_clan,v_clan_name,v_clan_tag,v_clan_emblem,v_clan_color
+      FROM clan_members cm JOIN clans c ON c.id=cm.clan_id
+      WHERE cm.membership_id=m.owner_membership_id LIMIT 1;
     INSERT INTO pirate_battle_reports(march_id,invasion_id,season_id,attacker_membership_id,clan_id,
       attacker_power,pressure_factor,pirates_killed,damage_score,troop_losses,wounded_manifest,survivor_manifest)
     VALUES(m.id,m.invasion_id,m.season_id,m.owner_membership_id,v_clan,
@@ -312,9 +327,12 @@ BEGIN
       updated_at=now();
 
     IF v_clan IS NOT NULL THEN
-      INSERT INTO pirate_clan_scores(season_id,clan_id,pirates_killed,damage_score,attacks)
-      VALUES(m.season_id,v_clan,v_kills,v_power*v_pressure,1)
+      INSERT INTO pirate_clan_scores(season_id,clan_id,clan_name,clan_tag,clan_emblem,clan_color,
+        pirates_killed,damage_score,attacks)
+      VALUES(m.season_id,v_clan,v_clan_name,v_clan_tag,v_clan_emblem,v_clan_color,v_kills,v_power*v_pressure,1)
       ON CONFLICT(season_id,clan_id) DO UPDATE SET
+        clan_name=EXCLUDED.clan_name,clan_tag=EXCLUDED.clan_tag,
+        clan_emblem=EXCLUDED.clan_emblem,clan_color=EXCLUDED.clan_color,
         pirates_killed=pirate_clan_scores.pirates_killed+EXCLUDED.pirates_killed,
         damage_score=pirate_clan_scores.damage_score+EXCLUDED.damage_score,
         attacks=pirate_clan_scores.attacks+1,updated_at=now();
@@ -353,10 +371,11 @@ BEGIN
     ) ranked WHERE ranked.rank<=100
     ON CONFLICT(season_id,winner_kind,rank) DO NOTHING;
 
-    INSERT INTO pirate_event_winners(season_id,winner_kind,rank,clan_id,pirates_killed,damage_score)
-    SELECT v_event.season_id,'clan',ranked.rank,ranked.clan_id,ranked.pirates_killed,ranked.damage_score
+    INSERT INTO pirate_event_winners(season_id,winner_kind,rank,clan_id,clan_name,clan_tag,clan_emblem,clan_color,pirates_killed,damage_score)
+    SELECT v_event.season_id,'clan',ranked.rank,ranked.clan_id,ranked.clan_name,
+      ranked.clan_tag,ranked.clan_emblem,ranked.clan_color,ranked.pirates_killed,ranked.damage_score
     FROM (
-      SELECT clan_id,pirates_killed,damage_score,
+      SELECT clan_id,clan_name,clan_tag,clan_emblem,clan_color,pirates_killed,damage_score,
         row_number() OVER(ORDER BY pirates_killed DESC,damage_score DESC,clan_id)::integer AS rank
       FROM pirate_clan_scores WHERE season_id=v_event.season_id
     ) ranked WHERE ranked.rank<=100
