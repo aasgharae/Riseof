@@ -14,6 +14,13 @@ async function actorFor(request:Request,env:Env):Promise<Actor>{
  username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now() RETURNING id,telegram_id,is_banned` as Array<{id:string;telegram_id:string;is_banned:boolean}>;
  const row=rows[0];if(!row?.id)throw new Error("account_upsert_failed");if(row.is_banned)throw new Error("account_banned");
  await sql`INSERT INTO account_wallets(account_id,balance) VALUES(${row.id}::uuid,0) ON CONFLICT(account_id) DO NOTHING`;
+ // The season membership name is a snapshot created at season join.
+ // Refresh it on every authenticated Mini App request so Telegram username
+ // changes propagate to map/camp/leaderboard displays. Users without a
+ // username safely fall back to their Telegram first_name.
+ await sql`UPDATE season_memberships sm SET display_name=COALESCE(NULLIF(a.username,''),NULLIF(a.first_name,''),'بازیکن')
+  FROM accounts a WHERE sm.account_id=a.id AND a.id=${row.id}::uuid
+   AND sm.display_name IS DISTINCT FROM COALESCE(NULLIF(a.username,''),NULLIF(a.first_name,''),'بازیکن')`;
  return {accountId:row.id,telegramId:row.telegram_id,isOwner:!!env.OWNER_TELEGRAM_ID&&row.telegram_id===env.OWNER_TELEGRAM_ID};
 }
 export default {async fetch(request:Request,env:Env):Promise<Response>{
