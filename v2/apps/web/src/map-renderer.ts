@@ -11,7 +11,7 @@ let down:((e:PointerEvent)=>void)|null=null;
 let move:((e:PointerEvent)=>void)|null=null;
 let up:((e:PointerEvent)=>void)|null=null;
 let worldLayer:Container|null=null;
-let zoom=1,drag=false,dragged=false,last={x:0,y:0};
+let zoom=1,drag=false,dragged=false,last={x:0,y:0},overviewMode=false;
 const factionColors:Record<string,number>={"siah-jamegan":0x252b31,daylamian:0x397d50,espahbadan:0x397bb7,ziyarid:0xd5ad45,bavandid:0x986044};
 const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
 const terrain=[0x788653,0x82905a,0x6d804e,0x93875a,0x9a8a62,0x60794d,0x74834d,0x68794a];
@@ -30,7 +30,7 @@ function addTerrain(parent:Container,x:number,y:number,wx:number,wy:number,w:num
 export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],center:{x:number;y:number},selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,mode:"world"|"region"|"auto"="auto",onRegion?:(x:number,y:number)=>void,onWorld?:()=>void):Promise<void>{
  host.style.position="relative";host.style.overflow="hidden";host.style.touchAction="none";
  if(!appInit){const instance=new Application();appInit=instance.init({background:0x354a39,antialias:true,autoDensity:true,resolution:Math.min(window.devicePixelRatio||1,2),width:Math.max(320,host.clientWidth),height:Math.max(430,host.clientHeight),powerPreference:"high-performance"}).then(()=>{app=instance;instance.canvas.style.display="block";instance.canvas.style.width="100%";instance.canvas.style.height="100%";instance.canvas.style.touchAction="none";return instance}).catch(error=>{appInit=null;throw error})}const pixi=await appInit!;app=pixi;
- if(hostNow!==host){hostNow=host;host.replaceChildren(pixi.canvas);observer?.disconnect();observer=new ResizeObserver(()=>{const current=app;if(!current||!hostNow)return;current.renderer.resize(Math.max(320,hostNow.clientWidth),Math.max(430,hostNow.clientHeight));if(worldLayer)worldLayer.position.set(current.screen.width/2+camera.x,current.screen.height*.49+camera.y)});observer.observe(host)}
+ if(hostNow!==host){hostNow=host;host.replaceChildren(pixi.canvas);observer?.disconnect();observer=new ResizeObserver(()=>{const current=app;if(!current||!hostNow)return;current.renderer.resize(Math.max(320,hostNow.clientWidth),Math.max(430,hostNow.clientHeight));if(worldLayer){if(overviewMode){zoom=Math.min((current.screen.width-24)/800,(current.screen.height-100)/560);worldLayer.scale.set(zoom);worldLayer.position.set((current.screen.width-800*zoom)/2,Math.max(58,(current.screen.height-560*zoom)/2))}else worldLayer.position.set(current.screen.width/2+camera.x,current.screen.height*.49+camera.y)}});observer.observe(host)}
  pixi.renderer.resize(Math.max(320,host.clientWidth),Math.max(430,host.clientHeight));
  let tools=host.querySelector<HTMLElement>(".map-tools");
  if(!tools){tools=document.createElement("div");tools.className="map-tools";tools.innerHTML='<div class="map-mode-actions"><button type="button" data-map-region="true">نمای منطقه</button><button type="button" data-map-world="true">کل جهان</button></div><div class="map-tools-group"><button type="button" data-map-zoom="in" aria-label="بزرگ‌نمایی">＋</button><button type="button" data-map-zoom="out" aria-label="کوچک‌نمایی">−</button></div><button type="button" data-map-center="true" aria-label="بازگشت به مرکز قلعه">⌖ <span>مرکز قلعه</span></button><span class="map-hint">حرکت: کشیدن نقشه • زوم: دو انگشت یا دکمه‌ها</span>';host.appendChild(tools);
@@ -42,7 +42,7 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
  const haze=new Graphics().ellipse(w*.48,h*.43,w*.72,h*.54).fill({color:0xc5b77b,alpha:.09});pixi.stage.addChild(haze);
  const cols=25,rows=25,cw=48,ch=28,mid=12;const world=new Container();worldLayer=world;world.position.set(w/2+camera.x,h*.5+camera.y);world.scale.set(zoom);pixi.stage.addChild(world);
  const project=(gx:number,gy:number)=>({x:(gx-gy)*cw/2,y:(gx+gy-24)*ch/2});
- const isWorldOverview=mode==="world"||(mode==="auto"&&tiles.length>30);let overviewFit=1;
+ const isWorldOverview=mode==="world"||(mode==="auto"&&tiles.length>30);overviewMode=isWorldOverview;let overviewFit=1;
  tools.querySelector<HTMLButtonElement>("[data-map-region]")!.hidden=!isWorldOverview;tools.querySelector<HTMLButtonElement>("[data-map-world]")!.hidden=isWorldOverview;
 
  tools.querySelector<HTMLButtonElement>('[data-map-region]')!.onclick=()=>onRegion?.(selected?.x??center.x,selected?.y??center.y);
@@ -70,7 +70,7 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
   }
   for(let gx=0;gx<=800;gx+=100)ground.moveTo(gx,0).lineTo(gx,560).stroke({color:0xead8a6,alpha:.18,width:1});
   for(let gy=0;gy<=560;gy+=100)ground.moveTo(0,gy).lineTo(800,gy).stroke({color:0xead8a6,alpha:.18,width:1});
-  world.addChild(ground);
+  const trail=new Graphics();trail.moveTo(20,440).bezierCurveTo(180,390,220,470,350,380).bezierCurveTo(480,290,570,340,780,180).stroke({color:0xe1c38d,alpha:.34,width:3});world.addChild(ground);world.addChild(trail);
   world.eventMode="static";world.hitArea={contains:(x:number,y:number)=>x>=0&&y>=0&&x<=800&&y<=560};
   world.on("pointertap",(e:any)=>{const p=e.getLocalPosition(world);const tx=Math.max(0,Math.min(799,Math.floor(p.x))),ty=Math.max(0,Math.min(559,Math.floor(p.y)));if(!dragged&&!tiles.some(t=>t.x===tx&&t.y===ty))onEmpty(tx,ty)});
   const markerLayer=new Container();world.addChild(markerLayer);
