@@ -73,6 +73,14 @@ export class ChatRoom {
         return Response.json({ error: "invalid_message" }, { status: 400 });
       }
 
+      const recent = await this.state.storage.list<ChatMessage>({ prefix: "message:" });
+      const recentFromSender = [...recent.values()].filter(item =>
+        item.senderId === senderId && now - Date.parse(item.created_at) < 10_000
+      ).length;
+      if (recentFromSender >= 8) {
+        return Response.json({ error: "chat_rate_limited" }, { status: 429 });
+      }
+
       const createdAt = new Date(now).toISOString();
       const message: ChatMessage = {
         id: crypto.randomUUID(),
