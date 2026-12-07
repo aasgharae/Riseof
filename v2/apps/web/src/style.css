@@ -66,3 +66,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .map-empty:active{background:#d6ad5b30;outline:1px solid #d6ad5b88}
 @media(min-width:700px){.map-board{grid-template-rows:repeat(25,25px);max-height:62vh}}
 @media(max-width:420px){.map-board{grid-template-rows:repeat(25,19px);min-height:0}}
+
+
+/* RISE V2 — professional Pixi world map */
+.map-panel{padding:10px!important;background:linear-gradient(160deg,#1b2a31,#101b24)!important;border:1px solid #b99a5a55!important}
+.map-panel>.panel-head{display:flex;align-items:center;gap:8px}.map-panel>.panel-head h2{margin:0;color:#f3d99b}.map-subtitle{display:block;color:#aeb9b0;font-size:9px;margin-top:4px}
+.map-legend{display:flex;gap:13px;flex-wrap:wrap;padding:9px 3px 2px;color:#c8d0c6;font-size:9px}.map-legend span{display:flex;align-items:center;gap:5px}.map-legend i{width:8px;height:8px;border-radius:50%;display:inline-block;box-shadow:0 0 8px currentColor}.legend-player{background:#e5bd68;color:#e5bd68}.legend-npc{background:#70a6cb;color:#70a6cb}.legend-camp{background:#75b78a;color:#75b78a}
+.map-board{position:relative;width:100%;height:min(68vh,650px);min-height:440px;max-height:none;margin-top:8px;overflow:hidden;border:1px solid #b9a66c66;border-radius:13px;background:radial-gradient(ellipse at 50% 42%,#6d7950,#334737 65%,#202f2b);box-shadow:inset 0 0 35px #0b1715aa,0 8px 24px #0005;touch-action:none}
+.map-board canvas{display:block!important;width:100%!important;height:100%!important;max-width:none!important;touch-action:none}
+.map-detail{min-height:42px;margin-top:10px;border:1px solid #d0b16b33;background:linear-gradient(120deg,#243541,#17242d);color:#e9e1cf;border-radius:11px;padding:10px 12px;font-size:11px;line-height:1.9}
+.march-list,.battle-history{border:1px solid #ffffff16;background:#14212b;border-radius:11px;padding:10px}.march-list h3,.battle-history h3{color:#e8c77e}
+@media(max-width:420px){.map-board{height: min(64vh,560px);min-height:410px}.map-legend{gap:9px}.map-subtitle{max-width:230px}}
