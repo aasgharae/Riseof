@@ -1,6 +1,10 @@
 name: Deploy RISE online Worker
 
 on:
+  push:
+    branches: [cloudflare-foundation]
+    paths:
+      - ".github/workflows/deploy-worker.yml"
   workflow_dispatch:
 
 permissions:
@@ -30,3 +34,30 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4.50.0 deploy --config wrangler.toml
+
+      - name: Restore Telegram bot to classic RISE
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          CLASSIC_WEBHOOK_URL: "https://rise-online-api.aasgharae.workers.dev/telegram/webhook"
+          CLASSIC_WEBAPP_URL: "https://aasgharae.github.io/Riseof/"
+        run: |
+          test -n "$BOT_TOKEN"
+          test -n "$TELEGRAM_WEBHOOK_SECRET"
+
+          set_response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
+            --data-urlencode "url=${CLASSIC_WEBHOOK_URL}" \
+            --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+            --data-urlencode 'allowed_updates=["message","edited_message"]' \
+            --data-urlencode "drop_pending_updates=false")"
+          echo "setWebhook response: $set_response"
+          echo "$set_response" | grep -q '"ok":true'
+
+          info="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo")"
+          echo "getWebhookInfo response: $info"
+          echo "$info" | grep -Fq "${CLASSIC_WEBHOOK_URL}"
+
+          menu_response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
+            --data-urlencode "menu_button={\"type\":\"web_app\",\"text\":\"ورود به RISE\",\"web_app\":{\"url\":\"https://aasgharae.github.io/Riseof/\"}}")"
+          echo "setChatMenuButton response: $menu_response"
+          echo "$menu_response" | grep -q '"ok":true'
