@@ -11,7 +11,6 @@ type Deco={x:number;y:number;s:number;k:number;v:number};
 const WORLD_W=800,WORLD_H=560,WORLD_TILE_PX=30;
 const factionColors:Record<string,string>={"siah-jamegan":"#25272d",daylamian:"#39804f",espahbadan:"#347da8",ziyarid:"#d5aa28",bavandid:"#8a603d"};
 const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
-const factionEmblems:Record<string,string>={"siah-jamegan":"☠","daylamian":"♌","espahbadan":"🦅","ziyarid":"☾","bavandid":"☀"};
 const factionPalettes:Record<string,{cloth:string;light:string;dark:string;trim:string;banner:string}>={
  "siah-jamegan":{cloth:"#292d35",light:"#59616b",dark:"#111820",trim:"#b7a58a",banner:"#25272d"},
  daylamian:{cloth:"#39804f",light:"#80a85e",dark:"#244d32",trim:"#d7c58c",banner:"#39804f"},
