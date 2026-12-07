@@ -71,8 +71,9 @@ BEGIN
     SELECT season_id,x,y INTO v_target_season,v_target_x,v_target_y
       FROM season_memberships WHERE id=p_target_membership AND is_npc=false;
   ELSE
-    SELECT season_id,x,y INTO v_target_season,v_target_x,v_target_y
+      SELECT season_id,x,y,captured_by INTO v_target_season,v_target_x,v_target_y,v_target_owner
       FROM npc_settlements WHERE id=p_target_npc;
+      IF v_target_owner IS NOT NULL THEN RAISE EXCEPTION 'settlement_owned_by_player'; END IF;
   END IF;
   IF v_target_season IS NULL THEN RAISE EXCEPTION 'target_not_found'; END IF;
   IF v_target_season<>v_season THEN RAISE EXCEPTION 'cross_season_attack_forbidden'; END IF;
