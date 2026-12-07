@@ -43,12 +43,6 @@ async function actorFor(request: Request, env: Env): Promise<Actor | null> {
   if (!row || row.is_banned) return null;
   return { accountId: row.id, telegramId: row.telegram_id, firstName: row.first_name, username: row.username };
 }
-async function membershipFor(sql: ReturnType<typeof neon>, actor: Actor, world: string) {
-  const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
-  const membershipId = joined[0]?.membership_id as string | undefined;
-  if (!membershipId) throw new Error("active_membership_required");
-  return { membershipId, gold: Number(joined[0]?.gold_balance ?? 0), seasonId: String(joined[0]?.season_id ?? "") };
-}
 function asObject(rows: Array<{ code: string; quantity: number | string }>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const row of rows) {
@@ -123,7 +117,11 @@ export default {
       }
 
       if (request.method === "GET" && url.pathname === "/api/v2/game/snapshot") {
-        const membership = await membershipFor(sql, actor, world);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const joinedRow = joined[0];
+        const membershipId = String(joinedRow?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
         const members = await sql`SELECT sm.id::text AS player_id,sm.display_name,sm.x,sm.y,sm.joined_at,
           s.id::text AS season_id,s.season_number,s.starts_at,s.ends_at
           FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
