@@ -19,7 +19,7 @@ const hash=(x:number,y:number)=>{let n=(x*374761393+y*668265263)|0;n=Math.imul(n
 const poly=(g:Graphics,pts:number[],color:number,stroke=0)=>{g.poly(pts).fill(color);if(stroke)g.poly(pts).stroke({color:stroke,alpha:.65,width:1})};
 function text(parent:Container,s:string,x:number,y:number,size:number,color=0xf4e7c8){const t=new Text({text:s,style:{fontFamily:"Vazirmatn,Arial,sans-serif",fontSize:size,fill:color,fontWeight:"bold",align:"center",dropShadow:{color:0x111811,alpha:.9,blur:3,distance:1}}});t.anchor.set(.5);t.position.set(x,y);parent.addChild(t);return t}
 function diamond(g:Graphics,x:number,y:number,w:number,h:number,color:number){poly(g,[x,y-h/2,x+w/2,y,x,y+h/2,x-w/2,y],color)}
-function drawTree(parent:Container,x:number,y:number,s:number,variant:number){const g=new Graphics();g.ellipse(x+2*s,y+8*s,8*s,2.7*s).fill({color:0x18261c,alpha:.42});g.rect(x-1*s,y+1*s,2*s,7*s).fill(0x695338);const shades=[0x294b32,0x365b37,0x45643b];for(let i=0;i<3;i++){const yy=y-(11-i*5)*s;g.poly([x,yy-8*s,x-7*s,yy+3*s,x+7*s,yy+3*s]).fill(shades[(variant+i)%3]!)}parent.addChild(g)}
+function drawTree(parent:Container,x:number,y:number,s:number,variant:number){const g=new Graphics();g.ellipse(x+2*s,y+9*s,9*s,3*s).fill({color:0x17251a,alpha:.42});g.rect(x-1.6*s,y-1*s,3.2*s,10*s).fill(0x725037);const palettes=[[0x294e32,0x3c693d,0x588047],[0x31543a,0x496e40,0x66834b],[0x3d5534,0x587444,0x789052]][variant%3]!;g.circle(x,y-5*s,9*s).fill(palettes[0]!);g.circle(x-5*s,y-1*s,6.5*s).fill(palettes[1]!);g.circle(x+5*s,y-1*s,6.5*s).fill(palettes[0]!);g.circle(x,y-9*s,5.5*s).fill(palettes[2]!);g.circle(x-2*s,y-10*s,2*s).fill({color:0xa8ad69,alpha:.32});parent.addChild(g)}
 function drawRock(parent:Container,x:number,y:number,s:number){const g=new Graphics();g.ellipse(x+2*s,y+7*s,12*s,3*s).fill({color:0x1e2b26,alpha:.35});g.poly([x-12*s,y+6*s,x-5*s,y-7*s,x+1*s,y-2*s,x+7*s,y-13*s,x+14*s,y+6*s]).fill(0x74786c).stroke({color:0x424b42,width:1});g.poly([x-5*s,y-7*s,x+1*s,y-2*s,x+7*s,y-13*s,x+5*s,y-3*s,x,y+1*s]).fill(0xd5d0b8);parent.addChild(g)}
 function drawRuin(parent:Container,x:number,y:number,s:number){const g=new Graphics();g.ellipse(x,y+7*s,10*s,2.5*s).fill({color:0x18251e,alpha:.35});g.rect(x-8*s,y-7*s,5*s,14*s).fill(0x9a9276).stroke({color:0x5a5748,width:1});g.rect(x+3*s,y-3*s,5*s,10*s).fill(0x817d69).stroke({color:0x5a5748,width:1});g.moveTo(x-8*s,y-7*s).lineTo(x-5*s,y-12*s).lineTo(x-3*s,y-7*s).stroke({color:0xaaa083,width:2});parent.addChild(g)}
 function drawCastle(parent:Container,x:number,y:number,color:number,selected:boolean){const g=new Graphics();g.ellipse(x,y+13,19,5).fill({color:0x101a17,alpha:.55});g.poly([x-16,y-3,x,y-13,x+16,y-3,x+13,y+10,x-13,y+10]).fill(0x80613d).stroke({color:0x29291f,width:1.5});g.rect(x-13,y-15,7,22).fill(0xc9b98f).stroke({color:0x504936,width:1});g.rect(x+6,y-15,7,22).fill(0xb9aa82).stroke({color:0x504936,width:1});g.rect(x-4,y-20,8,26).fill(0xe0d0a5).stroke({color:0x504936,width:1});for(const xx of [x-13,x-6,x+6,x+10])g.rect(xx,y-17,3,4).fill(0xe6d5a9);g.rect(x-3,y+1,6,9).fill(0x30271c);g.moveTo(x,y-22).lineTo(x,y-37).stroke({color:0x3a3020,width:1.5});g.poly([x,y-36,x+13,y-32,x,y-27]).fill(color);g.circle(x,y-5,22).stroke({color:selected?0xfff1b5:color,alpha:selected?1:.7,width:selected?3:1.5});if(selected)g.circle(x,y-5,27).stroke({color:0xffdf83,alpha:.6,width:1});parent.addChild(g)}
@@ -72,15 +72,15 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
    const isOwn=tile.x===center.x&&tile.y===center.y;
    const isNpc=tile.kind==="npc",isCamp=tile.kind==="camp";
    const color=isCamp?0x9d7447:isNpc?(factionColors[tile.faction??""]??0x64839b):0x9c3e2e;
-   const r=isNpc?2.1:isCamp?2.8:3.7;
+   const r=isNpc?2.8/zoom:isCamp?5/zoom:6.5/zoom;
    const marker=new Graphics();
    marker.circle(tile.x,tile.y,r+1.4).fill({color:0x29251d,alpha:.26});
    marker.circle(tile.x,tile.y,r).fill(color).stroke({color:isOwn?0xffefb4:0xf2dfb6,width:isOwn?1.7:.7});
    if(isOwn)marker.circle(tile.x,tile.y,7).stroke({color:0xffe6a1,width:1.2,alpha:.95});
-   marker.eventMode="static";marker.cursor="pointer";marker.on("pointertap",()=>{if(!dragged)onSelect(tile)});
+   marker.eventMode="static";marker.cursor="pointer";marker.on("pointertap",(e:any)=>{e.stopPropagation();if(!dragged)onSelect(tile)});
    markerLayer.addChild(marker);
   }
-  const ownMark=new Graphics().circle(center.x,center.y,10).stroke({color:0xffe7a0,width:1.4});
+  const ownMark=new Graphics().circle(center.x,center.y,10/zoom).stroke({color:0xffe7a0,width:1.4});
   world.addChild(ownMark);
  }else{
   const occupied=new Set(tiles.map(t=>t.x+":"+t.y));
