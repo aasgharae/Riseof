@@ -156,6 +156,7 @@ BEGIN
   FOR v_code,v_count IN SELECT key,value::text::bigint FROM jsonb_each(v_army) LOOP
    v_lost:=LEAST(v_count,floor(v_count*v_loss+.5)::bigint);
    v_wounded:=floor(v_lost*.35)::bigint;
+   v_defender_losses:=v_defender_losses||jsonb_build_object(v_code,v_lost);
    IF v_lost>0 THEN
     UPDATE seasonal_troops SET quantity=GREATEST(wounded,quantity-v_lost+v_wounded),wounded=wounded+v_wounded,updated_at=v_now
      WHERE membership_id=e.membership_id AND troop_code=v_code;
@@ -190,9 +191,8 @@ BEGIN
     iron=iron-(v_loot->>'iron')::bigint,updated_at=v_now WHERE membership_id=e.membership_id;
   END IF;
   v_result:=jsonb_build_object('status','resolved','raidId',e.id,'npcName',e.npc_name,
-   'won',v_win,'attackPower',v_attack,'defencePower',v_defence,'defenderLosses',
-   (SELECT COALESCE(jsonb_object_agg(t.troop_code,0),'{}'::jsonb) FROM seasonal_troops t WHERE false),
-   'loot',v_loot,'hideoutLevel',COALESCE(v_hideout,0),'resolvedAt',v_now);
+   'won',v_win,'attackPower',v_attack,'defencePower',v_defence,'defenderLosses',v_defender_losses,
+   'npcLosses',v_npc_losses,'loot',v_loot,'hideoutLevel',COALESCE(v_hideout,0),'resolvedAt',v_now);
   INSERT INTO battles(world_id,season_id,attacker_membership_id,defender_membership_id,target_x,target_y,battle_type,status,result,resolved_at)
   VALUES(e.world_id,e.season_id,NULL,e.membership_id,m.x,m.y,'npc_raid','resolved',v_result,v_now) RETURNING id INTO v_battle;
   INSERT INTO battle_reports(battle_id,owner_membership_id,report) VALUES(v_battle,e.membership_id,v_result);
@@ -391,8 +391,12 @@ BEGIN
  JOIN seasons s ON s.id=sm.season_id AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now()
  WHERE sm.id=p_membership FOR UPDATE OF sm;
  IF NOT FOUND THEN RAISE EXCEPTION 'active_membership_required'; END IF;
- SELECT token_balance INTO v_balance FROM seasonal_shop_purchases WHERE membership_id=p_membership AND reference_key=p_reference;
- IF FOUND THEN RETURN QUERY SELECT (SELECT balance FROM seasonal_shop_wallets WHERE membership_id=p_membership),p_item_code,1;RETURN; END IF;
+ IF EXISTS(SELECT 1 FROM seasonal_shop_purchases WHERE membership_id=p_membership AND reference_key=p_reference) THEN
+  IF (SELECT item_code FROM seasonal_shop_purchases WHERE membership_id=p_membership AND reference_key=p_reference)<>p_item_code
+   THEN RAISE EXCEPTION 'seasonal_shop_idempotency_conflict'; END IF;
+  SELECT balance INTO v_balance FROM seasonal_shop_wallets WHERE membership_id=p_membership;
+  RETURN QUERY SELECT COALESCE(v_balance,0),p_item_code,1;RETURN;
+ END IF;
  SELECT c.token_cost,c.weekly_limit INTO v_cost,v_limit FROM seasonal_shop_catalog c
  JOIN item_definitions d ON d.code=c.item_code AND d.scope='seasonal' AND d.category IN('hero_skin','castle_skin')
  WHERE c.item_code=p_item_code AND c.enabled;
