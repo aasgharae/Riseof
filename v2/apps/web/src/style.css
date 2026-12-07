@@ -259,3 +259,8 @@ body{overflow:hidden;min-height:100dvh;background:#101820}
 .castle-building-strip,.castle-queues{display:none!important}
 .notice{z-index:50}
 @media(min-width:700px){.legacy-screen{padding-top:145px}.map-detail{max-width:460px;left:auto}.castle-selected{max-width:460px;left:auto}}
+
+/* Keep legacy top HUD visible over the castle, but clear it from the full-world map. */
+body.game-map-active .legacy-season,
+body.game-map-active .legacy-resources{display:none!important}
+.castle-heading{top:calc(env(safe-area-inset-top,0px) + 126px)!important}
