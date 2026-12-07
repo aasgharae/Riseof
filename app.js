@@ -365,22 +365,59 @@ window.finishQ=async(barId)=>{const q=S.training[barId];if(!q||!q.length)return;
   if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedTraining(barId,'main'),'⚡ کل صف سربازسازی تکمیل شد');
   let tLeft=0;for(const j of q)tLeft+=j.left;const gc=speedCost(tLeft),balance=await spendOnlineGold(gc,'finish_training');if(balance===null)return;S.resources.gold=balance;
   for(const j of q){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'trained',j.count);}S.training[barId]=[];save(S);renderSheet();updTop();toast('⚡ کل صف فوری تحویل شد (-'+gc+'🪙)');};
-window.heal=(tid,count)=>{const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
+async function refreshOnlineHospitalState(){
+  if(!ONLINE?.api)return;
+  const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+  if(!remote)return;
+  serverState=remote;onlineStateVersion=Number(remote.stateVersion)||onlineStateVersion;
+  onlineSyncedResources={...(remote.resources||{})};
+  S=hydrateOnlinePlayerState(S,remote);
+  S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+  window.__S=S;R.setState(S);save(S);updTop();renderSheet();
+}
+window.heal=async(tid,count)=>{
+  const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
+  if(ONLINE?.api?.heal){
+    try{await ONLINE.api.heal(tid,n);await refreshOnlineHospitalState();toast('🏥 صف درمان '+n+'× '+TROOPS[tid].name+' در سرور ثبت شد');}
+    catch(error){toast('درمان ثبت نشد: '+(error?.message||'خطای سرور'));}return;
+  }
   const cost=healCost(tid,n,homeFx(S,'heal')*1.2);if(!canPay(cost))return toast('منابع کافی نیست');
   pay(cost);S.wounded[tid]-=n;if(S.wounded[tid]<=0)delete S.wounded[tid];
   const total=healTime(tid,n,hospitalLevel(S));S.healing.push({tid,count:n,left:total,total});
-  save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('🏥 درمان '+n+'× '+TROOPS[tid].name+' شروع شد');};
-window.healAll=()=>{const tids=Object.keys(S.wounded);if(!tids.length)return;
-  const tot={};for(const t of tids){const c=healCost(t,S.wounded[t],homeFx(S,'heal')*1.2);for(const k in c)tot[k]=(tot[k]||0)+c[k];}
+  save(S);renderSheet();updTop();toast('🏥 درمان '+n+'× '+TROOPS[tid].name+' شروع شد');
+};
+window.healAll=async()=>{
+  const tids=Object.keys(S.wounded);if(!tids.length)return;
+  if(ONLINE?.api?.heal){
+    try{for(const tid of tids){const n=Number(S.wounded[tid])||0;if(n>0)await ONLINE.api.heal(tid,n);}
+      await refreshOnlineHospitalState();toast('🏥 درمان همه مجروحان در سرور ثبت شد');}
+    catch(error){await refreshOnlineHospitalState().catch(()=>{});toast('درمان کامل نشد: '+(error?.message||'خطای سرور'));}return;
+  }
+  const tot={};for(const t of tids){const cost=healCost(t,S.wounded[t],homeFx(S,'heal')*1.2);for(const k in cost)tot[k]=(tot[k]||0)+cost[k];}
   if(!canPay(tot))return toast('منابع کافی نیست');pay(tot);
   for(const t of tids){const n=S.wounded[t];S.healing.push({tid:t,count:n,left:healTime(t,n,hospitalLevel(S)),total:healTime(t,n,hospitalLevel(S))});}
-  S.wounded={};save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('🏥 درمان همه مجروحان شروع شد');};
-window.finishHeal=async()=>{if(!S.healing.length)return;let left=0;for(const j of S.healing)left+=j.left;
+  S.wounded={};save(S);renderSheet();updTop();toast('🏥 درمان همه مجروحان شروع شد');
+};
+window.finishHeal=async()=>{
+  if(!S.healing.length)return;
+  if(ONLINE?.api?.speedHealing){
+    try{await ONLINE.api.speedHealing('main');await refreshOnlineHospitalState();toast('⚡ صف درمان با سکه تکمیل شد');}
+    catch(error){toast('تکمیل فوری درمان انجام نشد: '+(error?.message||'خطای سرور'));}return;
+  }
+  let left=0;for(const j of S.healing)left+=j.left;
   const gc=speedCost(left);const balance=await spendOnlineGold(gc,'finish_heal');if(balance===null)return;S.resources.gold=balance;
   for(const j of S.healing){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'healed',j.count);}
-  S.healing=[];save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('⚡ همه مجروحان فوری تحویل شدند (-'+gc+'🪙)');};window.cancelHeal=(i)=>{const j=S.healing[i];if(!j)return;
-  const c=healCost(j.tid,j.count);for(const k in c)S.resources[k]+=Math.floor(c[k]*0.7);
-  S.wounded[j.tid]=(S.wounded[j.tid]||0)+j.count;S.healing.splice(i,1);save(S);renderSheet();if(ONLINE?.api)syncHospitalOnline();};
+  S.healing=[];save(S);renderSheet();updTop();toast('⚡ همه مجروحان فوری تحویل شدند (-'+gc+'🪙)');
+};
+window.cancelHeal=async i=>{
+  const j=S.healing[i];if(!j)return;
+  if(ONLINE?.api?.cancelHealing){
+    try{await ONLINE.api.cancelHealing(i);await refreshOnlineHospitalState();toast('درخواست درمان لغو شد؛ مجروحان حفظ شدند');}
+    catch(error){toast('لغو درمان ناموفق بود: '+(error?.message||'خطای سرور'));}return;
+  }
+  const cost=healCost(j.tid,j.count);for(const k in cost)S.resources[k]+=Math.floor(cost[k]*0.7);
+  S.wounded[j.tid]=(S.wounded[j.tid]||0)+j.count;S.healing.splice(i,1);save(S);renderSheet();
+};
 
 // ================= EXPEDITIONS =================
 let selTroops={},detailId=null;
