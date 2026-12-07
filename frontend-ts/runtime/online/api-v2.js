@@ -58,8 +58,9 @@ export function createRiseV2Api(baseUrl) {
         world, troopCode: troopId, quantity: count, requestId: crypto.randomUUID()
       });
     },
-    speedUpgrade: (_buildingId, world = "main") => post("/api/v2/game/commands/speed", {
-      world, queueKind: "building", requestId: crypto.randomUUID()
+    speedUpgrade: (buildingId, world = "main") => post("/api/v2/game/commands/speed", {
+      world, queueKind: "building", buildingCode: String(buildingId).replace(/-\\d+$/, ""),
+      requestId: crypto.randomUUID()
     }),
     speedTraining: (_barracksId = "bar-1", world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "training", requestId: crypto.randomUUID()
