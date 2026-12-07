@@ -463,3 +463,17 @@ LANGUAGE sql STABLE AS $$
  ORDER BY w.score DESC,w.battle_wins DESC,w.kills DESC,sm.joined_at,sm.id
  LIMIT GREATEST(1,LEAST(100,p_limit))
 $$;
+
+CREATE OR REPLACE FUNCTION set_seasonal_clan_member_role(p_leader uuid,p_target uuid,p_role text)
+RETURNS boolean LANGUAGE plpgsql AS $rise_clan_role$
+DECLARE v_clan uuid;
+BEGIN
+ IF p_role NOT IN('member','officer') THEN RAISE EXCEPTION 'invalid_clan_role'; END IF;
+ SELECT id INTO v_clan FROM seasonal_clans WHERE leader_membership_id=p_leader FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'clan_leader_required'; END IF;
+ IF p_target=p_leader THEN RAISE EXCEPTION 'cannot_change_leader_role'; END IF;
+ UPDATE seasonal_clan_members SET role=p_role
+ WHERE clan_id=v_clan AND membership_id=p_target AND role<>'leader';
+ IF NOT FOUND THEN RAISE EXCEPTION 'clan_member_not_found'; END IF;
+ RETURN true;
+END $rise_clan_role$;
