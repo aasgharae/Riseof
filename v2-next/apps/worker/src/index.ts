@@ -548,10 +548,10 @@ export default {
         const myRows = await sql`SELECT pirates_killed,damage_score,attacks,troops_lost
           FROM pirate_player_scores WHERE season_id=${seasonId}::uuid AND membership_id=${membershipId}::uuid LIMIT 1`;
         const winners = await sql`SELECT w.winner_kind,w.rank,w.membership_id::text AS player_id,
-          sm.display_name,w.clan_id::text AS clan_id,w.clan_name,w.clan_tag,w.clan_emblem,w.clan_color,
+          w.player_name AS display_name,w.clan_id::text AS clan_id,
+          w.clan_name,w.clan_tag,w.clan_emblem,w.clan_color,
           w.pirates_killed,w.damage_score,w.reward_status,w.reward_payload
           FROM pirate_event_winners w
-          LEFT JOIN season_memberships sm ON sm.id=w.membership_id
           WHERE w.season_id=${seasonId}::uuid ORDER BY w.winner_kind,w.rank LIMIT 200`;
         return json({
           event: {
