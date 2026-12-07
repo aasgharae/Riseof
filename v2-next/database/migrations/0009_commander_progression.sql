@@ -3,7 +3,30 @@ BEGIN;
 
 ALTER TABLE seasonal_profiles
   ADD COLUMN IF NOT EXISTS commander_tokens integer NOT NULL DEFAULT 1 CHECK(commander_tokens>=0),
-  ADD COLUMN IF NOT EXISTS commander_emblems integer NOT NULL DEFAULT 0 CHECK(commander_emblems>=0);
+  ADD COLUMN IF NOT EXISTS commander_emblems integer NOT NULL DEFAULT 0 CHECK(commander_emblems>=0),
+  ADD COLUMN IF NOT EXISTS commander_granted jsonb NOT NULL DEFAULT '[]'::jsonb CHECK(jsonb_typeof(commander_granted)='array');
+
+
+CREATE OR REPLACE FUNCTION grant_seasonal_commander_tokens(p_membership uuid,p_keep_level integer)
+RETURNS jsonb LANGUAGE plpgsql AS $
+DECLARE v_granted jsonb; v_tokens integer; v_new integer:=0; v_level integer;
+BEGIN
+  SELECT commander_granted,commander_tokens INTO v_granted,v_tokens
+    FROM seasonal_profiles WHERE membership_id=p_membership FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'membership_not_found'; END IF;
+  FOREACH v_level IN ARRAY ARRAY[10,20,30] LOOP
+    IF p_keep_level>=v_level AND NOT (v_granted ? v_level::text) THEN
+      v_granted:=v_granted||to_jsonb(v_level);
+      v_new:=v_new+1;
+    END IF;
+  END LOOP;
+  IF v_new>0 THEN
+    UPDATE seasonal_profiles SET commander_granted=v_granted,
+      commander_tokens=commander_tokens+v_new,updated_at=now()
+      WHERE membership_id=p_membership RETURNING commander_tokens INTO v_tokens;
+  END IF;
+  RETURN jsonb_build_object('tokens',v_tokens,'granted',v_granted,'added',v_new);
+END $;
 
 CREATE OR REPLACE FUNCTION unlock_seasonal_commander(p_membership uuid,p_code text)
 RETURNS jsonb LANGUAGE plpgsql AS $$
