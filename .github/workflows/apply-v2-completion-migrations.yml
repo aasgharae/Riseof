@@ -2,6 +2,12 @@ name: Apply RISE V2 gameplay completion migrations
 
 on:
   workflow_dispatch:
+  push:
+    branches: [rebuild-v2]
+    paths:
+      - "v2/database/migrations/0025_gameplay_completion.sql"
+      - "v2/database/migrations/0026_empty_tile_camps.sql"
+      - ".github/workflows/apply-v2-completion-migrations.yml"
 
 permissions:
   contents: read
