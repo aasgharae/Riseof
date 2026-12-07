@@ -1,7 +1,7 @@
 -- Permanent account-level daily streaks. Independent of seasons/world memberships.
 BEGIN;
 
-CREATE TABLE account_streaks (
+CREATE TABLE IF NOT EXISTS account_streaks (
   account_id uuid PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
   current_streak integer NOT NULL DEFAULT 0 CHECK (current_streak >= 0),
   best_streak integer NOT NULL DEFAULT 0 CHECK (best_streak >= current_streak),
@@ -10,17 +10,17 @@ CREATE TABLE account_streaks (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE account_streak_claims (
+CREATE TABLE IF NOT EXISTS account_streak_claims (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   claim_date date NOT NULL,
   streak_after integer NOT NULL CHECK (streak_after >= 1),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(account_id,claim_date)
 );
-CREATE INDEX account_streak_claims_history_idx
+CREATE INDEX IF NOT EXISTS account_streak_claims_history_idx
   ON account_streak_claims(account_id,claim_date DESC);
 
-CREATE TABLE account_streak_rewards (
+CREATE TABLE IF NOT EXISTS account_streak_rewards (
   account_id uuid NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   reward_code text NOT NULL,
   threshold_days integer NOT NULL CHECK (threshold_days > 0),
