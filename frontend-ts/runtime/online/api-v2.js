@@ -76,14 +76,14 @@ export function createRiseV2Api(baseUrl) {
     },
     collect: (world = "main") => post("/api/v2/game/resources/settle", { world }),
     upgrade: (buildingId, world = "main") => post("/api/v2/game/commands/upgrade", {
-      world, queueKind: "building", buildingCode: String(buildingId).replace(/-\d+$/, ""),
+      world, buildingCode: String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
     }),
     train: (troopId, count, _barracksId = "bar-1", world = "main", instant = false) =>
       post("/api/v2/game/commands/train", {
         world, troopCode: troopId, quantity: count, instant: !!instant, requestId: crypto.randomUUID()
       }),
     speedUpgrade: (buildingId, world = "main") => post("/api/v2/game/commands/speed", {
-      world, queueKind: "building", buildingCode: String(buildingId).replace(/-\\d+$/, ""),
+      world, queueKind: "building", buildingCode: String(buildingId).replace(/-\d+$/, ""),
       requestId: crypto.randomUUID()
     }),
     speedTraining: (_barracksId = "bar-1", world = "main") => post("/api/v2/game/commands/speed", {
