@@ -59,12 +59,18 @@ export function createRiseV2Api(baseUrl) {
       post("/api/v2/social/clans/" + encodeURIComponent(clanId) + "/" + encodeURIComponent(action), payload),
     marches: (world = "main") => get("/api/v2/game/marches?world=" + encodeURIComponent(world)),
     battleReports: (limit = 20, world = "main") => get("/api/v2/game/battle-reports?limit=" + encodeURIComponent(limit) + "&world=" + encodeURIComponent(world)),
-    createMarch: (targetPlayerId, troops, _origin, _destination, commanderCode = null, world = "main") =>
-      post("/api/v2/game/marches", { world, targetPlayerId, troops, commanderCode, requestId: crypto.randomUUID() }),
-    pvpAttack: (targetPlayerId, troops, commanderCode = null, world = "main") =>
-      post("/api/v2/game/marches", { world, targetPlayerId, troops, commanderCode, requestId: crypto.randomUUID() }),
-    attackNpc: (targetNpcId, troops, commanderCode = null, world = "main") =>
-      post("/api/v2/game/marches", { world, targetNpcId, troops, commanderCode, requestId: crypto.randomUUID() }),
+    createMarch: async (targetPlayerId, troops, _origin, _destination, commanderCode = null, world = "main") => {
+      const result = await post("/api/v2/game/marches", { world, targetPlayerId, troops, commanderCode, requestId: crypto.randomUUID() });
+      return { ok: true, march: { id: result.marchId, seconds_left: result.durationSeconds, status: result.status }, seconds: result.durationSeconds };
+    },
+    pvpAttack: async (targetPlayerId, troops, commanderCode = null, world = "main") => {
+      const result = await post("/api/v2/game/marches", { world, targetPlayerId, troops, commanderCode, requestId: crypto.randomUUID() });
+      return { ok: true, march: { id: result.marchId, seconds_left: result.durationSeconds, status: result.status }, seconds: result.durationSeconds };
+    },
+    attackNpc: async (targetNpcId, troops, commanderCode = null, world = "main") => {
+      const result = await post("/api/v2/game/marches", { world, targetNpcId, troops, commanderCode, requestId: crypto.randomUUID() });
+      return { ok: true, march: { id: result.marchId, seconds_left: result.durationSeconds, status: result.status }, seconds: result.durationSeconds };
+    },
     collect: (world = "main") => post("/api/v2/game/resources/settle", { world }),
     upgrade: (buildingId, world = "main") => post("/api/v2/game/commands/upgrade", {
       world, queueKind: "building", buildingCode: String(buildingId).replace(/-\d+$/, ""),
