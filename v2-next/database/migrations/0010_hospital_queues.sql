@@ -66,7 +66,7 @@ BEGIN
   IF v_response IS NOT NULL THEN RETURN v_response; END IF;
   SELECT * INTO v_queue FROM seasonal_queues
     WHERE membership_id=p_membership AND queue_type='healing' AND status='running'
-    ORDER BY created_at,id LIMIT 1 OFFSET p_queue_index FOR UPDATE;
+    ORDER BY completes_at,id LIMIT 1 OFFSET p_queue_index FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'healing_queue_not_found'; END IF;
   UPDATE seasonal_queues SET status='cancelled',settled_at=now(),failure_code='cancelled_by_player'
     WHERE id=v_queue.id;
