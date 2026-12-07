@@ -239,7 +239,7 @@ test('player campaigns against NPC tribes use persistent server marches and reso
   assert.match(worker,/INSERT INTO marches\(world_id,attacker_player_id,target_npc_id/);
   assert.match(worker,/settleDueNpcMarches\(env\)/);
   assert.match(worker,/npc_changed AS \(UPDATE npc_settlements SET owner_player_id/);
-  assert.match(app,/ONLINE\.api\.attackNpc\(tr\.id,army,cmd\)/);
+  assert.match(app,/ONLINE\.api\.attackNpc\(tr\.serverId\|\|tr\.id,army,cmd\)/);
 });
 
 test('NPC victories persist settlement ownership and update faction territory control',()=>{
