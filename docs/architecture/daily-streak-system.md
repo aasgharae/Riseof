@@ -44,7 +44,9 @@ Create account_streak_rewards with a unique constraint on (account_id, reward_co
 
 ## API and UI integration
 - Add a small account-level streak summary to the authenticated bootstrap response and the /api/v2/me response (or a dedicated /api/v2/me/streak read route).
-- Display current streak, best streak, today's claim status, and progress toward the next milestone in profile/home UI.
+- Add a dedicated Daily Streak section to the player's Profile. It must visibly show both the current streak (consecutive days) and the best-ever streak (personal record), as separate values; also show today's claim status and progress toward the next milestone.
+- The profile values are read-only server data. The current streak may reset after a missed day, but the best-ever streak must remain permanently preserved.
+- Keep the streak summary visible in the profile across season changes; do not hide it when a new season starts.
 - Trigger the claim automatically during authenticated game entry; do not require a separate manual claim button.
 - Provide clear missed-day feedback and show milestone reward previews. The 365-day castle skin should be visibly marked as an exclusive permanent reward.
 - Keep the system separate from the 45-day seasonal leaderboard and pirate-invasion reward snapshots.
