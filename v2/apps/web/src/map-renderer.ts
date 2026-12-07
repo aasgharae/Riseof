@@ -60,7 +60,7 @@ function makeTerrain(){
 }
 
 function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number,faction:string,t:number){
- const p=factionPalettes[faction]??factionPalettes["siah-jamegan"]!;
+ const p=faction==="player-camp"?{cloth:"#3f8bd6",light:"#8fc9f0",dark:"#1c4f7b",trim:"#dcefff",banner:"#3f8bd6"}:(factionPalettes[faction]??factionPalettes["siah-jamegan"]!);
  const s=Math.max(.75,size);
  c.save();
  c.fillStyle="rgba(22,18,12,.28)";c.beginPath();c.ellipse(x,y+s*.12,s*1.22,s*.35,0,0,Math.PI*2);c.fill();
@@ -90,6 +90,54 @@ function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number
  c.fillStyle="#5c4128";c.beginPath();c.ellipse(x,y+s*.19,s*.15,s*.055,0,0,Math.PI*2);c.fill();
  c.fillStyle="rgba(255,154,58,.85)";c.beginPath();c.moveTo(x-s*.06,y+s*.18);c.quadraticCurveTo(x,y-s*.02,x+s*.06,y+s*.18);c.fill();
  c.restore();
+}
+
+
+function drawFactionCrest(c:CanvasRenderingContext2D,x:number,y:number,r:number,faction:string){
+ c.save();c.fillStyle="#171b1b";c.strokeStyle="#d9c69a";c.lineWidth=Math.max(1,r*.09);
+ c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.stroke();
+ if(faction==="siah-jamegan"){
+  c.fillStyle="#c8c0ad";c.beginPath();c.arc(x,y-r*.05,r*.48,0,Math.PI*2);c.fill();
+  c.fillStyle="#171b1b";c.beginPath();c.arc(x-r*.18,y-r*.08,r*.09,0,Math.PI*2);c.arc(x+r*.18,y-r*.08,r*.09,0,Math.PI*2);c.fill();
+  c.strokeStyle="#171b1b";c.lineWidth=Math.max(1,r*.09);c.beginPath();c.moveTo(x-r*.2,y+r*.22);c.lineTo(x+r*.2,y+r*.22);c.stroke();
+ }else if(faction==="daylamian"){
+  c.fillStyle="#39804f";c.beginPath();c.moveTo(x-r*.58,y);for(let i=1;i<12;i++){const a=i*Math.PI/6,rr=i%2?r*.42:r*.58;c.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}c.closePath();c.fill();
+  c.fillStyle="#f3e5b7";c.beginPath();c.arc(x,y,r*.25,0,Math.PI*2);c.fill();
+  c.fillStyle="#284b31";c.beginPath();c.arc(x-r*.09,y-r*.04,r*.035,0,Math.PI*2);c.arc(x+r*.09,y-r*.04,r*.035,0,Math.PI*2);c.fill();
+ }else if(faction==="espahbadan"){
+  c.fillStyle="#347da8";c.beginPath();c.moveTo(x-r*.55,y-r*.12);c.lineTo(x-r*.12,y-r*.22);c.lineTo(x,y-r*.5);c.lineTo(x+r*.12,y-r*.22);c.lineTo(x+r*.55,y-r*.12);c.lineTo(x+r*.2,y+r*.05);c.lineTo(x,y+r*.43);c.lineTo(x-r*.2,y+r*.05);c.closePath();c.fill();
+  c.strokeStyle="#eaf4fb";c.lineWidth=Math.max(1,r*.1);c.beginPath();c.moveTo(x-r*.36,y-r*.25);c.lineTo(x,y+r*.12);c.lineTo(x+r*.36,y-r*.25);c.stroke();
+ }else if(faction==="ziyarid"){
+  c.fillStyle="#f1cf58";c.beginPath();c.arc(x,y,r*.48,-Math.PI/2,Math.PI/2);c.fill();
+  c.fillStyle="#171b1b";c.beginPath();c.arc(x+r*.2,y-r*.12,r*.4,0,Math.PI*2);c.fill();
+ }else{
+  c.fillStyle="#e4bd58";for(let i=0;i<12;i++){const a=i*Math.PI/6;c.beginPath();c.moveTo(x+Math.cos(a)*r*.28,y+Math.sin(a)*r*.28);c.lineTo(x+Math.cos(a)*r*.68,y+Math.sin(a)*r*.68);c.lineTo(x+Math.cos(a+.12)*r*.28,y+Math.sin(a+.12)*r*.28);c.closePath();c.fill()}
+  c.beginPath();c.arc(x,y,r*.29,0,Math.PI*2);c.fill();
+ }
+ c.restore();
+}
+function drawNpcStronghold(c:CanvasRenderingContext2D,x:number,y:number,screenScale:number,faction:string,t:number,level:number|null){
+ const p=factionPalettes[faction]??factionPalettes["siah-jamegan"]!;
+ const scale=Math.max(.001,screenScale),size=clamp(scale*1.45,8,44),w=size;
+ c.save();c.translate(x,y);c.scale(1/scale,1/scale);
+ drawCastle(c,0,0,size,p.banner,t,0,Math.max(1,Math.min(30,level??1)),{wall:p.dark,keep:p.light,shade:"rgba(0,0,0,.24)"});
+ if(faction==="siah-jamegan"){
+  c.fillStyle="#111820";for(const dx of [-.42,0,.42]){c.beginPath();c.moveTo(dx*w-w*.11,-w*.58);c.lineTo(dx*w,-w*1.03);c.lineTo(dx*w+w*.11,-w*.58);c.closePath();c.fill()}
+ }else if(faction==="daylamian"){
+  c.fillStyle="#3d7548";for(const dx of [-.42,.42]){c.beginPath();c.ellipse(dx*w,-w*.66,w*.13,w*.2,0,Math.PI,0);c.fill()}
+  c.fillStyle="#9fbe78";c.beginPath();c.arc(0,-w*.94,w*.13,0,Math.PI*2);c.fill();
+ }else if(faction==="espahbadan"){
+  c.fillStyle="#2e6d9a";c.beginPath();c.moveTo(-w*.19,-w*.56);c.lineTo(0,-w*1.18);c.lineTo(w*.19,-w*.56);c.closePath();c.fill();
+  c.strokeStyle="#a9d2eb";c.lineWidth=Math.max(1,w*.045);c.beginPath();c.moveTo(-w*.62,-w*.52);c.lineTo(-w*.2,-w*.78);c.lineTo(0,-w*.62);c.lineTo(w*.2,-w*.78);c.lineTo(w*.62,-w*.52);c.stroke();
+ }else if(faction==="ziyarid"){
+  c.fillStyle="#c69b28";c.beginPath();c.ellipse(0,-w*.72,w*.28,w*.24,0,Math.PI,0);c.fill();
+  c.strokeStyle="#f5d96c";c.lineWidth=Math.max(1,w*.045);c.beginPath();c.arc(0,-w*1.03,w*.16,Math.PI*.2,Math.PI*1.8);c.stroke();
+ }else{
+  c.fillStyle="#805432";c.beginPath();c.roundRect(-w*.18,-w*.99,w*.36,w*.42,w*.08);c.fill();
+  c.fillStyle="#d7a94b";for(let i=0;i<8;i++){const a=i*Math.PI/4;c.beginPath();c.moveTo(Math.cos(a)*w*.15,-w*.99+Math.sin(a)*w*.15);c.lineTo(Math.cos(a)*w*.29,-w*.99+Math.sin(a)*w*.29);c.lineTo(Math.cos(a+.18)*w*.15,-w*.99+Math.sin(a+.18)*w*.15);c.closePath();c.fill()}
+  c.beginPath();c.arc(0,-w*.99,w*.15,0,Math.PI*2);c.fill();
+ }
+ drawFactionCrest(c,0,-w*1.12,w*.2,faction);c.restore();
 }
 
 function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,screenScale:number,color:string,t:number){
@@ -156,7 +204,7 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
     drawNpcStronghold(ctx!,tile.x,tile.y,s,faction,t,tile.level);
     if(s>.85){ctx!.font="bold "+Math.max(5,Math.min(13,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=Math.max(.5,.8/s);const label=factionNames[faction]??"قبیله NPC";ctx!.strokeText(label,tile.x,tile.y+Math.max(7,14/s));ctx!.fillText(label,tile.x,tile.y+Math.max(7,14/s))}
    }else if(tile.kind==="camp"){
-    const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"",t);
+    const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"player-camp",t);
    }else{
     drawPlayerMarker(ctx!,tile.x,tile.y,s,col,t);
     if(s>.7){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=(tile.owner_name??tile.name).slice(0,16);ctx!.strokeText(label,tile.x,tile.y+Math.max(8,s*.85));ctx!.fillText(label,tile.x,tile.y+Math.max(8,s*.85))}
