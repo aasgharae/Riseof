@@ -34,10 +34,7 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
  pixi.renderer.resize(Math.max(320,host.clientWidth),Math.max(430,host.clientHeight));
  let tools=host.querySelector<HTMLElement>(".map-tools");
  if(!tools){tools=document.createElement("div");tools.className="map-tools";tools.innerHTML='<div class="map-mode-actions"><button type="button" data-map-region="true">نمای منطقه</button><button type="button" data-map-world="true">کل جهان</button></div><div class="map-tools-group"><button type="button" data-map-zoom="in" aria-label="بزرگ‌نمایی">＋</button><button type="button" data-map-zoom="out" aria-label="کوچک‌نمایی">−</button></div><button type="button" data-map-center="true" aria-label="بازگشت به مرکز قلعه">⌖ <span>مرکز قلعه</span></button><span class="map-hint">حرکت: کشیدن نقشه • زوم: دو انگشت یا دکمه‌ها</span>';host.appendChild(tools);
- tools.querySelector('[data-map-zoom="in"]')?.addEventListener("click",()=>{zoom=Math.min(isWorldOverview?8:1.65,zoom*1.2);worldLayer?.scale.set(zoom)});
- tools.querySelector('[data-map-zoom="out"]')?.addEventListener("click",()=>{zoom=Math.max(isWorldOverview?overviewFit*.75:.48,zoom/1.2);worldLayer?.scale.set(zoom)});
- tools.querySelector('[data-map-region]')?.addEventListener("click",()=>onRegion?.(selected?.x??center.x,selected?.y??center.y));tools.querySelector('[data-map-world]')?.addEventListener("click",()=>onWorld?.());
- tools.querySelector('[data-map-center]')?.addEventListener("click",()=>{camera={x:0,y:0};zoom=isWorldOverview?overviewFit:1;worldLayer?.scale.set(zoom);if(worldLayer)worldLayer.position.set(isWorldOverview?(pixi.screen.width-800*zoom)/2:pixi.screen.width/2,isWorldOverview?Math.max(58,(pixi.screen.height-560*zoom)/2):pixi.screen.height*.5)});
+
  }
  if(wheel)pixi.canvas.removeEventListener("wheel",wheel);if(down)pixi.canvas.removeEventListener("pointerdown",down);if(move)pixi.canvas.removeEventListener("pointermove",move);if(up){pixi.canvas.removeEventListener("pointerup",up);pixi.canvas.removeEventListener("pointercancel",up)}
  pixi.stage.removeChildren().forEach(c=>c.destroy({children:true}));const w=pixi.screen.width,h=pixi.screen.height;
@@ -47,6 +44,13 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
  const project=(gx:number,gy:number)=>({x:(gx-gy)*cw/2,y:(gx+gy-24)*ch/2});
  const isWorldOverview=mode==="world"||(mode==="auto"&&tiles.length>30);let overviewFit=1;
  tools.querySelector<HTMLButtonElement>("[data-map-region]")!.hidden=!isWorldOverview;tools.querySelector<HTMLButtonElement>("[data-map-world]")!.hidden=isWorldOverview;
+
+ tools.querySelector<HTMLButtonElement>('[data-map-region]')!.onclick=()=>onRegion?.(selected?.x??center.x,selected?.y??center.y);
+ tools.querySelector<HTMLButtonElement>('[data-map-world]')!.onclick=()=>onWorld?.();
+ tools.querySelector<HTMLButtonElement>('[data-map-zoom="in"]')!.onclick=()=>{zoom=Math.min(isWorldOverview?8:1.65,zoom*1.2);worldLayer?.scale.set(zoom)};
+ tools.querySelector<HTMLButtonElement>('[data-map-zoom="out"]')!.onclick=()=>{zoom=Math.max(isWorldOverview?overviewFit*.75:.48,zoom/1.2);worldLayer?.scale.set(zoom)};
+ tools.querySelector<HTMLButtonElement>('[data-map-center]')!.onclick=()=>{camera={x:0,y:0};zoom=isWorldOverview?overviewFit:1;worldLayer?.scale.set(zoom);if(worldLayer)worldLayer.position.set(isWorldOverview?(pixi.screen.width-800*zoom)/2:pixi.screen.width/2,isWorldOverview?Math.max(58,(pixi.screen.height-560*zoom)/2):pixi.screen.height*.5)};
+
  if(isWorldOverview){
   const worldW=800,worldH=560;
   overviewFit=Math.min((w-24)/worldW,(h-100)/worldH);
