@@ -39,7 +39,7 @@ BEGIN
     WHERE membership_id=v_membership AND troop_code='swordsman';
   IF v_after<>v_before-40 THEN RAISE EXCEPTION 'army not deducted exactly once: % -> %',v_before,v_after; END IF;
 
-  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march_id;
+  UPDATE marches SET departs_at=now()-interval '2 seconds', arrives_at=now()-interval '1 second' WHERE id=v_march_id;
   IF settle_due_marches(20)<1 THEN RAISE EXCEPTION 'due attack march was not settled'; END IF;
   IF (SELECT status FROM marches WHERE id=v_march_id)<>'returning' THEN
     RAISE EXCEPTION 'battle did not transition to returning';
@@ -52,7 +52,7 @@ BEGIN
   IF COALESCE((v_wounded->>'swordsman')::bigint,0)<1 THEN
     RAISE EXCEPTION 'battle did not create wounded survivors';
   END IF;
-  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march_id;
+  UPDATE marches SET departs_at=now()-interval '2 seconds', arrives_at=now()-interval '1 second' WHERE id=v_march_id;
   PERFORM settle_due_marches(20);
   IF (SELECT status FROM marches WHERE id=v_march_id)<>'completed' THEN
     RAISE EXCEPTION 'return march did not complete';
@@ -74,11 +74,11 @@ BEGIN
   SELECT food INTO v_food_before FROM seasonal_resources WHERE membership_id=v_membership;
   v_march2:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":70}'::jsonb,NULL,'march:warfare:ci0002');
   v_march2_id:=(v_march2->>'marchId')::uuid;
-  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march2_id;
+  UPDATE marches SET departs_at=now()-interval '2 seconds', arrives_at=now()-interval '1 second' WHERE id=v_march2_id;
   PERFORM settle_due_marches(20);
   SELECT loot_manifest INTO v_loot FROM marches WHERE id=v_march2_id;
   IF COALESCE((v_loot->>'food')::bigint,0)<1 THEN RAISE EXCEPTION 'successful NPC conquest did not generate carried loot'; END IF;
-  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march2_id;
+  UPDATE marches SET departs_at=now()-interval '2 seconds', arrives_at=now()-interval '1 second' WHERE id=v_march2_id;
   PERFORM settle_due_marches(20);
   SELECT food INTO v_food_after FROM seasonal_resources WHERE membership_id=v_membership;
   IF v_food_after<=v_food_before THEN RAISE EXCEPTION 'NPC loot was not credited on return'; END IF;
