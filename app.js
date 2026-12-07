@@ -1432,17 +1432,17 @@ function renderProfile(){
   }
   B.innerHTML=h;
 }
-window.chooseAvatar=id=>{const p=S.profile||{};if(!BASE_AVATARS.some(a=>a.id===id)&&!(p.unlockedHeroSkins||[]).includes(id))return toast('این اسکین هنوز آزاد نشده است');p.avatarId=id;S.profile=p;save(S);renderSheet();updateDrawerUser();};
-window.buyProfileFrame=async id=>{const f=PROFILE_FRAMES.find(x=>x.id===id);if(!f)return;const p=S.profile||(S.profile={});p.unlockedFrames=Array.isArray(p.unlockedFrames)?p.unlockedFrames:[];if(!p.unlockedFrames.includes(id)){const balance=await spendOnlineGold(f.cost,'profile_frame');if(balance===null)return;S.resources.gold=balance;p.unlockedFrames.push(id);}p.frameId=id;save(S);updTop();renderSheet();toast('قاب پروفایل فعال شد');};
+window.chooseAvatar=async id=>{const p=S.profile||{};if(!BASE_AVATARS.some(a=>a.id===id)&&!(p.unlockedHeroSkins||[]).includes(id))return toast('این اسکین هنوز آزاد نشده است');p.avatarId=id;S.profile=p;save(S);if(ONLINE?.api)await syncOnlineProgress();renderSheet();updateDrawerUser();};
+window.buyProfileFrame=async id=>{const f=PROFILE_FRAMES.find(x=>x.id===id);if(!f)return;const p=S.profile||(S.profile={});p.unlockedFrames=Array.isArray(p.unlockedFrames)?p.unlockedFrames:[];if(!p.unlockedFrames.includes(id)){const balance=await spendOnlineGold(f.cost,'profile_frame');if(balance===null)return;S.resources.gold=balance;p.unlockedFrames.push(id);}p.frameId=id;save(S);if(ONLINE?.api)await syncOnlineProgress();updTop();renderSheet();toast('قاب پروفایل فعال شد');};
 window.chooseCastleSkin=async id=>{const p=S.profile||{};if(!(p.unlockedCastleSkins||[]).includes(id))return toast('این اسکین قلعه هنوز آزاد نشده است');try{if(ONLINE?.api?.setCastleSkin)await ONLINE.api.setCastleSkin(id);}catch(error){return toast('ثبت اسکین روی سرور ناموفق بود: '+(error?.message||'خطا'));}p.castleSkinId=id;S.profile=p;save(S);R.setState(S);renderSheet();toast('اسکین قلعه فعال شد');};
-window.saveProfile=()=>{
+window.saveProfile=async()=>{
   const name=$('profileName')?.value.trim()||'';
   if(name.length<3)return toast('نام فرمانروا حداقل ۳ نویسه باشد');
   const me=playerById(S,'me');
   const old=S.profile||{};S.profile={...old,name,avatarId:old.avatarId||DEFAULT_AVATAR_ID,flag:$('profileFlag')?.value.trim()||'🏰',
     title:$('profileTitle')?.value.trim()||'فرمانروا',bio:$('profileBio')?.value.trim()||'',unlockedHeroSkins:old.unlockedHeroSkins||[],unlockedCastleSkins:old.unlockedCastleSkins||[]};
   if(me){me.name=name;me.profile={...S.profile};}
-  save(S);updateDrawerUser();renderSheet();toast('پروفایل ذخیره شد');
+  save(S);if(ONLINE?.api)await syncOnlineProgress();updateDrawerUser();renderSheet();toast('پروفایل ذخیره شد');
 };
 function updateDrawerUser(){
   const p=S.profile||{},n=$('drawerName'),a=$('drawerAvatar');
