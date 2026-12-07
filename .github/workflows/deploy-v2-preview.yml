@@ -59,7 +59,7 @@ jobs:
           for attempt in {1..10}; do
             response="$(curl -fsS https://rise-online-api-v2-preview.aasgharae.workers.dev/health || true)"
             echo "$response"
-            if echo "$response" | grep -q '"database":"connected"'; then
+            if echo "$response" | grep -q '"database":"connected"' && echo "$response" | grep -q '"telegram":"connected"'; then
               exit 0
             fi
             sleep 3
