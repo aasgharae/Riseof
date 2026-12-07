@@ -1,4 +1,5 @@
 import type {MapTile} from "./api.js";
+// @ts-ignore — legacy procedural noise module is plain JavaScript.
 import {makeNoise,fbm,hash2} from "./legacy-render/noise.js";
 // @ts-ignore — hand-drawn terrain primitives shared with the legacy world renderer.
 import {K,drawPine,drawOak,drawBush,drawHill,drawMountain} from "./legacy-render/scenery.js";
