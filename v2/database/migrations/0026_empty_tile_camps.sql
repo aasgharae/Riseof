@@ -44,7 +44,7 @@ BEGIN
  WHERE sm.id=p_membership AND s.status='active' AND s.starts_at<=v_now AND s.ends_at>v_now
  FOR UPDATE OF sm;
  IF NOT FOUND THEN RAISE EXCEPTION 'active_membership_required'; END IF;
- SELECT * INTO v_existing FROM marches WHERE membership_id=p_membership AND idempotency_key=p_reference;
+ SELECT * INTO v_existing FROM marches WHERE membership_id=p_membership AND idempotency_key='camp:'||p_reference;
  IF FOUND THEN
   IF v_existing.march_type<>'camp' THEN RAISE EXCEPTION 'idempotency_conflict'; END IF;
   RETURN jsonb_build_object('marchId',v_existing.id,'status',v_existing.status,'arrivesAt',v_existing.arrives_at,'replayed',true);
@@ -79,7 +79,7 @@ BEGIN
    WHERE membership_id=p_membership AND troop_code=v_code;
  END LOOP;
  INSERT INTO marches(membership_id,target_x,target_y,march_type,troops,status,arrives_at,idempotency_key,commander_code)
- VALUES(p_membership,p_target_x,p_target_y,'camp',p_troops,'marching',v_arrival,p_reference,p_commander_code)
+ VALUES(p_membership,p_target_x,p_target_y,'camp',p_troops,'marching',v_arrival,'camp:'||p_reference,p_commander_code)
  RETURNING id INTO v_march;
  INSERT INTO domain_events(world_id,season_id,membership_id,event_type,payload,idempotency_key)
  VALUES(v_world,v_season,p_membership,'march_launched',
