@@ -581,6 +581,34 @@ export default {
         }
       }
 
+      if (request.method === "POST" && url.pathname === "/api/v2/game/scout") {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_scout_payload" }, 400);
+        const commandWorld = typeof body.world === "string" && body.world.length <= 48 ? body.world : world;
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${commandWorld})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const targetPlayerId = typeof body.targetPlayerId === "string" ? body.targetPlayerId : null;
+        const targetNpcId = typeof body.targetNpcId === "string" ? body.targetNpcId : null;
+        const spies = Number(body.spies);
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if ((!targetPlayerId && !targetNpcId) || (targetPlayerId && targetNpcId) ||
+            !Number.isSafeInteger(spies) || spies < 1 || spies > 1000 ||
+            !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_scout_payload" }, 400);
+        try {
+          const rows = await sql`SELECT perform_seasonal_scout(
+            ${membershipId}::uuid,${targetPlayerId}::uuid,${targetNpcId}::uuid,${spies},${requestId}
+          ) AS result`;
+          return json(rows[0]?.result ?? null);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "scout_failed";
+          const conflict = new Set(["insufficient_spies","insufficient_energy","target_not_found",
+            "cannot_scout_self","cross_season_scout_forbidden","idempotency_key_reused"]);
+          return json({ error: message }, conflict.has(message) ? 409 : 400);
+        }
+      }
+
       if (request.method === "POST" && url.pathname === "/api/v2/game/marches") {
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
@@ -712,6 +740,17 @@ export default {
             level: Number(payload.targetLevel || 0), startedAt, finishAt, total
           });
         }
+        await sql`INSERT INTO seasonal_energy(membership_id,energy,energy_day)
+          VALUES(${membership.membershipId}::uuid,100,current_date)
+          ON CONFLICT(membership_id) DO UPDATE SET
+            energy=CASE WHEN seasonal_energy.energy_day<current_date THEN 100 ELSE seasonal_energy.energy END,
+            energy_day=current_date,updated_at=now()`;
+        const energyRows = await sql`SELECT energy,energy_day FROM seasonal_energy
+          WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
+        const scoutRows = await sql`SELECT DISTINCT ON(target_key) target_key,intel
+          FROM scout_reports WHERE attacker_membership_id=${membership.membershipId}::uuid
+            AND success=true AND expires_at>now() ORDER BY target_key,created_at DESC`;
+        const intel = Object.fromEntries(scoutRows.map(row => [String(row.target_key),row.intel]));
         const savedStateRows = await sql`SELECT data,state_version FROM seasonal_player_state
           WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
         const savedState = isRecord(savedStateRows[0]?.data) ? savedStateRows[0].data : {};
@@ -738,6 +777,8 @@ export default {
           troops,
           leaderboard: { troops, power: Number(powerRows[0]?.power || 0), kills: Math.max(0,Number(savedState.kills)||0) },
           cmd,
+          energy: { v: Number(energyRows[0]?.energy ?? 100), day: String(energyRows[0]?.energy_day || ""), max: 100 },
+          intel,
           profile: {
             name: String(profile.name || member.display_name),
             avatarId: String(profile.avatarId || cosmetics.avatar_id || "base-warrior-f"),
