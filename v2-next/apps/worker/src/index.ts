@@ -571,11 +571,23 @@ export default {
         const membershipId = String(joined[0]?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         await sql`SELECT settle_due_marches(100)`;
-        const rows = await sql`SELECT id::text,status,target_membership_id::text,target_npc_id::text,
-          origin_x,origin_y,target_x,target_y,troop_manifest,survivor_manifest,loot_manifest,
-          departs_at,arrives_at,resolved_at,battle_report_id::text
-          FROM marches WHERE owner_membership_id=${membershipId}::uuid
-          ORDER BY created_at DESC LIMIT 100`;
+        const rows = await sql`SELECT m.id::text,m.status,
+          m.target_membership_id::text AS target_player_id,m.target_npc_id::text,
+          m.owner_membership_id::text AS attacker_player_id,
+          m.origin_x,m.origin_y,m.target_x,m.target_y,
+          m.troop_manifest AS army,m.troop_manifest AS sent_army,
+          COALESCE(m.survivor_manifest,m.troop_manifest) AS survivor_manifest,
+          m.loot_manifest AS loot,m.commander_code AS command_id,
+          m.departs_at AS launched_at,m.arrives_at,m.resolved_at,
+          GREATEST(0,extract(epoch FROM(m.arrives_at-now()))) AS seconds_left,
+          CASE WHEN m.target_membership_id IS NOT NULL THEN target.display_name ELSE npc.name END AS defender_name,
+          owner.display_name AS attacker_name, '[]'::jsonb AS route
+          FROM marches m
+          JOIN season_memberships owner ON owner.id=m.owner_membership_id
+          LEFT JOIN season_memberships target ON target.id=m.target_membership_id
+          LEFT JOIN npc_settlements npc ON npc.id=m.target_npc_id
+          WHERE m.owner_membership_id=${membershipId}::uuid
+          ORDER BY m.created_at DESC LIMIT 100`;
         return json({ marches: rows });
       }
 
@@ -584,11 +596,21 @@ export default {
         const membershipId = String(joined[0]?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 20));
-        const rows = await sql`SELECT id::text,outcome,report,created_at,
-          attacker_membership_id::text,defender_membership_id::text,npc_settlement_id::text
-          FROM battle_reports WHERE attacker_membership_id=${membershipId}::uuid
-            OR defender_membership_id=${membershipId}::uuid
-          ORDER BY created_at DESC LIMIT ${limit}`;
+        const rows = await sql`SELECT br.id::text,br.outcome,br.report AS details,br.created_at,
+          br.attacker_membership_id::text AS attacker_player_id,
+          br.defender_membership_id::text AS defender_player_id,
+          br.npc_settlement_id::text AS target_npc_id,
+          attacker.display_name AS attacker_name,defender.display_name AS defender_name,
+          br.report->'attackerSent' AS attacker_sent,
+          br.report->'attackerLosses' AS attacker_losses,
+          br.report->'defenderLosses' AS defender_losses,
+          br.report->'loot' AS loot
+          FROM battle_reports br
+          JOIN season_memberships attacker ON attacker.id=br.attacker_membership_id
+          LEFT JOIN season_memberships defender ON defender.id=br.defender_membership_id
+          WHERE br.attacker_membership_id=${membershipId}::uuid
+            OR br.defender_membership_id=${membershipId}::uuid
+          ORDER BY br.created_at DESC LIMIT ${limit}`;
         return json({ reports: rows });
       }
 
