@@ -206,11 +206,11 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM seasonal_buildings WHERE membership_id=p_membership_id AND building_code='barracks' AND level>0) THEN
     RAISE EXCEPTION 'barracks_required';
   END IF;
+  PERFORM settle_member_resources(p_membership_id);
+  PERFORM settle_due_queues(p_membership_id,100);
   IF (SELECT count(*) FROM seasonal_queues WHERE membership_id=p_membership_id AND queue_type='training' AND status='running')>=20 THEN
     RAISE EXCEPTION 'training_queue_full';
   END IF;
-  PERFORM settle_member_resources(p_membership_id);
-  PERFORM settle_due_queues(p_membership_id,100);
   SELECT training_seconds,cost INTO v_training_seconds,v_cost
     FROM troop_catalog WHERE code=p_troop_code AND enabled;
   IF NOT FOUND THEN RAISE EXCEPTION 'troop_not_available'; END IF;
