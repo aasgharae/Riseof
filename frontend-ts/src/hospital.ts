@@ -9,9 +9,9 @@ export function createHospitalRules(config:HospitalRulesConfig){
  const healingCount=(state:HospitalState):number=>(state.healing||[]).reduce((total,item)=>total+item.count,0);
  const hospitalRoom=(state:HospitalState):number=>Math.max(0,config.hospitalCap(hospitalLevel(state))-woundedCount(state)-healingCount(state));
  function addWounded(state:HospitalState,losses:Record<string,number>,ratioBonus=0):{wounded:number;dead:number}{
-  let room=hospitalRoom(state),wounded=0,dead=0;state.wounded=state.wounded||{};
+  let room=hospitalRoom(state),wounded=0,dead=0;const woundedState=state.wounded||(state.wounded={});
   const ratio=Math.min(0.95,config.woundedRatio+ratioBonus);
-  for(const troopId in losses){const count=losses[troopId]||0;let injured=Math.floor(count*ratio);injured=Math.min(injured,room);room-=injured;if(injured>0)state.wounded[troopId]=(state.wounded[troopId]||0)+injured;wounded+=injured;dead+=count-injured;}
+  for(const troopId in losses){const count=losses[troopId]||0;let injured=Math.floor(count*ratio);injured=Math.min(injured,room);room-=injured;if(injured>0)woundedState[troopId]=(woundedState[troopId]||0)+injured;wounded+=injured;dead+=count-injured;}
   return{wounded,dead};
  }
  function troop(troopId:string):TroopDefinition{const definition=config.troops[troopId];if(!definition)throw new Error("Unknown troop type: "+troopId);return definition;}
