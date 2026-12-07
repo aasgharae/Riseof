@@ -7,6 +7,8 @@ on:
       - "app.js"
       - "index.html"
       - "frontend-ts/runtime/online/**"
+      - "frontend-ts/runtime/cosmetics.js"
+      - "style.css"
       - ".github/workflows/unified-v2-canvas-ci.yml"
   pull_request:
     branches: [classic-canvas-high-detail, classic-gameplay-integration]
@@ -45,6 +47,11 @@ jobs:
       - name: Install dependencies
         working-directory: v2-next
         run: npm install
+      - name: Check integrated browser JavaScript syntax
+        run: |
+          node --check app.js
+          node --check frontend-ts/runtime/online/bootstrap-v2.js
+          node --check frontend-ts/runtime/cosmetics.js
       - name: Typecheck
         working-directory: v2-next
         run: npm run typecheck
