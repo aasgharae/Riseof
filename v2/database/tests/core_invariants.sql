@@ -385,7 +385,7 @@ BEGIN
  IF (SELECT quantity FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman')<>90 THEN
   RAISE EXCEPTION 'camp_launch_did_not_reserve_troops';
  END IF;
- UPDATE marches SET starts_at=now()-interval '2 seconds',arrives_at=now()-interval '1 second' WHERE id=v_march;
+ UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march;
  PERFORM settle_due_marches(50);
  IF NOT EXISTS(SELECT 1 FROM seasonal_camps WHERE membership_id=v_member AND x=v_x AND y=v_y AND troops->>'swordsman'='10') THEN
   RAISE EXCEPTION 'camp_arrival_not_settled';
