@@ -165,7 +165,7 @@ export default {
         if (action === "add_admin" || action === "remove_admin") {
           if (!isOwner) return json({ error: "owner_only" }, 403);
           const telegramId = String(body.telegramId || "");
-          if (!/^\\d{5,20}$/.test(telegramId) || telegramId === ownerTelegramId) return json({ error: "invalid_admin_id" }, 400);
+          if (!/^\d{5,20}$/.test(telegramId) || telegramId === ownerTelegramId) return json({ error: "invalid_admin_id" }, 400);
           if (action === "add_admin") {
             await sql`INSERT INTO game_admins(telegram_id,added_by) VALUES(${telegramId},${actorTelegramId})
               ON CONFLICT(telegram_id) DO NOTHING`;
@@ -617,22 +617,51 @@ export default {
         const buildingRows = await sql`SELECT building_code,level FROM seasonal_buildings WHERE membership_id=${membership.membershipId}::uuid ORDER BY building_code`;
         const troopRows = await sql`SELECT troop_code,quantity FROM seasonal_troops WHERE membership_id=${membership.membershipId}::uuid ORDER BY troop_code`;
         const troops = asObject(troopRows.map(row => ({ code: String(row.troop_code), quantity: Number(row.quantity) })));
-        const queueRows = await sql`SELECT queue_type,payload,extract(epoch from completes_at)*1000 AS completes_at_ms
+        const queueRows = await sql`SELECT queue_type,payload,
+          extract(epoch from starts_at)*1000 AS starts_at_ms,
+          extract(epoch from completes_at)*1000 AS completes_at_ms
           FROM seasonal_queues WHERE membership_id=${membership.membershipId}::uuid AND status='running' ORDER BY completes_at`;
         const training: Record<string, Array<Record<string, unknown>>> = { "bar-1": [] };
         const upgrades: Array<Record<string, unknown>> = [];
         for (const queue of queueRows) {
           const payload = isRecord(queue.payload) ? queue.payload : {};
-          if (queue.queue_type === "training") training["bar-1"]!.push({ tid: String(payload.troopCode || ""), count: Number(payload.quantity || 0), completesAt: Number(queue.completes_at_ms) });
-          if (queue.queue_type === "building") upgrades.push({ type: String(payload.buildingCode || ""), level: Number(payload.targetLevel || 0), completesAt: Number(queue.completes_at_ms) });
+          const startedAt = new Date(Number(queue.starts_at_ms)).toISOString();
+          const finishAt = new Date(Number(queue.completes_at_ms)).toISOString();
+          const total = Math.max(1, Math.ceil((Number(queue.completes_at_ms)-Number(queue.starts_at_ms))/1000));
+          if (queue.queue_type === "training") training["bar-1"]!.push({
+            tid: String(payload.troopCode || ""), count: Number(payload.quantity || 0), startedAt, finishAt, total
+          });
+          if (queue.queue_type === "building") upgrades.push({
+            id: String(payload.buildingCode || "") + "-1", type: String(payload.buildingCode || ""),
+            level: Number(payload.targetLevel || 0), startedAt, finishAt, total
+          });
         }
+        const savedStateRows = await sql`SELECT data,state_version FROM seasonal_player_state
+          WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
+        const savedState = isRecord(savedStateRows[0]?.data) ? savedStateRows[0].data : {};
+        const profileRows = await sql`SELECT avatar_id,castle_skin_id,profile_frame_id
+          FROM seasonal_profiles WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
+        const profile = isRecord(savedState.profile) ? savedState.profile : {};
+        const cosmetics = profileRows[0] || {};
         const state = {
+          ...savedState,
+          stateVersion: Number(savedStateRows[0]?.state_version || 0),
           version: 1,
           resources: { food: Number(resources.food), wood: Number(resources.wood), stone: Number(resources.stone), iron: Number(resources.iron) },
           buildings: buildingRows.filter(row => Number(row.level) > 0).map(row => ({ id: String(row.building_code) + "-1", type: String(row.building_code), level: Number(row.level) })),
           troops,
           leaderboard: { troops, power: 0, kills: 0 },
-          cmd: { tokens: 1, unlocked: [], levels: {}, emblems: 0, granted: [] },
+          cmd: isRecord(savedState.cmd) ? savedState.cmd : { tokens: 1, unlocked: [], levels: {}, emblems: 0, granted: [] },
+          profile: {
+            name: String(profile.name || member.display_name),
+            avatarId: String(profile.avatarId || cosmetics.avatar_id || "base-warrior-f"),
+            castleSkinId: String(profile.castleSkinId || cosmetics.castle_skin_id || "castle-royal"),
+            frameId: String(profile.frameId || cosmetics.profile_frame_id || "frame-default"),
+            flag: String(profile.flag || "🏰"), title: String(profile.title || "فرمانروا"),
+            bio: String(profile.bio || ""), unlockedHeroSkins: Array.isArray(profile.unlockedHeroSkins) ? profile.unlockedHeroSkins : [],
+            unlockedCastleSkins: Array.isArray(profile.unlockedCastleSkins) ? profile.unlockedCastleSkins : [],
+            unlockedFrames: Array.isArray(profile.unlockedFrames) ? profile.unlockedFrames : []
+          },
           training,
           upgrades,
           wounded: {},
@@ -642,7 +671,6 @@ export default {
           kills: 0,
           conquered: 0,
           homePos: { x: Number(member.x), y: Number(member.y) },
-          profile: { name: String(member.display_name), avatarId: "base-warrior-f", unlockedHeroSkins: [], unlockedCastleSkins: [] },
           createdAt: member.joined_at,
           lastTickAt: resources.updated_at
         };
@@ -713,16 +741,35 @@ export default {
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
         const players = await sql`SELECT sm.id::text AS player_id,sm.display_name,sm.x,sm.y,
-          row_number() OVER (ORDER BY sm.joined_at,sm.id) AS map_slot
-          FROM season_memberships sm WHERE sm.season_id=${membership.seasonId}::uuid
+          row_number() OVER (ORDER BY sm.joined_at,sm.id) AS map_slot,
+          c.id::text AS clan_id,c.name AS clan_name,c.emblem AS clan_emblem,c.color AS clan_color,
+          sp.castle_skin_id,
+          COALESCE((SELECT jsonb_object_agg(st.troop_code,st.quantity) FROM seasonal_troops st
+            WHERE st.membership_id=sm.id AND st.quantity>0),'{}'::jsonb) AS troops,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object('id',sb.building_code||'-1','type',sb.building_code,'level',sb.level))
+            FROM seasonal_buildings sb WHERE sb.membership_id=sm.id AND sb.level>0),'[]'::jsonb) AS buildings,
+          COALESCE((SELECT data->'profile' FROM seasonal_player_state ps WHERE ps.membership_id=sm.id),'{}'::jsonb) AS profile
+          FROM season_memberships sm
+          LEFT JOIN clan_members cm ON cm.membership_id=sm.id
+          LEFT JOIN clans c ON c.id=cm.clan_id
+          LEFT JOIN seasonal_profiles sp ON sp.membership_id=sm.id
+          WHERE sm.season_id=${membership.seasonId}::uuid AND sm.is_npc=false
           ORDER BY sm.joined_at,sm.id LIMIT 500`;
-        const npcs = await sql`SELECT id::text,faction_code,name,x,y,level,garrison
-          FROM npc_settlements WHERE season_id=${membership.seasonId}::uuid ORDER BY id`;
+        const npcs = await sql`SELECT n.id::text,n.faction_code,n.name,n.x,n.y,n.level,n.garrison,
+          n.captured_by::text AS owner_player_id,sm.display_name AS owner_display_name
+          FROM npc_settlements n LEFT JOIN season_memberships sm ON sm.id=n.captured_by
+          WHERE n.season_id=${membership.seasonId}::uuid ORDER BY n.id`;
         return json({
           players: players.map(row => ({
             player_id: String(row.player_id), display_name: String(row.display_name),
             x: Number(row.x), y: Number(row.y), map_slot: Number(row.map_slot),
-            state: { homePos: { x: Number(row.x), y: Number(row.y) } }
+            clan_id: row.clan_id, clan_name: row.clan_name, clan_emblem: row.clan_emblem,
+            clan_color: row.clan_color, castle_skin_id: row.castle_skin_id, online: false,
+            state: {
+              homePos: { x: Number(row.x), y: Number(row.y) },
+              troops: row.troops || {}, buildings: row.buildings || [], profile: row.profile || {},
+              leaderboard: { troops: row.troops || {}, power: 0, kills: 0 }
+            }
           })),
           npcSettlements: npcs.map(row => ({
             id: String(row.id), faction: String(row.faction_code), name: String(row.name),
@@ -737,9 +784,11 @@ export default {
         const membershipId = String(joinedRow?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
-        const npcs = await sql`SELECT id::text,faction_code,name,x,y,level,garrison,captured_by::text
-          FROM npc_settlements WHERE season_id=${membership.seasonId}::uuid ORDER BY id`;
-        return json({ settlements: npcs });
+        const npcs = await sql`SELECT n.id::text,n.faction_code AS faction,n.name,n.x,n.y,n.level,n.garrison,
+          n.captured_by::text AS owner_player_id,sm.display_name AS owner_display_name
+          FROM npc_settlements n LEFT JOIN season_memberships sm ON sm.id=n.captured_by
+          WHERE n.season_id=${membership.seasonId}::uuid ORDER BY n.id`;
+        return json({ settlements: npcs, territories: [] });
       }
 
       return json({ error: "route_not_implemented", path: url.pathname }, 404);
