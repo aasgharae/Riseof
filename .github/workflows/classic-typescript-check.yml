@@ -2,10 +2,10 @@ name: Classic TypeScript contract check
 on:
  push:
   branches: [classic-typescript-integration]
-  paths: ["frontend-ts/**","app.js","online/client/**",".github/workflows/classic-typescript-check.yml"]
+  paths: ["frontend-ts/**","app.js","online/client/**","energy.js","hospital.js","combat.js","tests/**","scripts/**","package.json",".github/workflows/classic-typescript-check.yml"]
  pull_request:
   branches: [cloudflare-foundation]
-  paths: ["frontend-ts/**","app.js","online/client/**",".github/workflows/classic-typescript-check.yml"]
+  paths: ["frontend-ts/**","app.js","online/client/**","energy.js","hospital.js","combat.js","tests/**","scripts/**","package.json",".github/workflows/classic-typescript-check.yml"]
  workflow_dispatch:
 permissions:
  contents: write
