@@ -205,5 +205,25 @@ function bindGlobal(){
  document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach(b=>b.onclick=()=>{const alias=b.dataset.alias;const tab=(alias??b.dataset.tab) as Tab;const drawer=document.querySelector<HTMLElement>("#sideDrawer");if(drawer)drawer.hidden=true;if(tabs.includes(tab))void activate(tab);else if(b.dataset.tab==="profile")void activate("account");else if(b.dataset.tab==="reports")void activate("map")});
  const drawer=document.querySelector<HTMLElement>("#sideDrawer");document.querySelector("#menuToggle")?.addEventListener("click",()=>{if(drawer)drawer.hidden=false});document.querySelector("#drawerClose")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});document.querySelector("#drawerScrim")?.addEventListener("click",()=>{if(drawer)drawer.hidden=true});
 }
-async function start(){shell();bindGlobal();if(!tg?.initData){notice("این بازی باید از داخل ربات تلگرام باز شود.");return}try{await loadProfile();await loadGame();render();if(!game)notice("برای شروع، ورود به فصل فعال را بزن.")}catch(e){notice(errorText(e))}}
+function showFatalError(error:unknown){
+ const message=errorText(error);
+ app.innerHTML=`<section dir="rtl" style="max-width:560px;margin:24px auto;padding:22px;border:1px solid #b98d48;border-radius:16px;background:#172333;color:#f4f0e7;font:14px/2 system-ui,sans-serif">
+ <h2 style="margin:0 0 10px;color:#ffd47c">بازی نتوانست راه‌اندازی شود</h2>
+ <p style="overflow-wrap:anywhere">${esc(message)}</p>
+ <p style="color:#c6c0b3">این خطا هنگام دریافت اطلاعات اولیه حساب یا فصل رخ داده؛ نقشه هنوز شروع به بارگذاری نکرده است.</p>
+ <button id="startup-retry" style="padding:12px 18px;border:0;border-radius:10px;background:#c59a52;color:#171717;font-weight:700">تلاش دوباره</button>
+ </section>`;
+ document.querySelector("#startup-retry")?.addEventListener("click",()=>void start());
+ console.error("RISE startup failed",error);
+}
+async function start(){
+ shell();bindGlobal();
+ if(!tg?.initData){notice("این بازی باید از داخل ربات تلگرام باز شود.");return}
+ try{
+  await loadProfile();
+  await loadGame();
+  render();
+  if(!game)notice("برای شروع، ورود به فصل فعال را بزن.");
+ }catch(e){showFatalError(e)}
+}
 void start();
