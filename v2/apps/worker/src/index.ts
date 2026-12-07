@@ -211,7 +211,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
     WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
-   const rows=await sql`SELECT * FROM launch_season_boss_hit(${memberships[0].id}::uuid,${commanderCode??null})`;
+   const rows=await sql`SELECT * FROM launch_season_boss_hit_with_recovery(${memberships[0].id}::uuid,${commanderCode??null})`;
    return json(rows[0]??null,201);
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/boss/board"){
