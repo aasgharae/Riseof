@@ -68,20 +68,26 @@ jobs:
 
       - name: Verify deployed Worker and Neon health
         run: |
+          healthy=false
           for attempt in {1..10}; do
             response="$(curl -fsS https://rise-online-api-v2-preview.aasgharae.workers.dev/health || true)"
             echo "$response"
             if echo "$response" | grep -q '"database":"connected"' && echo "$response" | grep -q '"telegram":"configured"'; then
-              exit 0
+              healthy=true
+              break
             fi
             sleep 3
           done
+          if [ "$healthy" != "true" ]; then
+            echo "Preview Worker did not confirm Neon connectivity and bot configuration."
+            exit 1
+          fi
           app_html="$(curl -fsS https://rise-online-api-v2-preview.aasgharae.workers.dev/ || true)"
           if echo "$app_html" | grep -qi "RISE OF CLANS"; then
             echo "V2 Mini App static shell is being served."
             exit 0
           fi
-          echo "Preview Worker did not confirm database connectivity, bot configuration and Mini App hosting."
+          echo "Preview Worker did not serve the V2 Mini App."
           exit 1
 
       - name: Build v2 web app
