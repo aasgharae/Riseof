@@ -293,7 +293,8 @@ export default {
         try {
           if (url.pathname.endsWith("/speed")) {
             const queueKind = typeof body.queueKind === "string" ? body.queueKind : "";
-            const rows = await sql`SELECT speed_up_queues(${membershipId}::uuid,${queueKind},${requestId}) AS result`;
+            const targetCode = typeof body.buildingCode === "string" ? body.buildingCode : null;
+            const rows = await sql`SELECT speed_up_queues(${membershipId}::uuid,${queueKind},${requestId},${targetCode}) AS result`;
             return json(rows[0]?.result ?? null);
           }
           if (url.pathname.endsWith("/cancel-training")) {
