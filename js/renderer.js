@@ -1,6 +1,6 @@
 import {WORLD_W, WORLD_H, BIOME, generateWorld} from './worldgen.js';
 import {makeRng, hash2} from './noise.js';
-import {drawCastle, drawTree, drawFlag} from './castles.js';
+import {drawCastle, drawTree, drawFlag, drawTower} from './castles.js';
 import {K,drawPine,drawOak,drawBush,drawHill,drawMountain,drawCave,drawChest,drawRuins,drawSquad,drawCamp,drawGiant} from './scenery.js';
 import {SITE_KINDS,siteReady} from '../sites.js';
 import {CastleScene} from './castleview.js';
@@ -58,7 +58,34 @@ export function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=fal
   }
   // owner crest
   if(owned){c.fillStyle='#f2d16d';c.beginPath();c.arc(-r*.72,-r*.65,r*.22,0,7);c.fill();c.fillStyle='#3a2915';c.font='bold '+Math.max(8,r*.25)+'px sans-serif';c.fillText('♛',-r*.72,-r*.65);}
+
   c.restore();
+}
+
+// NPC strongholds evolve visually with their actual level; presentation only.
+export function drawNpcStronghold(c,x,y,size,type=0,color='#777777',time=0,level=1,owned=false){
+  const lv=Math.max(1,Math.min(30,Math.floor(Number(level)||1)));
+  const faction=FACTIONS[((Number(type)||0)%FACTIONS.length+FACTIONS.length)%FACTIONS.length];
+  const palette={wall:lv>=19?'#8f9695':'#9b9282',keep:lv>=19?'#b8b2a1':'#aaa18f',roof:color||faction.color,shade:'#45494a'};
+  if(lv<=7){drawTribeMark(c,x,y,size,type,color,time,owned);return;}
+  const scale=lv>=19?1.13:1.0;
+  drawCastle(c,x,y,size*scale,color,time,0,lv,palette);
+  const emblem=['☠','♌','🦅','☾','☀'][((Number(type)||0)%5+5)%5];
+  const sealY=y-size*.19;
+  c.save();
+  c.fillStyle=lv>=19?'#d8c28c':'#d0bd91';c.strokeStyle='rgba(25,22,18,.9)';c.lineWidth=Math.max(1,size*.025);
+  c.beginPath();c.arc(x,sealY,size*.105,0,Math.PI*2);c.fill();c.stroke();
+  c.fillStyle='#25221e';c.font=`bold ${Math.max(9,size*.16)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+  c.textAlign='center';c.textBaseline='middle';c.fillText(emblem,x,sealY);c.restore();
+  if(lv>=19){
+    for(const side of[-1,1]){
+      const tx=x+side*size*.64,ty=y-size*.18;
+      drawTower(c,tx,ty,size*.3,{body:'#a9a18f',shade:'#55534e',roofColor:color});
+      drawFlag(c,tx,ty-size*.46,size*.22,size*.34,color,time+side*.2);
+    }
+    c.strokeStyle='rgba(242,220,174,.85)';c.lineWidth=Math.max(1,size*.035);
+    c.beginPath();c.moveTo(x-size*.46,y-size*.56);c.lineTo(x+size*.46,y-size*.56);c.stroke();
+  }
 }
 // مختصات رویداد pointer برحسب CSS pixel هستند، اما Canvas با DPR=2 رسم می‌شود.
 export function isWithinHitRadius(pointerX,pointerY,targetX,targetY,radius){
@@ -378,13 +405,13 @@ export class Renderer{
       const[px,py]=scr(tr.x,tr.y);
       if(px<-120||px>W+120||py<-120||py>H+120)continue;
       if(near){
-        drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,Boolean(tr.ownerPlayerId));
+        drawNpcStronghold(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,tr.level??Math.max(1,(tr.wall||0)*4),Boolean(tr.ownerPlayerId));
         if(this.zoom>=0.45){
           const owner=tr.ownerPlayerId?' • 👑 در تصرف: '+String(tr.ownerDisplayName||'بازیکن').slice(0,12):'';
           const protectedLeft=tr.protectedUntil?Math.max(0,new Date(tr.protectedUntil).getTime()-Date.now()):0;
           const protectedMinutes=Math.ceil(protectedLeft/60000);
           const shield=protectedLeft>0?' • 🛡 '+(protectedMinutes>=60?Math.ceil(protectedMinutes/60)+'س':protectedMinutes+'د'):'';
-          this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.wall||0)+owner+shield,px,py+ppu*1.35*0.72,'#ffd166',ppu);
+          this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.level||tr.wall||0)+owner+shield,px,py+ppu*1.35*0.72,'#ffd166',ppu);
         }
       }else{
         c.fillStyle=tr.color||'#a03a3a';c.strokeStyle='rgba(0,0,0,.65)';c.lineWidth=1.5;
