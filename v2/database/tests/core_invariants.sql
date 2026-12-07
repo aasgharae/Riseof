@@ -442,7 +442,7 @@ BEGIN
  IF create_due_npc_raids(10)<>1 THEN RAISE EXCEPTION 'npc_raid_warning_not_created'; END IF;
  SELECT id INTO v_raid FROM npc_raid_events WHERE membership_id=v_member AND status='warning';
  IF v_raid IS NULL THEN RAISE EXCEPTION 'npc_raid_warning_missing'; END IF;
- UPDATE npc_raid_events SET resolves_at=now()-interval '1 second' WHERE id=v_raid;
+ UPDATE npc_raid_events SET scheduled_at=now()-interval '2 minutes',resolves_at=now()-interval '1 second' WHERE id=v_raid;
  IF resolve_due_npc_raids(10)<>1 THEN RAISE EXCEPTION 'npc_raid_not_resolved'; END IF;
  SELECT result INTO v_result FROM npc_raid_events WHERE id=v_raid;
  IF v_result->>'status'<>'resolved' OR v_result->>'won' IS NULL THEN RAISE EXCEPTION 'npc_raid_result_invalid'; END IF;
