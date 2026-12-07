@@ -327,3 +327,19 @@ body.game-map-active #dock button.active{background:#d6ad5b2b;outline:1px solid 
  body.game-map-active .legacy-resources{left:16px!important;right:16px!important}
  body.game-map-active #dock{left:16px!important;right:76px!important;max-width:560px}
 }
+
+/* Context-aware legacy navigation: world map exposes army/messages/alliance; castle exposes its four management sections. */
+body.game-map-active #dock{display:flex!important;z-index:24;left:10px!important;right:10px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;max-width:none!important;justify-content:center!important;background:rgba(17,27,36,.96)!important;border-color:#c3a36a88!important}
+body.game-map-active #dock button{flex:1 1 0!important;min-width:0!important;height:52px!important}
+body.game-map-active #menuToggle{display:none!important}
+#dock button.active{background:linear-gradient(180deg,#d9b66d35,#a8793020)!important;outline:1px solid #d6ad5b88!important}
+.hospital-summary{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;margin:12px 0;padding:16px;border:1px solid #7da8a255;border-radius:14px;background:linear-gradient(130deg,#203a43,#172638)}
+.hospital-summary b{font-size:25px;color:#b8e4d7}.hospital-summary small{color:#bdcbd0;font-size:11px}
+.mini-troop{width:30px;height:30px;vertical-align:middle;object-fit:contain}
+.barracks-hero{display:flex;align-items:center;justify-content:space-between;gap:12px;background:linear-gradient(120deg,#354332,#1b2a2a)!important;border-color:#c9a76b55!important}
+.barracks-hero h2{margin:4px 0;color:#f2d89e}.barracks-hero>div>small{color:#d8c28e}
+.barracks-level{min-width:78px;display:grid;justify-items:center;gap:3px;color:#f1d59b;font-size:20px}
+.barracks-level b{font-size:9px;color:#d2c7ac}.barracks-level strong{font-size:18px}
+.troop-section h3{margin:0 0 10px;color:#e8d2a3}
+.troop-section .troop{background:linear-gradient(160deg,#243646,#182433);border:1px solid #c1a36b33;border-radius:13px;padding:10px}
+.troop-section .troop small{color:#aab8bc;font-size:9px}
