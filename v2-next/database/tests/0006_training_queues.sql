@@ -17,7 +17,7 @@ BEGIN
     WHERE membership_id=v_membership AND troop_code='swordsman';
   v_result:=queue_troop_training(v_membership,'swordsman',10,'train:ci:queue0001');
   v_queue:=(v_result->>'queueId')::uuid;
-  UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+  UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
   PERFORM settle_due_queues(v_membership,100);
   SELECT quantity INTO v_after FROM seasonal_troops
     WHERE membership_id=v_membership AND troop_code='swordsman';
