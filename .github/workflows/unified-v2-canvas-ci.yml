@@ -9,6 +9,8 @@ on:
       - "frontend-ts/runtime/online/**"
       - "frontend-ts/runtime/cosmetics.js"
       - "style.css"
+      - "js/**"
+      - "tests/**"
       - ".github/workflows/unified-v2-canvas-ci.yml"
   pull_request:
     branches: [classic-canvas-high-detail, classic-gameplay-integration]
