@@ -264,3 +264,7 @@ body{overflow:hidden;min-height:100dvh;background:#101820}
 body.game-map-active .legacy-season,
 body.game-map-active .legacy-resources{display:none!important}
 .castle-heading{top:calc(env(safe-area-inset-top,0px) + 126px)!important}
+
+/* Continuous world-map controls */
+.map-tools-world button{width:auto!important;min-width:76px;height:38px!important;padding:6px 10px!important;font-size:10px!important;white-space:nowrap}
+.map-tools .map-hint{max-width:180px;text-align:center;line-height:1.5}
