@@ -6,7 +6,7 @@ DECLARE
   v_gold jsonb;
   v_balance bigint;
 BEGIN
-  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999993','Compatibility CI')
+  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999986','Compatibility CI')
     RETURNING id INTO v_account;
   SELECT membership_id INTO v_membership FROM join_active_season(v_account,'main');
 
