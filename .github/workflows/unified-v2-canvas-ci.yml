@@ -12,6 +12,9 @@ on:
     branches: [classic-canvas-high-detail, classic-gameplay-integration]
     paths:
       - "v2-next/**"
+      - "app.js"
+      - "index.html"
+      - "frontend-ts/runtime/online/**"
       - ".github/workflows/unified-v2-canvas-ci.yml"
 permissions:
   contents: read
