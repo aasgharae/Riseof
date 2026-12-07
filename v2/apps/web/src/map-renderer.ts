@@ -1,26 +1,34 @@
 import type {MapTile} from "./api.js";
-// @ts-ignore — shared original hand-drawn terrain primitives.
 import {makeNoise,fbm,hash2} from "./legacy-render/noise.js";
-// @ts-ignore — shared original vector forest, hill and mountain artwork.
+// @ts-ignore — hand-drawn terrain primitives shared with the legacy world renderer.
 import {K,drawPine,drawOak,drawBush,drawHill,drawMountain} from "./legacy-render/scenery.js";
-// @ts-ignore — original hand-drawn stone castles and flags.
+// @ts-ignore — hand-drawn stone castles used for player strongholds.
 import {drawCastle} from "./legacy-render/castles.js";
+
 type Point={x:number;y:number};
-const WORLD_W=800,WORLD_H=560;
+type Deco={x:number;y:number;s:number;k:number;v:number};
+const WORLD_W=800,WORLD_H=560,WORLD_TILE_PX=30;
 const factionColors:Record<string,string>={"siah-jamegan":"#252b31",daylamian:"#397d50",espahbadan:"#397bb7",ziyarid:"#d5ad45",bavandid:"#986044"};
 const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
+const factionPalettes:Record<string,{cloth:string;light:string;dark:string;trim:string;banner:string}>={
+ "siah-jamegan":{cloth:"#292d35",light:"#59616b",dark:"#111820",trim:"#b7a58a",banner:"#242a32"},
+ daylamian:{cloth:"#477e4c",light:"#80a85e",dark:"#244d32",trim:"#d7c58c",banner:"#397d50"},
+ espahbadan:{cloth:"#376f9f",light:"#72a5c9",dark:"#1c3e66",trim:"#e0d1a2",banner:"#397bb7"},
+ ziyarid:{cloth:"#b88c32",light:"#e0bd64",dark:"#76551d",trim:"#f0dfaa",banner:"#d5ad45"},
+ bavandid:{cloth:"#89583e",light:"#b98760",dark:"#4d3028",trim:"#d8c09a",banner:"#986044"}
+};
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-type Deco={x:number;y:number;s:number;k:number;v:number};
 let cachedTerrain:ReturnType<typeof makeTerrain>|null=null;
+
 function makeTerrain(){
  const canvas=document.createElement("canvas");canvas.width=WORLD_W;canvas.height=WORLD_H;
  const c=canvas.getContext("2d");if(!c)throw new Error("ساخت بافت زمین ناموفق بود");
  const img=c.createImageData(WORLD_W,WORLD_H),d=img.data,n1=makeNoise(1337),n2=makeNoise(9127),n3=makeNoise(77);
  const biome=new Uint8Array(WORLD_W*WORLD_H);
  for(let y=0;y<WORLD_H;y++)for(let x=0;x<WORLD_W;x++){
-  const broad=fbm(n1,x*.012,y*.012,4),detail=n2(x*.055,y*.055),ridge=1-Math.abs(n3(x*.018+90,y*.018-40)-.5)*2,moist=fbm(n3,x*.021+140,y*.021+30,3);
+  const broad=fbm(n1,x*.012,y*.012,5),detail=n2(x*.055,y*.055),ridge=1-Math.abs(n3(x*.018+90,y*.018-40)-.5)*2,moist=fbm(n3,x*.021+140,y*.021+30,3);
   const elev=broad*.65+ridge*.25+detail*.1,idx=y*WORLD_W+x;let col:[number,number,number],kind=0;
-  if(elev>.68){kind=4;const snow=elev>.79;col=snow?[205,211,205]:[135,132,111]}
+  if(elev>.68){kind=4;col=elev>.79?[205,211,205]:[135,132,111]}
   else if(elev>.59){kind=3;col=[129,132,88]}
   else if(moist>.61&&elev<.59){kind=2;col=[62,105,61]}
   else if(moist>.52){kind=2;col=[82,123,67]}
@@ -30,78 +38,141 @@ function makeTerrain(){
   d[idx*4]=clamp(col[0]+grain+shade,0,255);d[idx*4+1]=clamp(col[1]+grain+shade,0,255);d[idx*4+2]=clamp(col[2]+grain+shade*.65,0,255);d[idx*4+3]=255;biome[idx]=kind;
  }
  c.putImageData(img,0,0);
- // Broad, soft terrain patches and stony escarpments — intentionally no rivers.
- c.globalAlpha=.12;
- for(let i=0;i<220;i++){const x=hash2(i,41)*WORLD_W,y=hash2(i+17,99)*WORLD_H,r=20+hash2(i,8)*60;c.fillStyle=i%3?"#d8c28c":"#314c34";c.beginPath();c.ellipse(x,y,r,r*.48,hash2(i,4)*3.14,0,Math.PI*2);c.fill()}
+ // Natural terrain transitions, dry gullies and clearings; no rivers or lakes.
+ c.globalAlpha=.13;
+ for(let i=0;i<260;i++){const x=hash2(i,41)*WORLD_W,y=hash2(i+17,99)*WORLD_H,rx=18+hash2(i,8)*62;c.fillStyle=i%3?"#d8c28c":"#314c34";c.beginPath();c.ellipse(x,y,rx,rx*.48,hash2(i,4)*3.14,0,Math.PI*2);c.fill()}
  c.globalAlpha=1;
  const deco:Deco[]=[];
  for(let y=3;y<WORLD_H-3;y+=2)for(let x=3;x<WORLD_W-3;x+=2){
   const b=biome[y*WORLD_W+x],h=hash2(x*1.7,y*2.1),v=hash2(x+71,y-33);
-  if(b===2){if(h<.62)deco.push({x:x+h*1.4,y:y+v,s:1.0+v*1.25,k:v>.52?K.OAK:K.PINE,v:h})}
-  else if(b===0){if(h<.025)deco.push({x:x+h,y:y+v,s:.8+v*.5,k:K.OAK,v});else if(h<.065)deco.push({x,y:y+v,s:.6+v*.5,k:K.BUSH,v})}
+  if(b===2){if(h<.66)deco.push({x:x+h*1.4,y:y+v,s:1.0+v*1.25,k:v>.52?K.OAK:K.PINE,v:h})}
+  else if(b===0){if(h<.03)deco.push({x:x+h,y:y+v,s:.8+v*.5,k:K.OAK,v});else if(h<.075)deco.push({x,y:y+v,s:.6+v*.5,k:K.BUSH,v})}
   else if(b===1){if(h<.2)deco.push({x,y:y+v,s:.7+v*.5,k:K.HILL,v})}
   else if(b===3){if(h<.36)deco.push({x,y:y+v,s:1.1+v*1.5,k:K.MOUNT,v})}
   else if(b===4){if(h<.55)deco.push({x,y:y+v,s:1.4+v*1.8,k:K.PEAK,v})}
  }
- // Bake small forest canopies into the terrain so the overview remains textured.
- for(let y=2;y<WORLD_H;y+=3)for(let x=2;x<WORLD_W;x+=3){const i=y*WORLD_W+x;if(biome[i]!==2)continue;const h=hash2(x+29,y-51);if(h>.68){c.fillStyle=h>.88?"#315a38":"#477044";c.beginPath();c.arc(x,y,1.1+h*1.6,0,Math.PI*2);c.fill();c.fillStyle="#7fa36a";c.beginPath();c.arc(x-.7,y-.8,.8,0,Math.PI*2);c.fill();}}
+ // Dense, soft forest canopy baked into the overview.
+ for(let y=2;y<WORLD_H;y+=3)for(let x=2;x<WORLD_W;x+=3){const i=y*WORLD_W+x;if(biome[i]!==2)continue;const h=hash2(x+29,y-51);if(h>.68){c.fillStyle=h>.88?"#315a38":"#477044";c.beginPath();c.arc(x,y,1.1+h*1.6,0,Math.PI*2);c.fill();c.fillStyle="#7fa36a";c.beginPath();c.arc(x-.7,y-.8,.8,0,Math.PI*2);c.fill()}}
  const grid=new Map<string,Deco[]>();
- for(const o of deco){const key=Math.floor(o.x/16)+","+Math.floor(o.y/16);const a=grid.get(key)??[];a.push(o);grid.set(key,a);}
- return{canvas,biome,deco,grid};
+ for(const o of deco){const key=Math.floor(o.x/16)+","+Math.floor(o.y/16),a=grid.get(key)??[];a.push(o);grid.set(key,a)}
+ return{canvas,deco,grid};
 }
-export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],center:Point,selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,mode:"world"|"region"|"auto"="auto",onRegion?:(x:number,y:number)=>void,onWorld?:()=>void){
+
+function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number,faction:string,t:number){
+ const p=factionPalettes[faction]??factionPalettes["siah-jamegan"]!;
+ const s=Math.max(5,size),small=s*.43;
+ c.save();
+ c.fillStyle="rgba(22,18,12,.28)";c.beginPath();c.ellipse(x,y+s*.12,s*1.22,s*.35,0,0,Math.PI*2);c.fill();
+ // Five individually shaped tents: central command tent plus four distinct outer tents.
+ const tent=(tx:number,ty:number,w:number,h:number,style:number,scale:number)=>{
+  const ww=w*scale,hh=h*scale;
+  c.fillStyle="rgba(0,0,0,.24)";c.beginPath();c.ellipse(tx,ty+1,ww*1.1,Math.max(1,ww*.2),0,0,Math.PI*2);c.fill();
+  c.fillStyle=p.cloth;c.beginPath();
+  if(style===0){c.moveTo(tx-ww,ty);c.lineTo(tx,ty-hh);c.lineTo(tx+ww,ty);c.closePath()}
+  else if(style===1){c.moveTo(tx-ww,ty);c.lineTo(tx-ww*.72,ty-hh*.72);c.lineTo(tx,ty-hh*1.12);c.lineTo(tx+ww*.78,ty-hh*.7);c.lineTo(tx+ww,ty);c.closePath()}
+  else if(style===2){c.moveTo(tx-ww,ty);c.lineTo(tx-ww*.55,ty-hh);c.lineTo(tx+ww*.55,ty-hh);c.lineTo(tx+ww,ty);c.closePath()}
+  else if(style===3){c.moveTo(tx-ww,ty);c.quadraticCurveTo(tx-ww*.5,ty-hh*1.2,tx,ty-hh);c.quadraticCurveTo(tx+ww*.5,ty-hh*1.2,tx+ww,ty);c.closePath()}
+  else{c.moveTo(tx-ww,ty);c.lineTo(tx-ww*.45,ty-hh*.65);c.lineTo(tx,ty-hh*1.18);c.lineTo(tx+ww*.45,ty-hh*.65);c.lineTo(tx+ww,ty);c.closePath()}
+  c.fill();c.fillStyle=p.dark;c.beginPath();c.moveTo(tx,ty-hh);c.lineTo(tx+ww,ty);c.lineTo(tx+ww*.18,ty);c.closePath();c.fill();
+  c.strokeStyle=p.trim;c.lineWidth=Math.max(.55,s*.035);c.beginPath();c.moveTo(tx,ty-hh*.82);c.lineTo(tx,ty);c.stroke();
+  c.fillStyle="#211a13";c.beginPath();c.moveTo(tx-ww*.2,ty);c.lineTo(tx,ty-hh*.42);c.lineTo(tx+ww*.2,ty);c.closePath();c.fill();
+  if(style===4){c.fillStyle=p.light;c.beginPath();c.arc(tx,ty-hh*1.15,Math.max(1,s*.045),0,Math.PI*2);c.fill()}
+ };
+ const k=s*.23;
+ tent(x,y,s*.35,s*.47,0,1.0);
+ tent(x-s*.62,y+s*.03,s*.29,s*.37,1,.92);
+ tent(x+s*.62,y+s*.03,s*.29,s*.38,2,.92);
+ tent(x-s*.34,y-s*.48,s*.27,s*.34,3,.88);
+ tent(x+s*.35,y-s*.48,s*.28,s*.36,4,.88);
+ // faction pennant and a small shared fire pit
+ c.strokeStyle="#493522";c.lineWidth=Math.max(.7,s*.045);c.beginPath();c.moveTo(x,y-s*.52);c.lineTo(x,y-s*1.05);c.stroke();
+ c.fillStyle=p.banner;c.beginPath();c.moveTo(x,y-s*1.04);c.lineTo(x+s*.36,y-s*.94+Math.sin(t*2.8)*s*.025);c.lineTo(x,y-s*.81);c.closePath();c.fill();
+ c.fillStyle="#5c4128";c.beginPath();c.ellipse(x,y+s*.19,s*.15,s*.055,0,0,Math.PI*2);c.fill();
+ c.fillStyle="rgba(255,154,58,.85)";c.beginPath();c.moveTo(x-s*.06,y+s*.18);c.quadraticCurveTo(x,y-s*.02,x+s*.06,y+s*.18);c.fill();
+ c.restore();
+}
+
+function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,s:number,color:string,t:number,level:number){
+ drawCastle(c,x,y,Math.max(15,s),color,t,0,level);
+}
+
+export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],center:Point,selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,_mode:"world"|"region"|"auto"="world",_onRegion?:(x:number,y:number)=>void,_onWorld?:()=>void){
  host.style.position="relative";host.style.overflow="hidden";host.style.touchAction="none";
- let canvas=host.querySelector<HTMLCanvasElement>("canvas.rise-map-canvas");if(!canvas){host.replaceChildren();canvas=document.createElement("canvas");canvas.className="rise-map-canvas";host.appendChild(canvas)}
+ let canvas=host.querySelector<HTMLCanvasElement>("canvas.rise-map-canvas");
+ if(!canvas){host.replaceChildren();canvas=document.createElement("canvas");canvas.className="rise-map-canvas";host.appendChild(canvas)}
  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("مرورگر از Canvas 2D پشتیبانی نمی‌کند");
- const terrain=cachedTerrain??(cachedTerrain=makeTerrain()),worldMode=mode==="world"||(mode==="auto"&&tiles.length>30);
- let zoom=1,offset={x:0,y:0},dragging=false,moved=false,last={x:0,y:0},disposed=false,raf=0,t=0,currentSelection=selected,pointers=new Map<number,{x:number;y:number}>(),pinchDistance=0;
- const tools=document.createElement("div");tools.className="map-tools";tools.innerHTML='<div class="map-mode-actions"><button type="button" data-map-region="true">نمای منطقه</button><button type="button" data-map-world="true">کل جهان</button></div><div class="map-tools-group"><button type="button" data-map-zoom="in">＋</button><button type="button" data-map-zoom="out">−</button></div><button type="button" data-map-center="true">⌖ <span>مرکز قلعه</span></button><span class="map-hint">حرکت: کشیدن نقشه • بزرگ‌نمایی: دو انگشت یا دکمه‌ها</span>';
- tools.querySelector<HTMLButtonElement>("[data-map-region]")!.hidden=!worldMode;tools.querySelector<HTMLButtonElement>("[data-map-world]")!.hidden=worldMode;host.querySelector(".map-tools")?.remove();host.appendChild(tools);
- tools.querySelector("[data-map-region]")!.addEventListener("click",()=>onRegion?.(selected?.x??center.x,selected?.y??center.y));
- tools.querySelector("[data-map-world]")!.addEventListener("click",()=>onWorld?.());
- tools.querySelector('[data-map-zoom="in"]')!.addEventListener("click",()=>{zoom=clamp(zoom*1.25,.25,12)});
- tools.querySelector('[data-map-zoom="out"]')!.addEventListener("click",()=>{zoom=clamp(zoom/1.25,.25,12)});
- tools.querySelector("[data-map-center]")!.addEventListener("click",()=>{zoom=1;offset={x:0,y:0}});
+ const terrain=cachedTerrain??(cachedTerrain=makeTerrain());
+ let zoom=1,cam={x:center.x,y:center.y},dragging=false,moved=false,last={x:0,y:0},disposed=false,raf=0,t=0,currentSelection=selected;
+ const pointers=new Map<number,{x:number;y:number}>();let pinchDistance=0,pinchMid={x:0,y:0};
+ const tools=document.createElement("div");tools.className="map-tools";
+ tools.innerHTML='<div class="map-tools-group"><button type="button" data-map-zoom="in" aria-label="بزرگ‌نمایی">＋</button><button type="button" data-map-zoom="out" aria-label="کوچک‌نمایی">−</button></div><div class="map-tools-group map-tools-world"><button type="button" data-map-world="true">نمای کل جهان</button><button type="button" data-map-center="true">⌖ قلعه من</button></div><span class="map-hint">کشیدن نقشه • زوم پیوسته با دو انگشت</span>';
+ host.querySelector(".map-tools")?.remove();host.appendChild(tools);
+ const minZoom=(w:number,h:number)=>Math.min(w/WORLD_W,h/WORLD_H)/WORLD_TILE_PX*.96;
+ const maxZoom=3;
  const resize=()=>{const r=host.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2);canvas!.width=Math.max(1,Math.round(r.width*d));canvas!.height=Math.max(1,Math.round(r.height*d));canvas!.style.width="100%";canvas!.style.height="100%"};
  const observer=new ResizeObserver(resize);observer.observe(host);resize();
- const worldTransform=(w:number,h:number)=>{const fit=Math.min(w/WORLD_W,h/WORLD_H),s=fit*zoom,ox=(w-WORLD_W*s)/2+offset.x,oy=(h-WORLD_H*s)/2+offset.y;return{s,ox,oy}};
- const regionProject=(gx:number,gy:number,cell:number,w:number,h:number)=>({x:w/2+offset.x+(gx-12)*cell*.92-(gy-12)*cell*.92,y:h/2+offset.y+(gx-12)*cell*.48+(gy-12)*cell*.48});
- const draw=(time:number)=>{if(disposed)return;t=time/1000;const d=Math.min(window.devicePixelRatio||1,2),w=canvas!.width/d,h=canvas!.height/d;ctx!.setTransform(d,0,0,d,0,0);ctx!.clearRect(0,0,w,h);
+ const scale=()=>WORLD_TILE_PX*zoom;
+ const transform=(w:number,h:number)=>{const s=scale();return{s,ox:w/2-cam.x*s,oy:h/2-cam.y*s}};
+ const fitWorld=()=>{const w=canvas!.clientWidth,h=canvas!.clientHeight;zoom=minZoom(w,h);cam={x:WORLD_W/2,y:WORLD_H/2}};
+ const clampCamera=(w:number,h:number)=>{const s=scale(),hw=w/(2*s),hh=h/(2*s);cam.x=hw>=WORLD_W/2?WORLD_W/2:clamp(cam.x,hw,WORLD_W-hw);cam.y=hh>=WORLD_H/2?WORLD_H/2:clamp(cam.y,hh,WORLD_H-hh)};
+ tools.querySelector('[data-map-zoom="in"]')!.addEventListener("click",()=>{zoom=clamp(zoom*1.25,minZoom(canvas!.clientWidth,canvas!.clientHeight),maxZoom)});
+ tools.querySelector('[data-map-zoom="out"]')!.addEventListener("click",()=>{zoom=clamp(zoom/1.25,minZoom(canvas!.clientWidth,canvas!.clientHeight),maxZoom)});
+ tools.querySelector("[data-map-world]")!.addEventListener("click",fitWorld);
+ tools.querySelector("[data-map-center]")!.addEventListener("click",()=>{zoom=1;cam={x:center.x,y:center.y}});
+ const draw=(time:number)=>{
+  if(disposed)return;t=time/1000;
+  const d=Math.min(window.devicePixelRatio||1,2),w=canvas!.width/d,h=canvas!.height/d;
+  ctx!.setTransform(d,0,0,d,0,0);ctx!.clearRect(0,0,w,h);
   const bg=ctx!.createLinearGradient(0,0,w,h);bg.addColorStop(0,"#506d49");bg.addColorStop(.55,"#8a9560");bg.addColorStop(1,"#394f3b");ctx!.fillStyle=bg;ctx!.fillRect(0,0,w,h);
-  if(worldMode){
-   const tr=worldTransform(w,h),{s,ox,oy}=tr;ctx!.save();ctx!.translate(ox,oy);ctx!.scale(s,s);
-   ctx!.imageSmoothingEnabled=true;ctx!.imageSmoothingQuality="high";ctx!.drawImage(terrain.canvas,0,0);
-   const vx0=clamp(-ox/s,0,WORLD_W),vy0=clamp(-oy/s,0,WORLD_H),vx1=clamp((w-ox)/s,0,WORLD_W),vy1=clamp((h-oy)/s,0,WORLD_H);
-   const vis:Deco[]=[];
-   if(s>.62){for(let gy=Math.max(0,Math.floor(vy0/16));gy<=Math.min(34,Math.floor(vy1/16));gy++)for(let gx=Math.max(0,Math.floor(vx0/16));gx<=Math.min(49,Math.floor(vx1/16));gx++){const bucket=terrain.grid.get(gx+","+gy);if(bucket)for(const o of bucket)if(o.x>=vx0-3&&o.x<=vx1+3&&o.y>=vy0-4&&o.y<=vy1+4)vis.push(o)}}
-   vis.sort((a,b)=>a.y-b.y);
-   for(const o of vis){const px=o.x,py=o.y,sz=o.s;if(o.k===K.PINE)drawPine(ctx!,px,py,sz,o.v);else if(o.k===K.OAK)drawOak(ctx!,px,py,sz,o.v);else if(o.k===K.BUSH)drawBush(ctx!,px,py,sz,o.v);else if(o.k===K.HILL)drawHill(ctx!,px,py,sz,o.v);else drawMountain(ctx!,px,py,sz,o.k===K.PEAK,o.v)}
-   // Dirt tracks are subtle paths, not rivers.
-   ctx!.strokeStyle="#b99b6d88";ctx!.lineWidth=1.8;ctx!.beginPath();ctx!.moveTo(35,470);ctx!.bezierCurveTo(180,410,250,475,370,350);ctx!.bezierCurveTo(480,260,590,340,760,95);ctx!.stroke();
-   for(const tile of tiles){const own=tile.kind==="player"&&tile.x===center.x&&tile.y===center.y,col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e",size=tile.kind==="npc"?1.5:2.4;
-    ctx!.save();ctx!.globalAlpha=.9;ctx!.fillStyle=col;ctx!.strokeStyle="#171b17";ctx!.lineWidth=.45;ctx!.beginPath();ctx!.arc(tile.x,tile.y,size,0,Math.PI*2);ctx!.fill();ctx!.stroke();ctx!.restore();
-    if(s>1.15){const castleSize=Math.max(12,Math.min(26,18*s));drawCastle(ctx!,tile.x,tile.y,castleSize,col,t,0,tile.level??0);if(s>.9){ctx!.font="bold "+Math.max(4.5,9/s)+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.fillText((tile.owner_name??tile.name).slice(0,16),tile.x,tile.y+castleSize*.85)}}else{const r=Math.max(2.2,3.8/s);ctx!.save();ctx!.fillStyle=col;ctx!.strokeStyle="#1b211a";ctx!.lineWidth=.8/s;if(tile.kind==="camp"){ctx!.beginPath();ctx!.moveTo(tile.x,tile.y-r*1.35);ctx!.lineTo(tile.x+r*1.25,tile.y+r*.7);ctx!.lineTo(tile.x-r*1.25,tile.y+r*.7);ctx!.closePath();ctx!.fill();ctx!.stroke();ctx!.strokeStyle="#f1dfbd";ctx!.beginPath();ctx!.moveTo(tile.x,tile.y-r*1.25);ctx!.lineTo(tile.x,tile.y+r*.65);ctx!.stroke()}else{ctx!.fillRect(tile.x-r,tile.y-r*.35,r*2,r*1.1);for(const dx of [-.8,0,.8]){ctx!.fillRect(tile.x+dx*r-r*.22,tile.y-r*1.05,r*.44,r*.75);ctx!.beginPath();ctx!.moveTo(tile.x+dx*r-r*.3,tile.y-r*1.05);ctx!.lineTo(tile.x+dx*r,tile.y-r*1.55);ctx!.lineTo(tile.x+dx*r+r*.3,tile.y-r*1.05);ctx!.closePath();ctx!.fill()}ctx!.fillStyle="#e9dfc7";ctx!.fillRect(tile.x-r*.14,tile.y+r*.05,r*.28,r*.7)}ctx!.restore()} 
-    if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=1.1/s;ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(4,6/s),0,Math.PI*2);ctx!.stroke()}
-   }
-   if(s<.6){for(const [i,key] of ["siah-jamegan","daylamian","espahbadan","ziyarid","bavandid"].entries()){const x=WORLD_W/2+Math.cos(i*Math.PI*2/5-Math.PI/2)*WORLD_W*.31,y=WORLD_H/2+Math.sin(i*Math.PI*2/5-Math.PI/2)*WORLD_H*.31;ctx!.font="bold 12px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.lineWidth=3;ctx!.strokeStyle="#18251c99";ctx!.strokeText(factionNames[key]??key,x,y);ctx!.fillStyle=factionColors[key]??"#8c9b77";ctx!.fillText(factionNames[key]??key,x,y)}}
-   ctx!.restore();
-  }else{
-   const cell=Math.min(w/27,h/27)*zoom,project=(gx:number,gy:number)=>regionProject(gx,gy,cell,w,h);
-   for(let gy=0;gy<25;gy++)for(let gx=0;gx<25;gx++){const wx=center.x+gx-12,wy=center.y+gy-12,p=project(gx,gy),n=hash2(wx,wy),m=hash2(wx+83,wy-31),rw=cell*.9,rh=cell*.52;ctx!.fillStyle=m>.94?"#8b8875":n>.72?"#587448":n<.13?"#a18c61":"#84945a";ctx!.beginPath();ctx!.moveTo(p.x,p.y-rh);ctx!.lineTo(p.x+rw,p.y);ctx!.lineTo(p.x,p.y+rh);ctx!.lineTo(p.x-rw,p.y);ctx!.closePath();ctx!.fill();ctx!.strokeStyle="#e1d3a055";ctx!.lineWidth=1;ctx!.stroke();if(m>.83){ctx!.fillStyle="#355b38";ctx!.beginPath();ctx!.arc(p.x,p.y-2,cell*.12,0,Math.PI*2);ctx!.fill()}}
-   for(const tile of [...tiles].sort((a,b)=>a.x+a.y-b.x-b.y)){const gx=tile.x-center.x+12,gy=tile.y-center.y+12;if(gx<0||gx>=25||gy<0||gy>=25)continue;const p=project(gx,gy),own=tile.x===center.x&&tile.y===center.y,col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e";
-    drawCastle(ctx!,p.x,p.y,Math.max(16,cell*.72),col,t,0,tile.level??0);if(tile.owner_name||tile.kind==="npc"){ctx!.fillStyle="#fff0cf";ctx!.font="bold 10px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillText((tile.owner_name??factionNames[tile.faction??""]??tile.name).slice(0,14),p.x,p.y+cell*.8)}
-    if(own||currentSelection?.x===tile.x&&currentSelection?.y===tile.y){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=3;ctx!.beginPath();ctx!.arc(p.x,p.y,cell*.8,0,Math.PI*2);ctx!.stroke()}
+  clampCamera(w,h);
+  const tr=transform(w,h),{s,ox,oy}=tr;
+  const vx0=clamp(-ox/s,0,WORLD_W),vy0=clamp(-oy/s,0,WORLD_H),vx1=clamp((w-ox)/s,0,WORLD_W),vy1=clamp((h-oy)/s,0,WORLD_H);
+  ctx!.save();ctx!.translate(ox,oy);ctx!.scale(s,s);
+  ctx!.imageSmoothingEnabled=true;ctx!.imageSmoothingQuality="high";ctx!.drawImage(terrain.canvas,0,0);
+  // Only draw detailed scenery in the visible area; the cached ground remains crisp when zoomed out.
+  if(s>.18){
+   const visible:Deco[]=[];
+   for(let gy=Math.max(0,Math.floor(vy0/16));gy<=Math.min(34,Math.floor(vy1/16));gy++)
+    for(let gx=Math.max(0,Math.floor(vx0/16));gx<=Math.min(49,Math.floor(vx1/16));gx++){
+     const bucket=terrain.grid.get(gx+","+gy);if(bucket)for(const o of bucket)if(o.x>=vx0-3&&o.x<=vx1+3&&o.y>=vy0-4&&o.y<=vy1+4)visible.push(o)
+    }
+   visible.sort((a,b)=>a.y-b.y);
+   for(const o of visible){if(o.k===K.PINE)drawPine(ctx!,o.x,o.y,o.s,o.v);else if(o.k===K.OAK)drawOak(ctx!,o.x,o.y,o.s,o.v);else if(o.k===K.BUSH)drawBush(ctx!,o.x,o.y,o.s,o.v);else if(o.k===K.HILL)drawHill(ctx!,o.x,o.y,o.s,o.v);else drawMountain(ctx!,o.x,o.y,o.s,o.k===K.PEAK,o.v)}
+  }
+  // Old top-down world-map feel: broad paths, territory hints and hand-drawn terrain.
+  ctx!.strokeStyle="#b99b6d88";ctx!.lineWidth=1.5;ctx!.beginPath();ctx!.moveTo(35,470);ctx!.bezierCurveTo(180,410,250,475,370,350);ctx!.bezierCurveTo(480,260,590,340,760,95);ctx!.stroke();
+  if(s<3.2){
+   for(const [i,key] of ["siah-jamegan","daylamian","espahbadan","ziyarid","bavandid"].entries()){
+    const x=WORLD_W/2+Math.cos(i*Math.PI*2/5-Math.PI/2)*WORLD_W*.31,y=WORLD_H/2+Math.sin(i*Math.PI*2/5-Math.PI/2)*WORLD_H*.31;
+    ctx!.font="bold "+Math.max(7,Math.min(15,12/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.lineWidth=3;ctx!.strokeStyle="#18251c99";ctx!.strokeText(factionNames[key]??key,x,y);ctx!.fillStyle=factionColors[key]??"#8c9b77";ctx!.fillText(factionNames[key]??key,x,y)
    }
   }
+  for(const tile of tiles){
+   const own=tile.kind==="player"&&tile.x===center.x&&tile.y===center.y;
+   const col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e";
+   if(tile.kind==="npc"){
+    const size=Math.max(3.2,Math.min(13,1.7+s*.22));
+    drawTribalCamp(ctx!,tile.x,tile.y,size,tile.faction??"",t);
+    if(s>.85){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=tile.name||factionNames[tile.faction??""]||"قبیله";ctx!.strokeText(label,tile.x,tile.y+size*.62);ctx!.fillText(label,tile.x,tile.y+size*.62)}
+   }else if(tile.kind==="camp"){
+    const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"",t);
+   }else{
+    drawPlayerMarker(ctx!,tile.x,tile.y,Math.max(8,Math.min(24,s*1.35)),col,t,tile.level??0);
+    if(s>.7){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=(tile.owner_name??tile.name).slice(0,16);ctx!.strokeText(label,tile.x,tile.y+Math.max(8,s*.85));ctx!.fillText(label,tile.x,tile.y+Math.max(8,s*.85))}
+   }
+   if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.6,1.1/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(4,6/s),0,Math.PI*2);ctx!.stroke()}
+   if(currentSelection?.x===tile.x&&currentSelection?.y===tile.y){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.8,2/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(5,9/s),0,Math.PI*2);ctx!.stroke()}
+  }
+  ctx!.restore();
   const vignette=ctx!.createRadialGradient(w/2,h/2,Math.min(w,h)*.35,w/2,h/2,Math.max(w,h)*.8);vignette.addColorStop(0,"#00000000");vignette.addColorStop(1,"#101a1690");ctx!.fillStyle=vignette;ctx!.fillRect(0,0,w,h);
   raf=requestAnimationFrame(draw);
  };
- const toWorld=(clientX:number,clientY:number)=>{const r=canvas!.getBoundingClientRect(),w=r.width,h=r.height,x=clientX-r.left,y=clientY-r.top;if(worldMode){const d=worldTransform(w,h),wx=(x-d.ox)/d.s,wy=(y-d.oy)/d.s;return{x:wx,y:wy}}const cell=Math.min(w/27,h/27)*zoom,px=x-w/2-offset.x,py=y-h/2-offset.y,a=px/(cell*.92),b=py/(cell*.48);return{x:center.x+(a+b)/2,y:center.y+(b-a)/2}};
- const down=(e:PointerEvent)=>{canvas!.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const p=[...pointers.values()];pinchDistance=Math.hypot(p[0]!.x-p[1]!.x,p[0]!.y-p[1]!.y);dragging=false;moved=true;return}dragging=true;moved=false;last={x:e.clientX,y:e.clientY}};
- const move=(e:PointerEvent)=>{if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size>=2){const p=[...pointers.values()],dist=Math.hypot(p[0]!.x-p[1]!.x,p[0]!.y-p[1]!.y);if(pinchDistance>0)zoom=clamp(zoom*dist/pinchDistance,.25,12);pinchDistance=dist;moved=true;return}if(!dragging)return;const dx=e.clientX-last.x,dy=e.clientY-last.y;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;if(moved){offset.x+=dx;offset.y+=dy}last={x:e.clientX,y:e.clientY}};
- const up=(e:PointerEvent)=>{const wasPinching=pointers.size>=2;pointers.delete(e.pointerId);if(pointers.size<2)pinchDistance=0;if(wasPinching){dragging=false;moved=true;return}if(!dragging)return;dragging=false;if(!moved){const p=toWorld(e.clientX,e.clientY);let best:MapTile|null=null,dist=Infinity;for(const tile of tiles){const dd=Math.hypot(tile.x-p.x,tile.y-p.y);if(dd<dist){dist=dd;best=tile}}const threshold=worldMode?Math.max(5,14/(Math.min(canvas!.clientWidth/WORLD_W,canvas!.clientHeight/WORLD_H)*zoom)):1.8;if(best&&dist<threshold){currentSelection=best;onSelect(best)}else if(worldMode)onEmpty(clamp(Math.floor(p.x),0,WORLD_W-1),clamp(Math.floor(p.y),0,WORLD_H-1));else onEmpty(Math.round(p.x),Math.round(p.y))}};
- const wheel=(e:WheelEvent)=>{e.preventDefault();zoom=clamp(zoom*(e.deltaY<0?1.12:.89),.25,12)};
+ const toWorld=(clientX:number,clientY:number)=>{const r=canvas!.getBoundingClientRect(),x=clientX-r.left,y=clientY-r.top,s=scale();return{x:(x-canvas!.clientWidth/2)/s+cam.x,y:(y-canvas!.clientHeight/2)/s+cam.y}};
+ const down=(e:PointerEvent)=>{canvas!.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===2){const p=[...pointers.values()];pinchDistance=Math.hypot(p[0]!.x-p[1]!.x,p[0]!.y-p[1]!.y);pinchMid={x:(p[0]!.x+p[1]!.x)/2,y:(p[0]!.y+p[1]!.y)/2};dragging=false;moved=true;return}dragging=true;moved=false;last={x:e.clientX,y:e.clientY}};
+ const move=(e:PointerEvent)=>{if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size>=2){const p=[...pointers.values()],dist=Math.hypot(p[0]!.x-p[1]!.x,p[0]!.y-p[1]!.y),mid={x:(p[0]!.x+p[1]!.x)/2,y:(p[0]!.y+p[1]!.y)/2};if(pinchDistance>0){const ratio=dist/pinchDistance,oldScale=scale(),r=canvas!.getBoundingClientRect(),mx=pinchMid.x-r.left,my=pinchMid.y-r.top,anchor={x:(mx-canvas!.clientWidth/2)/oldScale+cam.x,y:(my-canvas!.clientHeight/2)/oldScale+cam.y};zoom=clamp(zoom*ratio,minZoom(canvas!.clientWidth,canvas!.clientHeight),maxZoom);const ns=scale();cam.x=anchor.x-(mx-canvas!.clientWidth/2)/ns;cam.y=anchor.y-(my-canvas!.clientHeight/2)/ns;cam.x-=(mid.x-pinchMid.x)/ns;cam.y-=(mid.y-pinchMid.y)/ns}pinchDistance=dist;pinchMid=mid;moved=true;return}if(!dragging)return;const dx=e.clientX-last.x,dy=e.clientY-last.y;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;if(moved){cam.x-=dx/scale();cam.y-=dy/scale()}last={x:e.clientX,y:e.clientY}};
+ const up=(e:PointerEvent)=>{const wasPinching=pointers.size>=2;pointers.delete(e.pointerId);if(pointers.size<2)pinchDistance=0;if(wasPinching){dragging=false;moved=true;return}if(!dragging)return;dragging=false;if(!moved){const p=toWorld(e.clientX,e.clientY);let best:MapTile|null=null,dist=Infinity;for(const tile of tiles){const dd=Math.hypot(tile.x-p.x,tile.y-p.y);if(dd<dist){dist=dd;best=tile}}const threshold=Math.max(1.2,12/scale());if(best&&dist<threshold){currentSelection=best;onSelect(best)}else onEmpty(clamp(Math.floor(p.x),0,WORLD_W-1),clamp(Math.floor(p.y),0,WORLD_H-1))}};
+ const wheel=(e:WheelEvent)=>{e.preventDefault();const r=canvas!.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,old=scale(),anchor={x:(mx-canvas!.clientWidth/2)/old+cam.x,y:(my-canvas!.clientHeight/2)/old+cam.y};zoom=clamp(zoom*(e.deltaY<0?1.12:.89),minZoom(canvas!.clientWidth,canvas!.clientHeight),maxZoom);const ns=scale();cam.x=anchor.x-(mx-canvas!.clientWidth/2)/ns;cam.y=anchor.y-(my-canvas!.clientHeight/2)/ns};
  canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",up);canvas.addEventListener("wheel",wheel,{passive:false});
- const animate=(time:number)=>{draw(time)};raf=requestAnimationFrame(animate);
+ raf=requestAnimationFrame(draw);
  return()=>{disposed=true;cancelAnimationFrame(raf);observer.disconnect();canvas?.removeEventListener("pointerdown",down);canvas?.removeEventListener("pointermove",move);canvas?.removeEventListener("pointerup",up);canvas?.removeEventListener("pointercancel",up);canvas?.removeEventListener("wheel",wheel);tools.remove()};
 }
