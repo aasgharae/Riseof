@@ -244,6 +244,7 @@ function origin(){const k=detailCamp&&S.camps.find(x=>x.id===detailCamp);return 
 function dist(t){const o=origin();return Math.hypot(t.x-o.x,t.y-o.y);}
 function legSpeed(cmd){const o=origin();return o.camp&&!o.camp.field?campSpeed(S,o.camp.cmd):marchSpeed()*(1+(cmdFx(S,cmd).speed||0));}
 function eta(t){return Math.ceil(dist(t)/legSpeed(selCmd));}
+function pvpEta(t){const o=origin(),speed=.12*(1+(cmdFx(S,selCmd).speed||0));return Math.max(45,Math.ceil(Math.hypot(Number(t.x)-o.x,Number(t.y)-o.y)/Math.max(.001,speed)));}
 const intelOf=t=>getIntel(S,t.id,Date.now(),homeFx(S,'spy'));
 const powTxt=t=>intelOf(t)?'⚔'+fmt(t.power):'⚔≈'+fmt(estPower(t))+' ؟';
 function updBadges(){
@@ -643,7 +644,7 @@ window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
-  const menuEta=t.isRealPlayer?'فوری':(mapMenuPath?.ok?Math.ceil(mapMenuPath.cost/legSpeed(selCmd)):'—');
+  const menuEta=t.isRealPlayer?formatDuration(pvpEta(t)):(mapMenuPath?.ok?formatDuration(Math.ceil(mapMenuPath.cost/legSpeed(selCmd))):'—');
   B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+(t.isRealPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
     +'<div class="q">⚔ پاور '+powTxt(t)+' • 📏'+Math.round(dist(t))+' • ⏱'+menuEta+'ث</div></div>'
     +'<div class="map-actions">'
@@ -1100,7 +1101,7 @@ if(cur==='detail'||cur==='campSetup'){
     const def=t.power+(t.wall||0)*15;
     h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+(t.isRealPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
       +'<div class="q">'+(site?SITE_KINDS[t.kind].note:(t.factionName||''))+' • ⚔ پاور دفاع: '+(it?fmt(def)+(t.wall?' (🧱 دیوار Lv'+t.wall+')':''):'<b>≈'+fmt(estPower(t))+'</b> (تخمینی)')+'</div>'
-      +'<div class="q">📏 فاصله: '+Math.round(dist(t))+(t.isRealPlayer?' • ⚔️ نبرد فوری آزمایشی':' • ⏱ رسیدن: '+formatDuration(eta(t)))+'</div>'
+      +'<div class="q">📏 فاصله: '+Math.round(dist(t))+(t.isRealPlayer?' • ⏱ رسیدن: '+formatDuration(pvpEta(t)):' • ⏱ رسیدن: '+formatDuration(eta(t)))+'</div>'
       +'<div class="q">💰 غنیمت: '+(it?costStr(site?t.loot:Object.fromEntries(Object.entries(t.loot||{}).filter(([k])=>k!=='gold'))):'❓ ناشناخته')+'</div>'
       +'<div class="q">🛡 گارد: '+(it?Object.entries(t.garrison||{}).map(([k,v])=>TROOPS[k].icon+fmt(v)).join(' ')+' • 🕵️ '+fmt(it.spies)+' جاسوس':'❓ ناشناخته — جاسوسی کن')+'</div>';
     if(it){const best=bestCounters(t.garrison||{});
@@ -1108,7 +1109,7 @@ if(cur==='detail'||cur==='campSetup'){
       if(site&&it.aura!==null)h+='<div class="q">🔮 هاله‌ی آیتم: '+(it.aura?'<b style="color:var(--gold)">احتمالاً نشان ارتقا دارد ✨</b>':'احتمالاً ندارد')+' (دقت '+(spyB>=0.9?'۱۰۰':'۶۰')+'٪)</div>';
       h+='<div class="q" style="color:var(--dim)">🕵️ اطلاعات '+Math.floor((now-S.intel[t.id].t)/60000)+' دقیقه پیش — پس از ۱۰ دقیقه منقضی می‌شود</div>';}
     h+='</div>';
-    if(t.isRealPlayer)h+='<div class="card">⚔️ نبرد آزمایشی بازیکن‌به‌بازیکن فعال است. نتیجه و تلفات در سرور ثبت می‌شود؛ حمله فوری است و فعلاً غنیمت یا تصرف قلعه ندارد.</div>';
+    if(t.isRealPlayer)h+='<div class="card">⚔️ لشکرکشی آزمایشی بازیکن‌به‌بازیکن فعال است. نیروها با زمان حرکت به مقصد می‌رسند؛ نتیجه و تلفات در سرور ثبت می‌شود. فعلاً غنیمت یا تصرف قلعه ندارد.</div>';
     if(!t.isRealPlayer)h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
       +'<div class="q">اگر جاسوس‌های دشمن بیشتر یا قوی‌تر باشند، جاسوسی لو می‌رود و جاسوس‌هایت کشته می‌شوند. هزینه: ⚡'+ENERGY.spy+'</div>'
       +'<div class="row"><input class="qin" type="number" min="1" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
@@ -1133,7 +1134,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<input type="number" min="0" max="'+S.troops[tid]+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
       +'<button class="btn sm ghost" onclick="selMax(\''+tid+'\')">MAX</button></div>';}).join('');
     h+='<div class="card"><div id="selTotals"></div>'
-      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'⚔️ حمله آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
+      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'🚩 لشکرکشی آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
   B.innerHTML=h;updateDetailTotals();return;}
 if(cur==='cmd'){
   const c=ensureCmd(S),lv=S.buildings.find(b=>b.type==='keep')?.level||1,busy=busyCmds(S),nextTok=TOKEN_LEVELS.find(L=>!c.granted.includes(L));
