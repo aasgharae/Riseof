@@ -105,3 +105,18 @@ wrangler deploy --env preview
 ## مواردی که هنوز برای جایگزینی کامل نسخه قدیمی باید تکمیل شوند
 
 موتور لشکرکشی و بازگشت نیرو، نبرد PvP/NPC و گزارش‌های نبرد، جاسوسی، غارت گنج و غار، بیمارستان و درمان، کمپ و کمین، حمله‌های NPC، لیدربورد هفتگی/فصلی کامل، مأموریت‌های روزانه و هفتگی و دستاوردها، خرید و انتقال کامل آیتم‌های فصلی، نمایش گرافیکی کامل نقشه و قلعه، و آزمون‌های end-to-end روی Cloudflare/Neon هنوز نیاز به پیاده‌سازی دارند. هیچ‌کدام از این قابلیت‌ها را نباید صرفاً به‌خاطر وجود جدول یا دکمه، تکمیل‌شده فرض کرد.
+
+## استقرار مستقل نسخهٔ preview با GitHub Actions
+
+تمام مراحل فقط از شاخهٔ `rebuild-v2` اجرا می‌شوند و Worker قدیمی `rise-online-api` را تغییر نمی‌دهند.
+
+1. در GitHub → Settings → Secrets and variables → Actions، این Repository secrets را بساز:
+   - `CLOUDFLARE_API_TOKEN`: توکن Cloudflare با دسترسی لازم برای Workers و در صورت استفاده از Pages، Cloudflare Pages.
+   - `CLOUDFLARE_ACCOUNT_ID`: شناسه حساب Cloudflare.
+   - `V2_DATABASE_URL`: اتصال دیتابیس Neon مستقل و خالی v2؛ این مقدار فقط برای اجرای migrationها در GitHub Actions است.
+2. از Actions، ورک‌فلو `Prepare isolated RISE v2 database` را فقط یک‌بار اجرا کن. این workflow اگر دیتابیس حتی یک جدول عمومی داشته باشد متوقف می‌شود؛ دیتابیس قدیمی را به آن معرفی نکن.
+3. در Cloudflare Worker با نام `rise-online-api-v2-preview`، secretهای `DATABASE_URL`، `BOT_TOKEN`، `TELEGRAM_WEBHOOK_SECRET`، `OWNER_TELEGRAM_ID` و `TELEGRAM_WEBAPP_URL` را تنظیم کن. `DATABASE_URL` باید به همان دیتابیس مستقل v2 اشاره کند. توکن ربات را تا پایان آزمون به ربات زندهٔ نسخه قدیمی متصل نکن.
+4. در Actions، ورک‌فلو `Deploy RISE v2 preview` را اجرا کن. برای انتشار فقط Worker، ورودی‌های Pages را خالی بگذار. برای انتشار رابط وب، ابتدا یک پروژهٔ Cloudflare Pages مستقل بساز، سپس نام پروژه و URL عمومی Worker preview را در ورودی‌های `pages_project` و `api_base_url` بده.
+5. پس از انتشار، آدرس Worker و Pages را بررسی و ورود تلگرام و عملیات را end-to-end آزمایش کن. ثبت webhook ربات و تغییر دکمهٔ ربات قدیمی، مرحلهٔ جداگانه و فقط پس از تأیید صریح مالک است.
+
+**هشدار:** workflow قدیمی `Deploy RISE online Worker` همچنان نسخهٔ `cloudflare-foundation` را deploy می‌کند؛ برای v2 آن را اجرا نکن.
