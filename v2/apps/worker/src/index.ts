@@ -258,6 +258,31 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     ORDER BY d.damage DESC,sm.joined_at,sm.id LIMIT 100`;
    return json({players:rows});
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/world-map"){
+   const memberships=await sql`SELECT sm.id,sm.world_id,sm.season_id FROM season_memberships sm
+    JOIN worlds w ON w.id=sm.world_id JOIN seasons s ON s.id=sm.season_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const m=memberships[0];
+   const rows=await sql`SELECT 'player'::text AS kind,c.x,c.y,sm.display_name AS name,
+     sm.id AS membership_id,c.castle_skin_code AS skin,NULL::text AS faction,NULL::integer AS level,
+     NULL::uuid AS owner_membership_id,NULL::text AS owner_name,NULL::timestamptz AS capture_lock_until
+    FROM castles c JOIN season_memberships sm ON sm.id=c.membership_id
+    WHERE c.world_id=${m.world_id}::uuid AND c.season_id=${m.season_id}::uuid
+    UNION ALL
+    SELECT 'npc'::text,n.x,n.y,n.name,NULL::uuid,NULL::text,n.faction_code,n.level,
+     n.owner_membership_id,owner.display_name AS owner_name,n.capture_lock_until
+    FROM npc_settlements n LEFT JOIN season_memberships owner ON owner.id=n.owner_membership_id
+    WHERE n.world_id=${m.world_id}::uuid AND n.season_id=${m.season_id}::uuid
+    UNION ALL
+    SELECT 'camp'::text,sc.x,sc.y,'اردوگاه • '||owner.display_name,sc.membership_id,NULL::text,NULL::text,NULL::integer,
+     sc.membership_id,owner.display_name,sc.expires_at
+    FROM seasonal_camps sc JOIN season_memberships owner ON owner.id=sc.membership_id
+    WHERE sc.world_id=${m.world_id}::uuid AND sc.season_id=${m.season_id}::uuid
+    ORDER BY y,x LIMIT 10000`;
+   const own=await sql`SELECT x,y FROM castles WHERE membership_id=${m.id}::uuid`;
+   return json({width:800,height:560,own:own[0]??null,tiles:rows});
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/map"){
    const x=Math.max(0,Math.min(799,Number(url.searchParams.get("x")??400)||400));
    const y=Math.max(0,Math.min(559,Number(url.searchParams.get("y")??280)||280));
