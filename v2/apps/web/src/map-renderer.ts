@@ -56,7 +56,7 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
   node.eventMode="static";node.cursor="pointer";node.on("pointertap",()=>onSelect(tile));layer.addChild(node);
   const glyph=new Graphics();
   if(isCamp){
-   glyph.moveTo(x+4,y+15).lineTo(cx,y+5).lineTo(x+17,y+15).stroke({color:0xf0e3c5,width:2.2,lineJoin:"round"});
+   glyph.moveTo(x+4,y+15).lineTo(cx,y+5).lineTo(x+17,y+15).stroke({color:0xf0e3c5,width:2.2});
    glyph.moveTo(x+7,y+14).lineTo(x+7,y+18).lineTo(x+15,y+18).lineTo(x+15,y+14).stroke({color:0xf0e3c5,width:1.8});
    glyph.moveTo(cx,y+7).lineTo(cx,y+17).stroke({color:0xc6a56d,width:1.5});
   }else{
