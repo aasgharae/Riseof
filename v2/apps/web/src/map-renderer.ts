@@ -34,9 +34,9 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
  pixi.renderer.resize(Math.max(320,host.clientWidth),Math.max(430,host.clientHeight));
  let tools=host.querySelector<HTMLElement>(".map-tools");
  if(!tools){tools=document.createElement("div");tools.className="map-tools";tools.innerHTML='<div class="map-tools-group"><button type="button" data-map-zoom="in" aria-label="بزرگ‌نمایی">＋</button><button type="button" data-map-zoom="out" aria-label="کوچک‌نمایی">−</button></div><button type="button" data-map-center="true" aria-label="بازگشت به مرکز قلعه">⌖ <span>مرکز قلعه</span></button><span class="map-hint">حرکت: کشیدن نقشه • زوم: دو انگشت یا دکمه‌ها</span>';host.appendChild(tools);
- tools.querySelector('[data-map-zoom="in"]')?.addEventListener("click",()=>{zoom=Math.min(1.65,zoom*1.16);worldLayer?.scale.set(zoom)});
- tools.querySelector('[data-map-zoom="out"]')?.addEventListener("click",()=>{zoom=Math.max(.48,zoom/1.16);worldLayer?.scale.set(zoom)});
- tools.querySelector('[data-map-center]')?.addEventListener("click",()=>{camera={x:0,y:0};zoom=1;worldLayer?.scale.set(zoom);if(worldLayer)worldLayer.position.set(pixi.screen.width/2,pixi.screen.height*.5)});
+ tools.querySelector('[data-map-zoom="in"]')?.addEventListener("click",()=>{zoom=Math.min(isWorldOverview?8:1.65,zoom*1.2);worldLayer?.scale.set(zoom)});
+ tools.querySelector('[data-map-zoom="out"]')?.addEventListener("click",()=>{zoom=Math.max(isWorldOverview?fit*.75:.48,zoom/1.2);worldLayer?.scale.set(zoom)});
+ tools.querySelector('[data-map-center]')?.addEventListener("click",()=>{camera={x:0,y:0};zoom=isWorldOverview?fit:1;worldLayer?.scale.set(zoom);if(worldLayer)worldLayer.position.set(isWorldOverview?(pixi.screen.width-800*zoom)/2:pixi.screen.width/2,isWorldOverview?Math.max(58,(pixi.screen.height-560*zoom)/2):pixi.screen.height*.5)});
  }
  if(wheel)pixi.canvas.removeEventListener("wheel",wheel);if(down)pixi.canvas.removeEventListener("pointerdown",down);if(move)pixi.canvas.removeEventListener("pointermove",move);if(up){pixi.canvas.removeEventListener("pointerup",up);pixi.canvas.removeEventListener("pointercancel",up)}
  pixi.stage.removeChildren().forEach(c=>c.destroy({children:true}));const w=pixi.screen.width,h=pixi.screen.height;
@@ -44,13 +44,52 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
  const haze=new Graphics().ellipse(w*.48,h*.43,w*.72,h*.54).fill({color:0xc5b77b,alpha:.09});pixi.stage.addChild(haze);
  const cols=25,rows=25,cw=48,ch=28,mid=12;const world=new Container();worldLayer=world;world.position.set(w/2+camera.x,h*.5+camera.y);world.scale.set(zoom);pixi.stage.addChild(world);
  const project=(gx:number,gy:number)=>({x:(gx-gy)*cw/2,y:(gx+gy-24)*ch/2});
- const occupied=new Set(tiles.map(t=>t.x+":"+t.y));
- for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){const wx=center.x+gx-mid,wy=center.y+gy-mid,p=project(gx,gy);const shadow=new Graphics();diamond(shadow,p.x+1,p.y+4,cw,ch,0x1a2a20);shadow.alpha=.28;world.addChild(shadow);addTerrain(world,p.x,p.y,wx,wy,cw,ch);const hit=new Graphics();diamond(hit,p.x,p.y,cw,ch,0xffffff);hit.alpha=.001;hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>{if(!dragged&&!occupied.has(wx+":"+wy))onEmpty(wx,wy)});world.addChild(hit)}
- const ordered=[...tiles].sort((a,b)=>(a.x+a.y)-(b.x+b.y));for(const tile of ordered){const gx=tile.x-center.x+mid,gy=tile.y-center.y+mid;if(gx<0||gx>=cols||gy<0||gy>=rows)continue;const p=project(gx,gy),isNpc=tile.kind==="npc",isCamp=tile.kind==="camp",isSelected=selected?.x===tile.x&&selected?.y===tile.y;const color=isCamp?0x9d7447:isNpc?(factionColors[tile.faction??""]??0x64839b):0xd0a653;const halo=new Graphics().circle(p.x,p.y-5,isNpc?22:25).fill({color,alpha:.16}).stroke({color,alpha:.62,width:1.2});world.addChild(halo);if(isCamp)drawCamp(world,p.x,p.y-5,isSelected);else if(isNpc)drawTribe(world,p.x,p.y-5,color,isSelected,tile.faction??"");else drawCastle(world,p.x,p.y-5,color,isSelected);const hit=new Graphics().circle(p.x,p.y-5,25).fill({color:0xffffff,alpha:.001});hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>{if(!dragged)onSelect(tile)});world.addChild(hit);if(tile.owner_name)text(world,tile.owner_name.slice(0,12),p.x,p.y+22,9,0xfff0cf);else if(isNpc)text(world,factionNames[tile.faction??""]??tile.name.slice(0,12),p.x,p.y+21,8,color);if(tile.level)text(world,"سطح "+tile.level,p.x,p.y+32,8,0xffdfa0)}
- const border=new Graphics();for(let i=0;i<4;i++){const p1=project(i===0?0:i===1?24:i===2?24:0,i===0?0:i===1?0:i===2?24:24);if(i===0)border.moveTo(p1.x,p1.y);else border.lineTo(p1.x,p1.y)}border.closePath().stroke({color:0xe1c27b,alpha:.42,width:1.5});world.addChild(border);
-const pointers=new Map<number,{x:number;y:number}>();let pinchDistance=0;
+ const isWorldOverview=tiles.length>30;
+ if(isWorldOverview){
+  const worldW=800,worldH=560;
+  const fit=Math.min((w-24)/worldW,(h-100)/worldH);
+  zoom=fit;
+  camera={x:0,y:0};
+  world.position.set((w-worldW*zoom)/2,Math.max(58,(h-worldH*zoom)/2));
+  world.scale.set(zoom);
+  const ground=new Graphics();
+  ground.rect(0,0,worldW,worldH).fill(0xb7a36c);
+  for(let gy=0;gy<56;gy++)for(let gx=0;gx<80;gx++){
+   const n=hash(gx*10,gy*10),m=hash(gx+91,gy-17);
+   const c=m>.92?0x8e8a70:n>.73?0x6e8b50:n<.19?0xc0a16b:0x9ca96a;
+   ground.rect(gx*10,gy*10,10.5,10.5).fill(c);
+   if(m>.91){ground.circle(gx*10+5,gy*10+5,1.8).fill(0x696d63)}
+   else if(n>.73){ground.circle(gx*10+3,gy*10+4,1.7).fill(0x426b3e);ground.circle(gx*10+7,gy*10+7,1.8).fill(0x355d38)}
+   else if(n<.19){ground.circle(gx*10+5,gy*10+5,1.4).fill(0xd0b27a)}
+  }
+  for(let gx=0;gx<=800;gx+=100)ground.moveTo(gx,0).lineTo(gx,560).stroke({color:0xead8a6,alpha:.18,width:1});
+  for(let gy=0;gy<=560;gy+=100)ground.moveTo(0,gy).lineTo(800,gy).stroke({color:0xead8a6,alpha:.18,width:1});
+  world.addChild(ground);
+  world.eventMode="static";world.hitArea={contains:(x:number,y:number)=>x>=0&&y>=0&&x<=800&&y<=560};
+  world.on("pointertap",(e:any)=>{const p=e.getLocalPosition(world);const tx=Math.max(0,Math.min(799,Math.floor(p.x))),ty=Math.max(0,Math.min(559,Math.floor(p.y)));if(!dragged&&!tiles.some(t=>t.x===tx&&t.y===ty))onEmpty(tx,ty)});
+  const markerLayer=new Container();world.addChild(markerLayer);
+  for(const tile of tiles){
+   const isOwn=tile.x===center.x&&tile.y===center.y;
+   const isNpc=tile.kind==="npc",isCamp=tile.kind==="camp";
+   const color=isCamp?0x9d7447:isNpc?(factionColors[tile.faction??""]??0x64839b):0x9c3e2e;
+   const r=isNpc?2.1:isCamp?2.8:3.7;
+   const marker=new Graphics();
+   marker.circle(tile.x,tile.y,r+1.4).fill({color:0x29251d,alpha:.26});
+   marker.circle(tile.x,tile.y,r).fill(color).stroke({color:isOwn?0xffefb4:0xf2dfb6,width:isOwn?1.7:.7});
+   if(isOwn)marker.circle(tile.x,tile.y,7).stroke({color:0xffe6a1,width:1.2,alpha:.95});
+   marker.eventMode="static";marker.cursor="pointer";marker.on("pointertap",()=>{if(!dragged)onSelect(tile)});
+   markerLayer.addChild(marker);
+  }
+  const ownMark=new Graphics().circle(center.x,center.y,10).stroke({color:0xffe7a0,width:1.4});
+  world.addChild(ownMark);
+ }else{
+  const occupied=new Set(tiles.map(t=>t.x+":"+t.y));
+  for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){const wx=center.x+gx-mid,wy=center.y+gy-mid,p=project(gx,gy);const shadow=new Graphics();diamond(shadow,p.x+1,p.y+4,cw,ch,0x1a2a20);shadow.alpha=.28;world.addChild(shadow);addTerrain(world,p.x,p.y,wx,wy,cw,ch);const hit=new Graphics();diamond(hit,p.x,p.y,cw,ch,0xffffff);hit.alpha=.001;hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>{if(!dragged&&!occupied.has(wx+":"+wy))onEmpty(wx,wy)});world.addChild(hit)}
+  const ordered=[...tiles].sort((a,b)=>(a.x+a.y)-(b.x+b.y));for(const tile of ordered){const gx=tile.x-center.x+mid,gy=tile.y-center.y+mid;if(gx<0||gx>=cols||gy<0||gy>=rows)continue;const p=project(gx,gy),isNpc=tile.kind==="npc",isCamp=tile.kind==="camp",isSelected=selected?.x===tile.x&&selected?.y===tile.y;const color=isCamp?0x9d7447:isNpc?(factionColors[tile.faction??""]??0x64839b):0xd0a653;const halo=new Graphics().circle(p.x,p.y-5,isNpc?22:25).fill({color,alpha:.16}).stroke({color,alpha:.62,width:1.2});world.addChild(halo);if(isCamp)drawCamp(world,p.x,p.y-5,isSelected);else if(isNpc)drawTribe(world,p.x,p.y-5,color,isSelected,tile.faction??"");else drawCastle(world,p.x,p.y-5,color,isSelected);const hit=new Graphics().circle(p.x,p.y-5,25).fill({color:0xffffff,alpha:.001});hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>{if(!dragged)onSelect(tile)});world.addChild(hit);if(tile.owner_name)text(world,tile.owner_name.slice(0,12),p.x,p.y+22,9,0xfff0cf);else if(isNpc)text(world,factionNames[tile.faction??""]??tile.name.slice(0,12),p.x,p.y+21,8,color);if(tile.level)text(world,"سطح "+tile.level,p.x,p.y+32,8,0xffdfa0)}
+ }
+ const pointers=new Map<number,{x:number;y:number}>();let pinchDistance=0;
  down=(e:PointerEvent)=>{if(e.button!==0&&e.pointerType==="mouse")return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1){drag=true;dragged=false;last={x:e.clientX,y:e.clientY}}else if(pointers.size===2){const a=[...pointers.values()];pinchDistance=Math.hypot(a[0]!.x-a[1]!.x,a[0]!.y-a[1]!.y);drag=false}pixi.canvas.setPointerCapture?.(e.pointerId)};
- move=(e:PointerEvent)=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size>=2){const a=[...pointers.values()],d=Math.hypot(a[0]!.x-a[1]!.x,a[0]!.y-a[1]!.y);if(pinchDistance>0&&d>0){zoom=Math.max(.48,Math.min(1.65,zoom*d/pinchDistance));worldLayer?.scale.set(zoom);dragged=true}pinchDistance=d;return}if(!drag)return;const dx=e.clientX-last.x,dy=e.clientY-last.y;if(Math.abs(dx)+Math.abs(dy)>4)dragged=true;if(dragged&&worldLayer){camera.x+=dx;camera.y+=dy;worldLayer.position.x+=dx;worldLayer.position.y+=dy}last={x:e.clientX,y:e.clientY}};
+ move=(e:PointerEvent)=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size>=2){const a=[...pointers.values()],d=Math.hypot(a[0]!.x-a[1]!.x,a[0]!.y-a[1]!.y);if(pinchDistance>0&&d>0){zoom=Math.max(isWorldOverview?fit*.75:.48,Math.min(isWorldOverview?8:1.65,zoom*d/pinchDistance));worldLayer?.scale.set(zoom);dragged=true}pinchDistance=d;return}if(!drag)return;const dx=e.clientX-last.x,dy=e.clientY-last.y;if(Math.abs(dx)+Math.abs(dy)>4)dragged=true;if(dragged&&worldLayer){camera.x+=dx;camera.y+=dy;worldLayer.position.x+=dx;worldLayer.position.y+=dy}last={x:e.clientX,y:e.clientY}};
  up=(e:PointerEvent)=>{pointers.delete(e.pointerId);if(pointers.size<2)pinchDistance=0;drag=pointers.size===1;if(!drag&&dragged)window.setTimeout(()=>{dragged=false},120)};
- wheel=(e:WheelEvent)=>{e.preventDefault();zoom=Math.max(.48,Math.min(1.65,zoom*(e.deltaY<0?1.1:.9)));world.scale.set(zoom)};pixi.canvas.addEventListener("pointerdown",down);pixi.canvas.addEventListener("pointermove",move);pixi.canvas.addEventListener("pointerup",up);pixi.canvas.addEventListener("pointercancel",up);pixi.canvas.addEventListener("wheel",wheel,{passive:false});
+ wheel=(e:WheelEvent)=>{e.preventDefault();zoom=Math.max(isWorldOverview?fit*.75:.48,Math.min(isWorldOverview?8:1.65,zoom*(e.deltaY<0?1.12:.88)));world.scale.set(zoom)};pixi.canvas.addEventListener("pointerdown",down);pixi.canvas.addEventListener("pointermove",move);pixi.canvas.addEventListener("pointerup",up);pixi.canvas.addEventListener("pointercancel",up);pixi.canvas.addEventListener("wheel",wheel,{passive:false});
 }
