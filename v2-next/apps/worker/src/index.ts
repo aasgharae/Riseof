@@ -517,7 +517,7 @@ export default {
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
         const troops = await sql`SELECT troop_code AS code,quantity-wounded AS quantity,wounded FROM seasonal_troops WHERE membership_id=${membershipId}::uuid`;
-        const powerRows = await sql`SELECT COALESCE(sum(st.quantity*tc.attack),0) AS power,
+        const powerRows = await sql`SELECT COALESCE(sum((st.quantity-st.wounded)*tc.attack),0) AS power,
           COALESCE(sum(st.wounded),0) AS wounded FROM seasonal_troops st
           JOIN troop_catalog tc ON tc.code=st.troop_code WHERE st.membership_id=${membershipId}::uuid`;
         return json({
@@ -686,6 +686,9 @@ export default {
         const troopRows = await sql`SELECT troop_code,quantity,wounded FROM seasonal_troops WHERE membership_id=${membership.membershipId}::uuid ORDER BY troop_code`;
         const troops = asObject(troopRows.map(row => ({ code: String(row.troop_code), quantity: Math.max(0,Number(row.quantity)-Number(row.wounded)) })));
         const wounded = asObject(troopRows.map(row => ({ code: String(row.troop_code), quantity: Number(row.wounded) })));
+        const powerRows = await sql`SELECT COALESCE(sum((st.quantity-st.wounded)*tc.attack),0) AS power
+          FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
+          WHERE st.membership_id=${membership.membershipId}::uuid`;
         const queueRows = await sql`SELECT queue_type,payload,
           extract(epoch from starts_at)*1000 AS starts_at_ms,
           extract(epoch from completes_at)*1000 AS completes_at_ms
@@ -733,7 +736,7 @@ export default {
           resources: { food: Number(resources.food), wood: Number(resources.wood), stone: Number(resources.stone), iron: Number(resources.iron) },
           buildings: buildingRows.filter(row => Number(row.level) > 0).map(row => ({ id: String(row.building_code) + "-1", type: String(row.building_code), level: Number(row.level) })),
           troops,
-          leaderboard: { troops, power: 0, kills: 0 },
+          leaderboard: { troops, power: Number(powerRows[0]?.power || 0), kills: Math.max(0,Number(savedState.kills)||0) },
           cmd,
           profile: {
             name: String(profile.name || member.display_name),
@@ -829,7 +832,7 @@ export default {
           sp.castle_skin_id,
           COALESCE((SELECT jsonb_object_agg(st.troop_code,st.quantity-st.wounded) FROM seasonal_troops st
             WHERE st.membership_id=sm.id AND st.quantity>st.wounded),'{}'::jsonb) AS troops,
-          COALESCE((SELECT sum(st.quantity*tc.attack) FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
+          COALESCE((SELECT sum((st.quantity-st.wounded)*tc.attack) FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
             WHERE st.membership_id=sm.id),0) AS power,
           COALESCE((SELECT jsonb_agg(jsonb_build_object('id',sb.building_code||'-1','type',sb.building_code,'level',sb.level))
             FROM seasonal_buildings sb WHERE sb.membership_id=sm.id AND sb.level>0),'[]'::jsonb) AS buildings,
