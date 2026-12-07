@@ -19,7 +19,7 @@ export type ClanDashboard={
 export class Api {
  constructor(private base:string,private initData:string){}
  private async request<T>(path:string,init:RequestInit={}):Promise<T>{
-  const response=await fetch(this.base+path,{...init,cache:"no-store",headers:{"content-type":"application/json","x-telegram-init-data":this.initData,...init.headers}});
+  const response=await fetch(this.base+path,{...init,signal:init.signal??AbortSignal.timeout(15000),cache:"no-store",headers:{"content-type":"application/json","x-telegram-init-data":this.initData,...init.headers}});
   const body:unknown=await response.json();
   if(!response.ok){const message=typeof body==="object"&&body!==null&&"error" in body&&typeof body.error==="string"?body.error:"request_failed";throw new Error(message)}
   return body as T;
