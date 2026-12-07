@@ -1,6 +1,13 @@
 name: Deploy RISE v2 preview
 
 on:
+  push:
+    branches: [rebuild-v2]
+    paths:
+      - "v2/apps/worker/**"
+      - "v2/packages/**"
+      - "v2/package.json"
+      - ".github/workflows/deploy-v2-preview.yml"
   workflow_dispatch:
     inputs:
       pages_project:
@@ -47,7 +54,7 @@ jobs:
         run: npx --yes wrangler@4.50.0 deploy --config apps/worker/wrangler.toml --env preview
 
       - name: Build v2 web app
-        if: ${{ inputs.pages_project != '' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.pages_project != '' }}
         working-directory: v2
         env:
           VITE_API_BASE_URL: ${{ inputs.api_base_url }}
