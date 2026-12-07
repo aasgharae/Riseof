@@ -123,6 +123,7 @@ BEGIN
   IF v_response IS NOT NULL THEN RETURN v_response; END IF;
 
   PERFORM settle_member_resources(p_membership_id);
+  PERFORM settle_due_queues(p_membership_id,100);
   SELECT b.level,c.max_level,c.base_seconds,c.cost_curve
     INTO v_level,v_max,v_base_seconds,v_cost_curve
     FROM seasonal_buildings b JOIN building_catalog c ON c.code=b.building_code
@@ -208,6 +209,7 @@ BEGIN
     RAISE EXCEPTION 'training_queue_full';
   END IF;
   PERFORM settle_member_resources(p_membership_id);
+  PERFORM settle_due_queues(p_membership_id,100);
   SELECT training_seconds,cost INTO v_training_seconds,v_cost
     FROM troop_catalog WHERE code=p_troop_code AND enabled;
   IF NOT FOUND THEN RAISE EXCEPTION 'troop_not_available'; END IF;
