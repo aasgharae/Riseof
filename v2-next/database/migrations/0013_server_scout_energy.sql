@@ -8,6 +8,11 @@ CREATE TABLE IF NOT EXISTS seasonal_energy (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE commander_catalog ADD COLUMN IF NOT EXISTS energy_bonus integer NOT NULL DEFAULT 0 CHECK (energy_bonus BETWEEN 0 AND 2);
+ALTER TABLE commander_catalog ADD COLUMN IF NOT EXISTS spy_bonus numeric NOT NULL DEFAULT 0 CHECK (spy_bonus BETWEEN 0 AND 1);
+UPDATE commander_catalog SET energy_bonus=1 WHERE code='morgana';
+UPDATE commander_catalog SET spy_bonus=0.2 WHERE code='kayan';
+
 CREATE TABLE IF NOT EXISTS scout_reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
@@ -60,6 +65,8 @@ DECLARE
   v_active_marches integer;
   v_max_marches integer;
   v_energy integer;
+  v_energy_cost integer:=5;
+  v_energy_bonus integer:=0;
 BEGIN
   IF p_idempotency_key !~ '^[A-Za-z0-9:_-]{8,128}$' THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
   IF jsonb_typeof(p_manifest)<>'object' OR p_manifest='{}'::jsonb THEN RAISE EXCEPTION 'invalid_troop_manifest'; END IF;
@@ -80,15 +87,6 @@ BEGIN
   SELECT season_id,x,y INTO v_season,v_origin_x,v_origin_y
     FROM season_memberships WHERE id=p_owner AND is_npc=false FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'attacker_membership_not_found'; END IF;
-  INSERT INTO seasonal_energy(membership_id,energy,energy_day)
-    VALUES(p_owner,100,current_date)
-    ON CONFLICT(membership_id) DO UPDATE SET
-      energy=CASE WHEN seasonal_energy.energy_day<current_date THEN 100 ELSE seasonal_energy.energy END,
-      energy_day=current_date,updated_at=now();
-  SELECT energy INTO v_energy FROM seasonal_energy WHERE membership_id=p_owner FOR UPDATE;
-  IF v_energy<5 THEN RAISE EXCEPTION 'insufficient_energy'; END IF;
-  UPDATE seasonal_energy SET energy=energy-5,updated_at=now()
-    WHERE membership_id=p_owner RETURNING energy INTO v_energy;
 
   IF p_target_membership IS NOT NULL THEN
     IF p_target_membership=p_owner THEN RAISE EXCEPTION 'cannot_attack_self'; END IF;
@@ -112,11 +110,21 @@ BEGIN
     WHERE owner_membership_id=p_owner AND status IN ('marching','returning');
   IF v_active_marches>=v_max_marches THEN RAISE EXCEPTION 'march_limit_reached'; END IF;
   IF p_commander IS NOT NULL THEN
-    SELECT cc.speed_bonus,sc.level INTO v_commander_speed,v_commander_level
+    SELECT cc.speed_bonus,sc.level,cc.energy_bonus INTO v_commander_speed,v_commander_level,v_energy_bonus
       FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
       WHERE sc.membership_id=p_owner AND sc.commander_code=p_commander AND sc.is_unlocked=true AND cc.enabled;
     IF NOT FOUND THEN RAISE EXCEPTION 'commander_not_unlocked'; END IF;
   END IF;
+  v_energy_cost:=GREATEST(2,5-COALESCE(v_energy_bonus,0)*CASE WHEN v_commander_level>=6 THEN 2 ELSE 1 END);
+  INSERT INTO seasonal_energy(membership_id,energy,energy_day)
+    VALUES(p_owner,100,current_date)
+    ON CONFLICT(membership_id) DO UPDATE SET
+      energy=CASE WHEN seasonal_energy.energy_day<current_date THEN 100 ELSE seasonal_energy.energy END,
+      energy_day=current_date,updated_at=now();
+  SELECT energy INTO v_energy FROM seasonal_energy WHERE membership_id=p_owner FOR UPDATE;
+  IF v_energy<v_energy_cost THEN RAISE EXCEPTION 'insufficient_energy'; END IF;
+  UPDATE seasonal_energy SET energy=energy-v_energy_cost,updated_at=now()
+    WHERE membership_id=p_owner RETURNING energy INTO v_energy;
 
   FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(p_manifest) LOOP
     IF v_kind !~ '^[a-z0-9_-]{2,40}$' OR v_count<0 OR v_count>1000000 THEN RAISE EXCEPTION 'invalid_troop_manifest'; END IF;
@@ -169,7 +177,6 @@ DECLARE
   v_wall integer:=0;
   v_enemy_spies bigint:=0;
   v_my_spies bigint:=0;
-  v_hideout_level integer:=0;
   v_bonus numeric:=0;
   v_mine numeric:=0;
   v_theirs numeric:=0;
@@ -209,8 +216,9 @@ BEGIN
   SELECT COALESCE(quantity-wounded,0) INTO v_my_spies FROM seasonal_troops
     WHERE membership_id=p_owner AND troop_code='spy' FOR UPDATE;
   IF COALESCE(v_my_spies,0)<p_spies THEN RAISE EXCEPTION 'insufficient_spies'; END IF;
-  SELECT COALESCE(level,0) INTO v_hideout_level FROM seasonal_buildings
-    WHERE membership_id=p_owner AND building_code='hideout';
+  SELECT COALESCE(max(cc.spy_bonus*(1+0.12*(sc.level-1))),0) INTO v_bonus
+    FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
+    WHERE sc.membership_id=p_owner AND sc.is_unlocked=true AND cc.enabled;
   v_bonus:=LEAST(0.90,GREATEST(0,COALESCE(v_hideout_level,0)*0.03));
   v_mine:=p_spies*(1+v_bonus);
 
