@@ -61,6 +61,7 @@ export default {
     ctx.waitUntil((async () => {
       const sql = neon(env.DATABASE_URL);
       await sql`SELECT settle_due_marches(500)`;
+      await sql`SELECT settle_due_queues(NULL,500)`;
     })());
   },
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -505,6 +506,8 @@ export default {
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
         try {
+          // Resolve any march that has already arrived before allowing a recall.
+          await sql`SELECT settle_due_marches(500)`;
           const rows = await sql`SELECT recall_player_march(${membershipId}::uuid,${recallMatch[1]}::uuid) AS result`;
           return json(rows[0]?.result ?? null);
         } catch (error) {
@@ -648,7 +651,21 @@ export default {
           m.target_membership_id::text AS target_player_id,m.target_npc_id::text,
           m.owner_membership_id::text AS attacker_player_id,
           m.origin_x,m.origin_y,m.target_x,m.target_y,
-          COALESCE(m.survivor_manifest,m.troop_manifest) || COALESCE(m.wounded_manifest,'{}'::jsonb) AS army,m.troop_manifest AS sent_army,
+          COALESCE((
+            SELECT jsonb_object_agg(army_totals.troop_code,army_totals.quantity)
+            FROM (
+              SELECT troop_code,sum(quantity)::bigint AS quantity
+              FROM (
+                SELECT key AS troop_code,value::bigint AS quantity
+                  FROM jsonb_each_text(COALESCE(m.survivor_manifest,m.troop_manifest))
+                UNION ALL
+                SELECT key AS troop_code,value::bigint AS quantity
+                  FROM jsonb_each_text(COALESCE(m.wounded_manifest,'{}'::jsonb))
+              ) AS army_parts
+              GROUP BY troop_code
+            ) AS army_totals
+          ),'{}'::jsonb) AS army,
+          m.troop_manifest AS sent_army,
           m.loot_manifest AS loot,m.commander_code AS command_id,
           m.departs_at AS launched_at,m.arrives_at,m.resolved_at,
           GREATEST(0,extract(epoch FROM(m.arrives_at-now()))) AS seconds_left,
