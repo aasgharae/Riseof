@@ -347,6 +347,28 @@ BEGIN
  RETURN v_result;
 END $$;
 
+CREATE OR REPLACE FUNCTION launch_season_boss_hit_with_recovery(p_membership uuid,p_commander_code text DEFAULT NULL)
+RETURNS TABLE(damage bigint,total_damage bigint,total_hits integer,loss_fraction numeric,weak_class text,resist_class text)
+LANGUAGE plpgsql AS $
+DECLARE v_damage bigint;v_total_damage bigint;v_hits integer;v_loss numeric;v_weak text;v_resist text;
+ v_report jsonb;v_code text;v_lost bigint;v_wounded bigint;
+BEGIN
+ SELECT * INTO v_damage,v_total_damage,v_hits,v_loss,v_weak,v_resist
+ FROM launch_season_boss_hit(p_membership,p_commander_code);
+ SELECT br.report INTO v_report FROM battle_reports br
+ JOIN battles b ON b.id=br.battle_id
+ WHERE br.owner_membership_id=p_membership AND b.battle_type='season_boss'
+ ORDER BY br.created_at DESC,br.battle_id DESC LIMIT 1;
+ FOR v_code,v_lost IN SELECT key,value::text::bigint FROM jsonb_each(COALESCE(v_report->'losses','{}'::jsonb)) LOOP
+  v_wounded:=floor(v_lost*.35)::bigint;
+  IF v_wounded>0 THEN
+   UPDATE seasonal_troops SET quantity=quantity+v_wounded,wounded=wounded+v_wounded,updated_at=now()
+   WHERE membership_id=p_membership AND troop_code=v_code;
+  END IF;
+ END LOOP;
+ RETURN QUERY SELECT v_damage,v_total_damage,v_hits,v_loss,v_weak,v_resist;
+END $;
+
 CREATE OR REPLACE FUNCTION settle_due_queues(p_limit integer DEFAULT 100)
 RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE q seasonal_queues%ROWTYPE;v_done integer:=0;v_code text;v_level integer;v_quantity bigint;
