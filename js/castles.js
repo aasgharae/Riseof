@@ -31,12 +31,22 @@ export function drawTower(c, x, y, s, opts={}){
   const bodyW=s, bodyH=s*1.5, roof=s*0.9;
   c.fillStyle='rgba(0,0,0,.25)';
   c.beginPath(); c.ellipse(x, y+2, s*0.55, s*0.2, 0, 0, 7); c.fill();
-  c.fillStyle=opts.body||'#8d8578';
-  c.fillRect(x-s/2, y-bodyH, s, bodyH);
-  c.fillStyle=opts.shade||'rgba(0,0,0,.18)';
-  c.fillRect(x+s*0.15, y-bodyH, s*0.35, bodyH);
-  c.strokeStyle='rgba(0,0,0,.12)'; c.lineWidth=1;
-  for(let i=1;i<4;i++){c.beginPath();c.moveTo(x-s/2, y-bodyH*i/4);c.lineTo(x+s/2, y-bodyH*i/4);c.stroke();}
+  const body=opts.body||'#8d8578';
+  const stone=c.createLinearGradient(x-s*.5,y-bodyH,x+s*.5,y);
+  stone.addColorStop(0,'#d0c5ae');stone.addColorStop(.28,body);stone.addColorStop(.72,body);stone.addColorStop(1,'#655f56');
+  c.fillStyle=stone;c.fillRect(x-s/2,y-bodyH,s,bodyH);
+  c.fillStyle=opts.shade||'rgba(0,0,0,.2)';
+  c.fillRect(x+s*.15,y-bodyH,s*.35,bodyH);
+  // masonry courses and irregular individual stone joints
+  c.strokeStyle='rgba(35,29,23,.22)';c.lineWidth=Math.max(.65,s*.018);
+  for(let row=1;row<5;row++){
+    const yy=y-bodyH*row/5;c.beginPath();c.moveTo(x-s*.48,yy);c.lineTo(x+s*.48,yy);c.stroke();
+    const offset=row%2?s*.18:-s*.12;
+    for(let col=-1;col<2;col++){const xx=x+col*s*.34+offset;
+      c.beginPath();c.moveTo(xx,yy-bodyH*.1);c.lineTo(xx,yy);c.stroke();}
+  }
+  c.strokeStyle='rgba(255,244,218,.22)';c.lineWidth=Math.max(.7,s*.025);
+  c.beginPath();c.moveTo(x-s*.46,y-bodyH+s*.04);c.lineTo(x-s*.46,y-s*.08);c.stroke();
   const cw=s/4.5;
   for(let i=0;i<4;i++){c.fillStyle=opts.body||'#8d8578';c.fillRect(x-s/2+i*cw*1.35, y-bodyH-cw, cw, cw);}
   if(opts.roof!==false){
@@ -71,12 +81,23 @@ export function drawCastle(c, x, y, s, color, t, power=0, level=0, skin=null){
 
   // curtain wall
   const wallH=h*0.55;
-  c.fillStyle=skin?.wall||'#9a9284';
-  c.fillRect(x-w*0.55, y-wallH, w*1.1, wallH);
-  c.fillStyle='rgba(0,0,0,.15)';
-  c.fillRect(x+w*0.1, y-wallH, w*0.45, wallH);
-  const cw=w*0.09;
-  for(let i=0;i<6;i++){c.fillStyle=skin?.wall||'#9a9284';c.fillRect(x-w*0.55+i*cw*1.5, y-wallH-cw*0.8, cw, cw*0.8);}
+  const wall=skin?.wall||'#9a9284';
+  const wallGrad=c.createLinearGradient(x-w*.55,y-wallH,x+w*.55,y);
+  wallGrad.addColorStop(0,'#d2c8b4');wallGrad.addColorStop(.34,wall);wallGrad.addColorStop(.76,wall);wallGrad.addColorStop(1,'#625d55');
+  c.fillStyle=wallGrad;c.fillRect(x-w*.55,y-wallH,w*1.1,wallH);
+  c.fillStyle='rgba(0,0,0,.16)';c.fillRect(x+w*.1,y-wallH,w*.45,wallH);
+  // stone courses on the curtain wall
+  c.strokeStyle='rgba(38,31,24,.22)';c.lineWidth=Math.max(.65,s*.018);
+  for(let row=1;row<4;row++){
+    const yy=y-wallH*row/4;c.beginPath();c.moveTo(x-w*.53,yy);c.lineTo(x+w*.53,yy);c.stroke();
+    for(let col=0;col<5;col++){const xx=x-w*.46+col*w*.22+(row%2?w*.1:0);
+      c.beginPath();c.moveTo(xx,yy-wallH*.12);c.lineTo(xx,yy);c.stroke();}
+  }
+  c.strokeStyle='rgba(255,245,220,.2)';c.lineWidth=Math.max(.8,s*.025);
+  c.beginPath();c.moveTo(x-w*.52,y-wallH+s*.04);c.lineTo(x-w*.52,y-s*.04);c.stroke();
+  const cw=w*.09;
+  for(let i=0;i<6;i++){c.fillStyle=wallGrad;c.fillRect(x-w*.55+i*cw*1.5,y-wallH-cw*.8,cw,cw*.8);
+    c.fillStyle='rgba(255,245,220,.18)';c.fillRect(x-w*.55+i*cw*1.5,y-wallH-cw*.8,cw*.7,cw*.08);}
   // gate
   c.fillStyle='#4a3524';
   c.beginPath();
@@ -88,10 +109,15 @@ export function drawCastle(c, x, y, s, color, t, power=0, level=0, skin=null){
 
   // main keep
   const kw=s*0.5, kh=h*1.15;
-  c.fillStyle=skin?.keep||'#a89f90';
-  c.fillRect(x-kw/2, y-kh-wallH*0.35, kw, kh);
-  c.fillStyle='rgba(0,0,0,.12)';
-  c.fillRect(x+kw*0.12, y-kh-wallH*0.35, kw*0.38, kh);
+  const keepY=y-kh-wallH*.35,keep=skin?.keep||'#a89f90';
+  const keepGrad=c.createLinearGradient(x-kw*.5,keepY,x+kw*.5,y);
+  keepGrad.addColorStop(0,'#d8cdb8');keepGrad.addColorStop(.42,keep);keepGrad.addColorStop(1,'#69635a');
+  c.fillStyle=keepGrad;c.fillRect(x-kw/2,keepY,kw,kh);
+  c.fillStyle='rgba(0,0,0,.14)';c.fillRect(x+kw*.12,keepY,kw*.38,kh);
+  c.strokeStyle='rgba(37,30,23,.2)';c.lineWidth=Math.max(.6,s*.016);
+  for(let row=1;row<5;row++){const yy=keepY+kh*row/5;c.beginPath();c.moveTo(x-kw*.46,yy);c.lineTo(x+kw*.46,yy);c.stroke();}
+  c.strokeStyle='rgba(255,246,225,.2)';c.lineWidth=Math.max(.8,s*.02);
+  c.beginPath();c.moveTo(x-kw*.43,keepY+s*.04);c.lineTo(x-kw*.43,y-s*.04);c.stroke();
   for(let i=0;i<3;i++){c.fillStyle=skin?.keep||'#a89f90';c.fillRect(x-kw/2+i*kw*0.4, y-kh-wallH*0.35-kw*0.16, kw*0.22, kw*0.16);}
 
   // corner towers with faction-colored roofs
