@@ -8,7 +8,7 @@ DECLARE
   v_food_before bigint;
   v_food_after bigint;
 BEGIN
-  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999994','Gold CI')
+  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999987','Gold CI')
     RETURNING id INTO v_account;
   SELECT membership_id INTO v_membership FROM join_active_season(v_account,'main');
   UPDATE account_wallets SET gold=1000 WHERE account_id=v_account;
