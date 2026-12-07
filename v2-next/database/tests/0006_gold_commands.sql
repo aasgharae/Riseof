@@ -21,6 +21,13 @@ BEGIN
   SELECT gold INTO v_balance FROM account_wallets WHERE account_id=v_account;
   IF v_balance<>999 THEN RAISE EXCEPTION 'speed-up gold charge incorrect: %',v_balance; END IF;
 
+  PERFORM instant_train_troops(v_membership,'archer',3,'instant:archer:ci0001');
+  IF (SELECT quantity FROM seasonal_troops WHERE membership_id=v_membership AND troop_code='archer')<>3 THEN
+    RAISE EXCEPTION 'instant training did not deliver troops';
+  END IF;
+  SELECT gold INTO v_balance FROM account_wallets WHERE account_id=v_account;
+  IF v_balance<>998 THEN RAISE EXCEPTION 'instant training gold charge incorrect: %',v_balance; END IF;
+
   SELECT food INTO v_food_before FROM seasonal_resources WHERE membership_id=v_membership;
   PERFORM queue_troop_training(v_membership,'swordsman',10,'train:cancel:ci0001');
   PERFORM cancel_training_queue(v_membership,0,'cancel:training:ci0001');
@@ -31,7 +38,7 @@ BEGIN
 
   PERFORM buy_resource_pack(v_membership,'wood',1000,'resource:wood:ci0001');
   SELECT gold INTO v_balance FROM account_wallets WHERE account_id=v_account;
-  IF v_balance<>998 THEN RAISE EXCEPTION 'resource pack gold charge incorrect: %',v_balance; END IF;
+  IF v_balance<>997 THEN RAISE EXCEPTION 'resource pack gold charge incorrect: %',v_balance; END IF;
   IF (SELECT wood FROM seasonal_resources WHERE membership_id=v_membership)<101000 THEN
     RAISE EXCEPTION 'resource pack was not credited';
   END IF;
