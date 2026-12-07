@@ -424,6 +424,36 @@ export default {
         }
       }
 
+      if (request.method === "POST" && [
+        "/api/v2/game/commanders/unlock",
+        "/api/v2/game/commanders/upgrade",
+        "/api/v2/game/commanders/activate"
+      ].includes(url.pathname)) {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_commander_payload" }, 400);
+        const code = typeof body.commanderCode === "string" ? body.commanderCode : "";
+        if (!/^[a-z0-9_-]{2,40}$/.test(code)) return json({ error: "invalid_commander_code" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        try {
+          if (url.pathname.endsWith("/unlock")) {
+            const rows = await sql`SELECT unlock_seasonal_commander(${membershipId}::uuid,${code}) AS result`;
+            return json(rows[0]?.result ?? null);
+          }
+          if (url.pathname.endsWith("/upgrade")) {
+            const rows = await sql`SELECT upgrade_seasonal_commander(${membershipId}::uuid,${code}) AS result`;
+            return json(rows[0]?.result ?? null);
+          }
+          await sql`SELECT activate_seasonal_commander(${membershipId}::uuid,${code})`;
+          return json({ ok: true, commanderCode: code });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "commander_action_failed";
+          return json({ error: message }, 409);
+        }
+      }
+
       if (request.method === "POST" && url.pathname === "/api/v2/game/gold/spend") {
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
@@ -636,6 +666,8 @@ export default {
         const resourcesRows = await sql`SELECT food,wood,stone,iron,updated_at FROM seasonal_resources WHERE membership_id=${membership.membershipId}::uuid`;
         const resources = resourcesRows[0] ?? { food: 100000, wood: 100000, stone: 100000, iron: 100000, updated_at: new Date().toISOString() };
         const buildingRows = await sql`SELECT building_code,level FROM seasonal_buildings WHERE membership_id=${membership.membershipId}::uuid ORDER BY building_code`;
+        const keepLevel = Number(buildingRows.find(row => row.building_code === "keep")?.level || 1);
+        await sql`SELECT grant_seasonal_commander_tokens(${membership.membershipId}::uuid,${keepLevel})`;
         const troopRows = await sql`SELECT troop_code,quantity FROM seasonal_troops WHERE membership_id=${membership.membershipId}::uuid ORDER BY troop_code`;
         const troops = asObject(troopRows.map(row => ({ code: String(row.troop_code), quantity: Number(row.quantity) })));
         const queueRows = await sql`SELECT queue_type,payload,
@@ -660,8 +692,18 @@ export default {
         const savedStateRows = await sql`SELECT data,state_version FROM seasonal_player_state
           WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
         const savedState = isRecord(savedStateRows[0]?.data) ? savedStateRows[0].data : {};
-        const profileRows = await sql`SELECT avatar_id,castle_skin_id,profile_frame_id
+        const profileRows = await sql`SELECT avatar_id,castle_skin_id,profile_frame_id,
+          commander_tokens,commander_emblems,commander_granted
           FROM seasonal_profiles WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
+        const commanderRows = await sql`SELECT commander_code,level,is_unlocked,is_active
+          FROM seasonal_commanders WHERE membership_id=${membership.membershipId}::uuid ORDER BY commander_code`;
+        const cmd = {
+          tokens: Number(profileRows[0]?.commander_tokens || 0),
+          emblems: Number(profileRows[0]?.commander_emblems || 0),
+          granted: Array.isArray(profileRows[0]?.commander_granted) ? profileRows[0].commander_granted : [],
+          unlocked: commanderRows.filter(row => row.is_unlocked).map(row => String(row.commander_code)),
+          levels: Object.fromEntries(commanderRows.filter(row => row.is_unlocked).map(row => [String(row.commander_code),Number(row.level)]))
+        };
         const profile = isRecord(savedState.profile) ? savedState.profile : {};
         const cosmetics = profileRows[0] || {};
         const state = {
@@ -672,7 +714,7 @@ export default {
           buildings: buildingRows.filter(row => Number(row.level) > 0).map(row => ({ id: String(row.building_code) + "-1", type: String(row.building_code), level: Number(row.level) })),
           troops,
           leaderboard: { troops, power: 0, kills: 0 },
-          cmd: isRecord(savedState.cmd) ? savedState.cmd : { tokens: 1, unlocked: [], levels: {}, emblems: 0, granted: [] },
+          cmd,
           profile: {
             name: String(profile.name || member.display_name),
             avatarId: String(profile.avatarId || cosmetics.avatar_id || "base-warrior-f"),
