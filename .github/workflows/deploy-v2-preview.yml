@@ -81,20 +81,29 @@ jobs:
         run: printf '%s' "$TELEGRAM_WEBAPP_URL" | npx --yes wrangler@4.50.0 secret put TELEGRAM_WEBAPP_URL --config apps/worker/wrangler.toml --env preview
 
       - name: Verify deployed Worker and Neon health
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           healthy=false
           for attempt in {1..10}; do
             response="$(curl -sS https://rise-online-api-v2-preview.aasgharae.workers.dev/health || true)"
             echo "$response"
-            if echo "$response" | grep -q '"database":"connected"' && echo "$response" | grep -q '"telegram":"configured"'; then
+            if echo "$response" | grep -q '"database":"connected"'; then
+              if [ -n "$BOT_TOKEN" ] && ! echo "$response" | grep -q '"telegram":"configured"'; then
+                echo "BOT_TOKEN exists but Telegram is not configured in the preview Worker."
+                exit 1
+              fi
               healthy=true
               break
             fi
             sleep 3
           done
           if [ "$healthy" != "true" ]; then
-            echo "Preview Worker did not confirm Neon connectivity and bot configuration."
+            echo "Preview Worker did not confirm Neon connectivity."
             exit 1
+          fi
+          if [ -z "$BOT_TOKEN" ]; then
+            echo "Neon and Worker are healthy; Telegram bot connection is pending BOT_TOKEN secret."
           fi
           app_html="$(curl -fsS https://rise-online-api-v2-preview.aasgharae.workers.dev/ || true)"
           if echo "$app_html" | grep -qi "RISE OF CLANS"; then
