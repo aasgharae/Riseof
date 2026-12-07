@@ -28,12 +28,14 @@ export async function connectRiseOnlineV2() {
   if (!Array.isArray(map?.players) || !Array.isArray(map?.npcSettlements)) {
     throw new Error("داده نقشه V2 ناقص است.");
   }
+  const pirateEvent = await api.pirateEvent("main");
   status("اطلاعات نسخه جدید دریافت شد؛ در حال آماده‌سازی Canvas…");
   return {
     api,
     user: login.user,
     player: { id: result.snapshot.player_id },
     snapshot: { ...result.snapshot, resourceAuthority: !!result.resourceAuthority },
-    map
+    map,
+    pirateEvent
   };
 }
