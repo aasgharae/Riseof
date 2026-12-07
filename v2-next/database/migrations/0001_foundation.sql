@@ -37,8 +37,8 @@ CREATE TABLE worlds (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   slug text NOT NULL UNIQUE,
   name text NOT NULL,
-  map_width integer NOT NULL DEFAULT 4096 CHECK (map_width BETWEEN 256 AND 20000),
-  map_height integer NOT NULL DEFAULT 4096 CHECK (map_height BETWEEN 256 AND 20000),
+  map_width integer NOT NULL DEFAULT 800 CHECK (map_width BETWEEN 256 AND 20000),
+  map_height integer NOT NULL DEFAULT 560 CHECK (map_height BETWEEN 256 AND 20000),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE seasons (
