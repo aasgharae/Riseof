@@ -218,12 +218,12 @@ BEGIN
     END IF;
     INSERT INTO season_start_gold_grants(account_id,season_id,credited,balance_after)
     VALUES(p_account_id,v_season,v_credit,v_balance)
-    ON CONFLICT(account_id,season_id) DO NOTHING;
+    ON CONFLICT ON CONSTRAINT season_start_gold_grants_pkey DO NOTHING;
   END IF;
 
-  SELECT gold INTO v_balance FROM account_wallets WHERE account_id=p_account_id;
+  SELECT aw.gold INTO v_balance FROM account_wallets aw WHERE aw.account_id=p_account_id;
   RETURN QUERY SELECT v_membership,v_season,v_balance,
-    COALESCE((SELECT credited FROM season_start_gold_grants WHERE account_id=p_account_id AND season_id=v_season),0);
+    COALESCE((SELECT g.credited FROM season_start_gold_grants g WHERE g.account_id=p_account_id AND g.season_id=v_season),0);
 END $$;
 
 COMMIT;
