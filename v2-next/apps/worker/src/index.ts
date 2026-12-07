@@ -470,7 +470,9 @@ export default {
           if (!/^[a-z0-9_-]{2,40}$/.test(troopCode) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>5000) {
             return json({ error: "invalid_training_request" }, 400);
           }
-          const rows = await sql`SELECT queue_troop_training(${membershipId}::uuid,${troopCode},${quantity},${requestId}) AS result`;
+          const rows = body.instant === true
+            ? await sql`SELECT instant_train_troops(${membershipId}::uuid,${troopCode},${quantity},${requestId}) AS result`
+            : await sql`SELECT queue_troop_training(${membershipId}::uuid,${troopCode},${quantity},${requestId}) AS result`;
           return json(rows[0]?.result ?? null, 201);
         } catch (error) {
           const message = error instanceof Error ? error.message : "game_command_failed";
