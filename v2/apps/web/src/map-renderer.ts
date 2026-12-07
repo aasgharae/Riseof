@@ -61,7 +61,7 @@ function makeTerrain(){
 
 function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number,faction:string,t:number){
  const p=factionPalettes[faction]??factionPalettes["siah-jamegan"]!;
- const s=Math.max(5,size),small=s*.43;
+ const s=Math.max(.75,size);
  c.save();
  c.fillStyle="rgba(22,18,12,.28)";c.beginPath();c.ellipse(x,y+s*.12,s*1.22,s*.35,0,0,Math.PI*2);c.fill();
  // Five individually shaped tents: central command tent plus four distinct outer tents.
@@ -75,7 +75,7 @@ function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number
   else if(style===3){c.moveTo(tx-ww,ty);c.quadraticCurveTo(tx-ww*.5,ty-hh*1.2,tx,ty-hh);c.quadraticCurveTo(tx+ww*.5,ty-hh*1.2,tx+ww,ty);c.closePath()}
   else{c.moveTo(tx-ww,ty);c.lineTo(tx-ww*.45,ty-hh*.65);c.lineTo(tx,ty-hh*1.18);c.lineTo(tx+ww*.45,ty-hh*.65);c.lineTo(tx+ww,ty);c.closePath()}
   c.fill();c.fillStyle=p.dark;c.beginPath();c.moveTo(tx,ty-hh);c.lineTo(tx+ww,ty);c.lineTo(tx+ww*.18,ty);c.closePath();c.fill();
-  c.strokeStyle=p.trim;c.lineWidth=Math.max(.55,s*.035);c.beginPath();c.moveTo(tx,ty-hh*.82);c.lineTo(tx,ty);c.stroke();
+  c.strokeStyle=p.trim;c.lineWidth=Math.max(.025,s*.035);c.beginPath();c.moveTo(tx,ty-hh*.82);c.lineTo(tx,ty);c.stroke();
   c.fillStyle="#211a13";c.beginPath();c.moveTo(tx-ww*.2,ty);c.lineTo(tx,ty-hh*.42);c.lineTo(tx+ww*.2,ty);c.closePath();c.fill();
   if(style===4){c.fillStyle=p.light;c.beginPath();c.arc(tx,ty-hh*1.15,Math.max(1,s*.045),0,Math.PI*2);c.fill()}
  };
@@ -85,15 +85,16 @@ function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number
  tent(x-s*.34,y-s*.48,s*.27,s*.34,3,.88);
  tent(x+s*.35,y-s*.48,s*.28,s*.36,4,.88);
  // faction pennant and a small shared fire pit
- c.strokeStyle="#493522";c.lineWidth=Math.max(.7,s*.045);c.beginPath();c.moveTo(x,y-s*.52);c.lineTo(x,y-s*1.05);c.stroke();
+ c.strokeStyle="#493522";c.lineWidth=Math.max(.025,s*.045);c.beginPath();c.moveTo(x,y-s*.52);c.lineTo(x,y-s*1.05);c.stroke();
  c.fillStyle=p.banner;c.beginPath();c.moveTo(x,y-s*1.04);c.lineTo(x+s*.36,y-s*.94+Math.sin(t*2.8)*s*.025);c.lineTo(x,y-s*.81);c.closePath();c.fill();
  c.fillStyle="#5c4128";c.beginPath();c.ellipse(x,y+s*.19,s*.15,s*.055,0,0,Math.PI*2);c.fill();
  c.fillStyle="rgba(255,154,58,.85)";c.beginPath();c.moveTo(x-s*.06,y+s*.18);c.quadraticCurveTo(x,y-s*.02,x+s*.06,y+s*.18);c.fill();
  c.restore();
 }
 
-function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,s:number,color:string,t:number){
- drawCastle(c,x,y,Math.max(8,s),color,t,0,0);
+function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,screenScale:number,color:string,t:number){
+ const size=clamp(screenScale*1.35,18,42);
+ c.save();c.translate(x,y);c.scale(1/screenScale,1/screenScale);drawCastle(c,0,0,size,color,t,0,0);c.restore();
 }
 
 export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],center:Point,selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,_mode:"world"|"region"|"auto"="world",_onRegion?:(x:number,y:number)=>void,_onWorld?:()=>void){
@@ -151,17 +152,17 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
    const own=tile.kind==="player"&&tile.x===center.x&&tile.y===center.y;
    const col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e";
    if(tile.kind==="npc"){
-    const size=Math.max(.8,Math.min(12,5/s));
+    const size=Math.max(.75,Math.min(18,8/s));
     drawTribalCamp(ctx!,tile.x,tile.y,size,tile.faction??"",t);
     if(s>.85){ctx!.font="bold "+Math.max(.35,Math.min(24,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=tile.name||factionNames[tile.faction??""]||"قبیله";ctx!.strokeText(label,tile.x,tile.y+size*.62);ctx!.fillText(label,tile.x,tile.y+size*.62)}
    }else if(tile.kind==="camp"){
     const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"",t);
    }else{
-    drawPlayerMarker(ctx!,tile.x,tile.y,Math.max(.8,Math.min(8,24/s)),col,t);
+    drawPlayerMarker(ctx!,tile.x,tile.y,s,col,t);
     if(s>.7){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=(tile.owner_name??tile.name).slice(0,16);ctx!.strokeText(label,tile.x,tile.y+Math.max(8,s*.85));ctx!.fillText(label,tile.x,tile.y+Math.max(8,s*.85))}
    }
-   if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.6,1.1/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(4,6/s),0,Math.PI*2);ctx!.stroke()}
-   if(currentSelection?.x===tile.x&&currentSelection?.y===tile.y){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.8,2/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(5,9/s),0,Math.PI*2);ctx!.stroke()}
+   if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.03,1.1/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(.3,8/s),0,Math.PI*2);ctx!.stroke()}
+   if(currentSelection?.x===tile.x&&currentSelection?.y===tile.y){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.04,2/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(.35,10/s),0,Math.PI*2);ctx!.stroke()}
   }
   ctx!.restore();
   const vignette=ctx!.createRadialGradient(w/2,h/2,Math.min(w,h)*.35,w/2,h/2,Math.max(w,h)*.8);vignette.addColorStop(0,"#00000000");vignette.addColorStop(1,"#101a1690");ctx!.fillStyle=vignette;ctx!.fillRect(0,0,w,h);
