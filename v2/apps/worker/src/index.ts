@@ -396,6 +396,47 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    const week=await sql`SELECT date_trunc('week',now() AT TIME ZONE 'UTC')::date AS week_start`;
    return json({weekStart:week[0]?.week_start??null,players:rows});
   }
+  if(request.method==="GET"&&url.pathname==="/api/v2/clans/me"){
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const membershipId=memberships[0].id;
+   const own=await sql`SELECT c.id,c.name,c.tag,c.leader_membership_id,cm.role AS my_role,
+    (SELECT count(*)::integer FROM seasonal_clan_members allm WHERE allm.clan_id=c.id) AS member_count
+    FROM seasonal_clan_members cm JOIN seasonal_clans c ON c.id=cm.clan_id
+    WHERE cm.membership_id=${membershipId}::uuid LIMIT 1`;
+   if(!own[0]?.id)return json({clan:null,members:[],requests:[],messages:[]});
+   const clanId=own[0].id;
+   const members=await sql`SELECT cm.membership_id,sm.display_name,cm.role,cm.joined_at
+    FROM seasonal_clan_members cm JOIN season_memberships sm ON sm.id=cm.membership_id
+    WHERE cm.clan_id=${clanId}::uuid ORDER BY CASE cm.role WHEN 'leader' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END,cm.joined_at,sm.display_name`;
+   const requests=own[0].leader_membership_id===membershipId?await sql`SELECT r.id,r.membership_id,sm.display_name,r.requested_at
+    FROM seasonal_clan_requests r JOIN season_memberships sm ON sm.id=r.membership_id
+    WHERE r.clan_id=${clanId}::uuid AND r.status='pending' ORDER BY r.requested_at,r.id LIMIT 50`:[];
+   const messages=await sql`SELECT m.id,m.body,m.created_at,m.sender_membership_id,sm.display_name
+    FROM seasonal_clan_messages m JOIN season_memberships sm ON sm.id=m.sender_membership_id
+    WHERE m.clan_id=${clanId}::uuid ORDER BY m.created_at DESC,m.id DESC LIMIT 50`;
+   return json({clan:own[0],members,requests,messages});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/clans/kick"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.targetMembershipId,64)||!/^[0-9a-f-]{36}$/i.test(input.targetMembershipId))return json({error:"invalid_clan_member"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT kick_seasonal_clan_member(${memberships[0].id}::uuid,${input.targetMembershipId}::uuid) AS kicked`;
+   return json(rows[0]??null);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/clans/role"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.targetMembershipId,64)||!/^[0-9a-f-]{36}$/i.test(input.targetMembershipId)
+    ||(input.role!=="member"&&input.role!=="officer"))return json({error:"invalid_clan_role"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT set_seasonal_clan_member_role(${memberships[0].id}::uuid,${input.targetMembershipId}::uuid,${input.role}) AS updated`;
+   return json(rows[0]??null);
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/clans"){
    const rows=await sql`SELECT c.id,c.name,c.tag,c.leader_membership_id,count(cm.membership_id)::integer AS member_count,
     (SELECT cm2.role FROM seasonal_clan_members cm2 WHERE cm2.clan_id=c.id AND cm2.membership_id=sm.id) AS my_role
