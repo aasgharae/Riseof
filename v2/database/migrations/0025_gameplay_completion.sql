@@ -5,6 +5,9 @@ CREATE TABLE IF NOT EXISTS telegram_webhook_updates (
  update_id bigint PRIMARY KEY,
  received_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE telegram_webhook_updates
+ ADD COLUMN IF NOT EXISTS processed boolean NOT NULL DEFAULT false,
+ ADD COLUMN IF NOT EXISTS processed_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS weekly_competitive_scores (
  week_start date NOT NULL,
