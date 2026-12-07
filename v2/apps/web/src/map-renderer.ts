@@ -93,7 +93,7 @@ function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number
 }
 
 function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,s:number,color:string,t:number,level:number){
- drawCastle(c,x,y,Math.max(15,s),color,t,0,level);
+ drawCastle(c,x,y,Math.max(8,s),color,t,0,0);
 }
 
 export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],center:Point,selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,_mode:"world"|"region"|"auto"="world",_onRegion?:(x:number,y:number)=>void,_onWorld?:()=>void){
@@ -151,13 +151,13 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
    const own=tile.kind==="player"&&tile.x===center.x&&tile.y===center.y;
    const col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e";
    if(tile.kind==="npc"){
-    const size=Math.max(3.2,Math.min(13,1.7+s*.22));
+    const size=Math.max(.8,Math.min(12,5/s));
     drawTribalCamp(ctx!,tile.x,tile.y,size,tile.faction??"",t);
-    if(s>.85){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=tile.name||factionNames[tile.faction??""]||"قبیله";ctx!.strokeText(label,tile.x,tile.y+size*.62);ctx!.fillText(label,tile.x,tile.y+size*.62)}
+    if(s>.85){ctx!.font="bold "+Math.max(.35,Math.min(24,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=tile.name||factionNames[tile.faction??""]||"قبیله";ctx!.strokeText(label,tile.x,tile.y+size*.62);ctx!.fillText(label,tile.x,tile.y+size*.62)}
    }else if(tile.kind==="camp"){
     const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"",t);
    }else{
-    drawPlayerMarker(ctx!,tile.x,tile.y,Math.max(8,Math.min(24,s*1.35)),col,t,tile.level??0);
+    drawPlayerMarker(ctx!,tile.x,tile.y,Math.max(.8,Math.min(8,24/s)),col,t,tile.level??0);
     if(s>.7){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=(tile.owner_name??tile.name).slice(0,16);ctx!.strokeText(label,tile.x,tile.y+Math.max(8,s*.85));ctx!.fillText(label,tile.x,tile.y+Math.max(8,s*.85))}
    }
    if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.6,1.1/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(4,6/s),0,Math.PI*2);ctx!.stroke()}
