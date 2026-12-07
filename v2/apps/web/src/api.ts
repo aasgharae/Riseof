@@ -2,6 +2,12 @@ import type {Profile,Player,Message,Page,GameState,MapTile,Commander,Clan,Leader
 export type {Profile,Player,Message,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState} from "../../../packages/shared/src/contracts.js";
 export type MarchState={id:string;target_x:number;target_y:number;troops:Record<string,number>;status:string;arrives_at:string;commander_code:string|null;speedup_seconds:number;result:Record<string,unknown>|null;created_at:string};
 export type ShieldState={shield:{active:boolean;expires_at:string|null;source:string;free_claimed:boolean};products:Array<{code:"shield_12h"|"shield_24h";duration:string;gold_cost:number|string|null;enabled:boolean}>};
+export type ActivityState={
+ hospital:{level:number;wounded:number;troops:Array<{code:string;wounded:number;quantity:number}>;queue:{id:string;troopCode:string;quantity:string;completesAt:string}|null};
+ quests:Array<{code:string;period:string;title:string;description:string;target_amount:number|string;progress:number|string;status:string;reward_gold:number|string;period_start:string}>;
+ achievements:Array<{code:string;title:string;description:string;target_amount:number|string;progress:number|string;reward_gold:number|string;completed_at:string|null;claimed_at:string|null}>;
+};
+export type WeeklyLeaderboard={weekStart:string;players:Array<{rank:number;membership_id:string;display_name:string;score:number|string;battle_wins:number;kills:number|string;npc_captures:number;boss_damage:number|string;marches:number}>};
 export class Api {
  constructor(private base:string,private initData:string){}
  private async request<T>(path:string,init:RequestInit={}):Promise<T>{
@@ -34,6 +40,11 @@ export class Api {
 
 
 
+ activities(){return this.request<ActivityState>("/api/v2/activities")}
+ heal(code:string,quantity:number,reference:string){return this.request("/api/v2/hospital/heal",{method:"POST",body:JSON.stringify({troopCode:code,quantity,reference})})}
+ claimQuest(code:string){return this.request("/api/v2/quests/claim",{method:"POST",body:JSON.stringify({code})})}
+ claimAchievement(code:string){return this.request("/api/v2/achievements/claim",{method:"POST",body:JSON.stringify({code})})}
+ weeklyLeaderboard(){return this.request<WeeklyLeaderboard>("/api/v2/leaderboard/weekly")}
  shield(){return this.request<ShieldState>("/api/v2/shield")}
  buyShield(productCode:"shield_12h"|"shield_24h",reference:string){return this.request<{gold_balance:string|number;expires_at:string;extended_hours:number}>("/api/v2/shop/shield",{method:"POST",body:JSON.stringify({productCode,reference})})}
  leaderboard(){return this.request<{players:LeaderboardEntry[]}>("/api/v2/leaderboard?limit=100")}
