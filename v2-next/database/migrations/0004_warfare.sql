@@ -1,0 +1,285 @@
+-- RISE V2: authoritative marches, PvP/PvE settlement and battle reports.
+-- No client-side battle outcome is accepted. All army mutations happen in SQL.
+BEGIN;
+
+ALTER TABLE marches
+  ADD COLUMN IF NOT EXISTS survivor_manifest jsonb,
+  ADD COLUMN IF NOT EXISTS loot_manifest jsonb NOT NULL DEFAULT '{}'::jsonb,
+  ADD COLUMN IF NOT EXISTS resolved_at timestamptz,
+  ADD COLUMN IF NOT EXISTS battle_report_id uuid;
+
+CREATE INDEX IF NOT EXISTS marches_return_due_idx
+  ON marches(arrives_at,id) WHERE status='returning';
+
+CREATE OR REPLACE FUNCTION dispatch_march(
+  p_owner uuid,
+  p_target_membership uuid,
+  p_target_npc uuid,
+  p_manifest jsonb,
+  p_commander text,
+  p_idempotency_key text
+) RETURNS jsonb
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_season uuid;
+  v_origin_x integer;
+  v_origin_y integer;
+  v_target_x integer;
+  v_target_y integer;
+  v_target_season uuid;
+  v_distance numeric;
+  v_speed numeric;
+  v_seconds integer;
+  v_total bigint:=0;
+  v_hash text;
+  v_old_hash text;
+  v_old_response jsonb;
+  v_march uuid;
+  v_now timestamptz:=now();
+  v_kind text;
+  v_count bigint;
+  v_owned bigint;
+BEGIN
+  IF p_idempotency_key !~ '^[A-Za-z0-9:_-]{8,128}$' THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
+  IF jsonb_typeof(p_manifest)<>'object' OR p_manifest='{}'::jsonb THEN RAISE EXCEPTION 'invalid_troop_manifest'; END IF;
+  IF ((p_target_membership IS NOT NULL)::integer + (p_target_npc IS NOT NULL)::integer)<>1 THEN
+    RAISE EXCEPTION 'invalid_march_target';
+  END IF;
+
+  v_hash:=md5(COALESCE(p_target_membership::text,p_target_npc::text)||':'||p_manifest::text||':'||COALESCE(p_commander,''));
+  INSERT INTO command_idempotency(actor_membership_id,command_scope,idempotency_key,request_hash)
+    VALUES(p_owner,'march',p_idempotency_key,v_hash)
+    ON CONFLICT(actor_membership_id,command_scope,idempotency_key) DO NOTHING;
+  SELECT request_hash,response INTO v_old_hash,v_old_response
+    FROM command_idempotency WHERE actor_membership_id=p_owner
+      AND command_scope='march' AND idempotency_key=p_idempotency_key FOR UPDATE;
+  IF v_old_hash IS DISTINCT FROM v_hash THEN RAISE EXCEPTION 'idempotency_key_reused'; END IF;
+  IF v_old_response IS NOT NULL THEN RETURN v_old_response; END IF;
+
+  SELECT season_id,x,y INTO v_season,v_origin_x,v_origin_y
+    FROM season_memberships WHERE id=p_owner AND is_npc=false FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'attacker_membership_not_found'; END IF;
+
+  IF p_target_membership IS NOT NULL THEN
+    IF p_target_membership=p_owner THEN RAISE EXCEPTION 'cannot_attack_self'; END IF;
+    SELECT season_id,x,y INTO v_target_season,v_target_x,v_target_y
+      FROM season_memberships WHERE id=p_target_membership AND is_npc=false;
+  ELSE
+    SELECT season_id,x,y INTO v_target_season,v_target_x,v_target_y
+      FROM npc_settlements WHERE id=p_target_npc;
+  END IF;
+  IF v_target_season IS NULL THEN RAISE EXCEPTION 'target_not_found'; END IF;
+  IF v_target_season<>v_season THEN RAISE EXCEPTION 'cross_season_attack_forbidden'; END IF;
+
+  FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(p_manifest) LOOP
+    IF v_kind !~ '^[a-z0-9_-]{2,40}$' OR v_count<0 OR v_count>1000000 THEN RAISE EXCEPTION 'invalid_troop_manifest'; END IF;
+    IF NOT EXISTS(SELECT 1 FROM troop_catalog WHERE code=v_kind AND enabled) THEN RAISE EXCEPTION 'troop_not_available'; END IF;
+    IF v_count>0 THEN
+      SELECT quantity INTO v_owned FROM seasonal_troops
+        WHERE membership_id=p_owner AND troop_code=v_kind FOR UPDATE;
+      IF NOT FOUND OR v_owned<v_count THEN RAISE EXCEPTION 'insufficient_troops'; END IF;
+      v_total:=v_total+v_count;
+    END IF;
+  END LOOP;
+  IF v_total<1 OR v_total>50000 THEN RAISE EXCEPTION 'invalid_army_size'; END IF;
+
+  SELECT min(speed) INTO v_speed FROM troop_catalog
+    WHERE code IN (SELECT key FROM jsonb_each_text(p_manifest) WHERE value::bigint>0);
+  v_distance:=sqrt(power((v_target_x-v_origin_x)::numeric,2)+power((v_target_y-v_origin_y)::numeric,2));
+  v_seconds:=LEAST(86400,GREATEST(45,ceil(v_distance/GREATEST(0.01,0.12*v_speed))::integer));
+
+  FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(p_manifest) LOOP
+    IF v_count>0 THEN
+      UPDATE seasonal_troops SET quantity=quantity-v_count,updated_at=now()
+        WHERE membership_id=p_owner AND troop_code=v_kind;
+    END IF;
+  END LOOP;
+
+  INSERT INTO marches(season_id,owner_membership_id,target_membership_id,target_npc_id,
+    origin_x,origin_y,target_x,target_y,commander_code,troop_manifest,status,
+    departs_at,arrives_at,idempotency_key)
+  VALUES(v_season,p_owner,p_target_membership,p_target_npc,v_origin_x,v_origin_y,
+    v_target_x,v_target_y,p_commander,p_manifest,'marching',v_now,
+    v_now+make_interval(secs=>v_seconds),p_idempotency_key)
+  RETURNING id INTO v_march;
+
+  v_old_response:=jsonb_build_object('marchId',v_march,'status','marching',
+    'departsAt',v_now,'arrivesAt',v_now+make_interval(secs=>v_seconds),
+    'durationSeconds',v_seconds,'targetX',v_target_x,'targetY',v_target_y);
+  UPDATE command_idempotency SET response=v_old_response
+    WHERE actor_membership_id=p_owner AND command_scope='march' AND idempotency_key=p_idempotency_key;
+  RETURN v_old_response;
+END $$;
+
+CREATE OR REPLACE FUNCTION settle_due_marches(p_limit integer DEFAULT 100)
+RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE
+  m marches%ROWTYPE;
+  v_attacker_power numeric;
+  v_defender_power numeric;
+  v_wall integer;
+  v_win boolean;
+  v_attacker_rate numeric;
+  v_defender_rate numeric;
+  v_manifest jsonb;
+  v_defender jsonb;
+  v_survivors jsonb;
+  v_attacker_losses jsonb;
+  v_defender_losses jsonb;
+  v_report jsonb;
+  v_report_id uuid;
+  v_kind text;
+  v_count bigint;
+  v_loss bigint;
+  v_seconds integer;
+  v_carry bigint;
+  v_loot jsonb;
+  v_food bigint;
+  v_wood bigint;
+  v_stone bigint;
+  v_iron bigint;
+  v_taken_food bigint;
+  v_taken_wood bigint;
+  v_taken_stone bigint;
+  v_taken_iron bigint;
+  v_target_membership uuid;
+  v_target_npc uuid;
+  v_done integer:=0;
+BEGIN
+  FOR m IN
+    SELECT * FROM marches
+    WHERE status IN ('marching','returning') AND arrives_at<=now()
+    ORDER BY arrives_at,id
+    LIMIT LEAST(GREATEST(p_limit,1),250)
+    FOR UPDATE SKIP LOCKED
+  LOOP
+    IF m.status='returning' THEN
+      FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(COALESCE(m.survivor_manifest,'{}'::jsonb)) LOOP
+        INSERT INTO seasonal_troops(membership_id,troop_code,quantity)
+          VALUES(m.owner_membership_id,v_kind,v_count)
+        ON CONFLICT(membership_id,troop_code) DO UPDATE
+          SET quantity=seasonal_troops.quantity+EXCLUDED.quantity,updated_at=now();
+      END LOOP;
+      IF m.loot_manifest<>'{}'::jsonb THEN
+        v_food:=COALESCE((m.loot_manifest->>'food')::bigint,0);
+        v_wood:=COALESCE((m.loot_manifest->>'wood')::bigint,0);
+        v_stone:=COALESCE((m.loot_manifest->>'stone')::bigint,0);
+        v_iron:=COALESCE((m.loot_manifest->>'iron')::bigint,0);
+        UPDATE seasonal_resources SET food=food+v_food,wood=wood+v_wood,
+          stone=stone+v_stone,iron=iron+v_iron,updated_at=now()
+          WHERE membership_id=m.owner_membership_id;
+      END IF;
+      UPDATE marches SET status='completed' WHERE id=m.id;
+      v_done:=v_done+1;
+      CONTINUE;
+    END IF;
+
+    v_manifest:=m.troop_manifest;
+    v_defender:='{}'::jsonb;
+    v_target_membership:=m.target_membership_id;
+    v_target_npc:=m.target_npc_id;
+
+    SELECT COALESCE(sum((e.value::numeric)*tc.attack),0) INTO v_attacker_power
+      FROM jsonb_each_text(v_manifest) e JOIN troop_catalog tc ON tc.code=e.key;
+    v_wall:=0;
+
+    IF v_target_membership IS NOT NULL THEN
+      SELECT COALESCE(jsonb_object_agg(troop_code,quantity) FILTER(WHERE quantity>0),'{}'::jsonb)
+        INTO v_defender FROM seasonal_troops WHERE membership_id=v_target_membership;
+      SELECT COALESCE(sum(t.quantity*tc.attack),0) INTO v_defender_power
+        FROM seasonal_troops t JOIN troop_catalog tc ON tc.code=t.troop_code
+        WHERE t.membership_id=v_target_membership AND t.quantity>0;
+      SELECT level INTO v_wall FROM seasonal_buildings
+        WHERE membership_id=v_target_membership AND building_code='wall';
+      v_wall:=COALESCE(v_wall,0);
+    ELSE
+      SELECT garrison INTO v_defender FROM npc_settlements
+        WHERE id=v_target_npc AND season_id=m.season_id FOR UPDATE;
+      IF v_defender IS NULL THEN v_defender:='{}'::jsonb; END IF;
+      SELECT COALESCE(sum((e.value::numeric)*tc.attack),0) INTO v_defender_power
+        FROM jsonb_each_text(v_defender) e JOIN troop_catalog tc ON tc.code=e.key;
+      SELECT level INTO v_wall FROM npc_settlements WHERE id=v_target_npc;
+      v_wall:=GREATEST(0,COALESCE(v_wall,1)-1);
+    END IF;
+
+    v_defender_power:=COALESCE(v_defender_power,0)+v_wall*15;
+    v_win:=v_attacker_power>v_defender_power*1.02;
+    IF v_win THEN
+      v_attacker_rate:=LEAST(0.60,0.03+0.5*power(LEAST(1,v_defender_power/GREATEST(1,v_attacker_power)),1.5));
+      v_defender_rate:=1;
+    ELSE
+      v_attacker_rate:=LEAST(0.90,0.45+0.5*(1-LEAST(1,v_attacker_power/GREATEST(1,v_defender_power))));
+      v_defender_rate:=LEAST(0.60,0.6*v_attacker_power/GREATEST(1,v_defender_power));
+    END IF;
+
+    v_survivors:='{}'::jsonb;v_attacker_losses:='{}'::jsonb;v_defender_losses:='{}'::jsonb;
+    FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(v_manifest) LOOP
+      IF v_kind='spy' THEN
+        v_survivors:=v_survivors||jsonb_build_object(v_kind,v_count);
+      ELSE
+        v_loss:=LEAST(v_count,GREATEST(0,round(v_count*v_attacker_rate)::bigint));
+        IF v_count-v_loss>0 THEN v_survivors:=v_survivors||jsonb_build_object(v_kind,v_count-v_loss); END IF;
+        IF v_loss>0 THEN v_attacker_losses:=v_attacker_losses||jsonb_build_object(v_kind,v_loss); END IF;
+      END IF;
+    END LOOP;
+
+    FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(v_defender) LOOP
+      v_loss:=LEAST(v_count,GREATEST(0,round(v_count*v_defender_rate)::bigint));
+      IF v_loss>0 THEN v_defender_losses:=v_defender_losses||jsonb_build_object(v_kind,v_loss); END IF;
+      IF v_target_membership IS NOT NULL AND v_loss>0 THEN
+        UPDATE seasonal_troops SET quantity=GREATEST(0,quantity-v_loss),wounded=LEAST(GREATEST(0,quantity-v_loss),wounded),updated_at=now()
+          WHERE membership_id=v_target_membership AND troop_code=v_kind;
+      END IF;
+      IF v_target_npc IS NOT NULL AND v_win THEN
+        v_defender:=v_defender||jsonb_build_object(v_kind,0);
+      ELSIF v_target_npc IS NOT NULL AND v_loss>0 THEN
+        v_defender:=jsonb_set(v_defender,ARRAY[v_kind],to_jsonb(v_count-v_loss),true);
+      END IF;
+    END LOOP;
+
+    IF v_target_npc IS NOT NULL THEN
+      UPDATE npc_settlements SET garrison=v_defender,
+        captured_by=CASE WHEN v_win THEN m.owner_membership_id ELSE captured_by END
+        WHERE id=v_target_npc;
+    END IF;
+
+    v_loot:='{}'::jsonb;
+    IF v_win AND v_target_membership IS NOT NULL THEN
+      SELECT food,wood,stone,iron INTO v_food,v_wood,v_stone,v_iron
+        FROM seasonal_resources WHERE membership_id=v_target_membership FOR UPDATE;
+      SELECT COALESCE(sum((e.value::bigint)*tc.carry_capacity),0) INTO v_carry
+        FROM jsonb_each_text(v_survivors) e JOIN troop_catalog tc ON tc.code=e.key;
+      v_taken_food:=LEAST(COALESCE(v_food,0)/10,v_carry/4);
+      v_taken_wood:=LEAST(COALESCE(v_wood,0)/10,v_carry/4);
+      v_taken_stone:=LEAST(COALESCE(v_stone,0)/10,v_carry/4);
+      v_taken_iron:=LEAST(COALESCE(v_iron,0)/10,v_carry/4);
+      UPDATE seasonal_resources SET food=food-v_taken_food,wood=wood-v_taken_wood,
+        stone=stone-v_taken_stone,iron=iron-v_taken_iron,updated_at=now()
+        WHERE membership_id=v_target_membership;
+      v_loot:=jsonb_build_object('food',v_taken_food,'wood',v_taken_wood,'stone',v_taken_stone,'iron',v_taken_iron);
+    END IF;
+
+    v_report:=jsonb_build_object(
+      'attackerMembershipId',m.owner_membership_id,'defenderMembershipId',v_target_membership,
+      'npcSettlementId',v_target_npc,'attackerWon',v_win,
+      'attackerPower',v_attacker_power,'defenderPower',v_defender_power,
+      'attackerSent',v_manifest,'attackerLosses',v_attacker_losses,
+      'attackerSurvivors',v_survivors,'defenderSent',v_defender,
+      'defenderLosses',v_defender_losses,'loot',v_loot,'resolvedAt',now()
+    );
+    INSERT INTO battle_reports(season_id,attacker_membership_id,defender_membership_id,npc_settlement_id,
+      march_id,outcome,report)
+    VALUES(m.season_id,m.owner_membership_id,v_target_membership,v_target_npc,m.id,
+      CASE WHEN v_win THEN 'attacker_win' ELSE 'defender_win' END,v_report)
+    RETURNING id INTO v_report_id;
+
+    v_seconds:=GREATEST(45,ceil(sqrt(power((m.target_x-m.origin_x)::numeric,2)+power((m.target_y-m.origin_y)::numeric,2))/0.12)::integer);
+    UPDATE marches SET status='returning',survivor_manifest=v_survivors,loot_manifest=v_loot,
+      resolved_at=now(),battle_report_id=v_report_id,arrives_at=now()+make_interval(secs=>LEAST(86400,v_seconds))
+      WHERE id=m.id;
+    v_done:=v_done+1;
+  END LOOP;
+  RETURN v_done;
+END $$;
+
+COMMIT;
