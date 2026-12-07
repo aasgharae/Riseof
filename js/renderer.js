@@ -399,26 +399,77 @@ export class Renderer{
         c.fillText(FACTIONS[i].icon+' '+FACTIONS[i].name,px,py);}
     }
     if(!this.S){this._vignette(c,W,H);return;}
-    // قلعه‌های دشمن
-    const near=ppu*1.35>=16;
-    for(const tr of this.S.tribes){
-      const[px,py]=scr(tr.x,tr.y);
-      if(px<-120||px>W+120||py<-120||py>H+120)continue;
-      if(near){
-        const npcLevel=tr.level??Math.max(1,(tr.wall||0)*4);
-        if(npcLevel<=7)drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,Boolean(tr.ownerPlayerId));
-        else drawNpcStronghold(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,npcLevel,Boolean(tr.ownerPlayerId));
-        if(this.zoom>=0.45){
-          const owner=tr.ownerPlayerId?' • 👑 در تصرف: '+String(tr.ownerDisplayName||'بازیکن').slice(0,12):'';
-          const protectedLeft=tr.protectedUntil?Math.max(0,new Date(tr.protectedUntil).getTime()-Date.now()):0;
-          const protectedMinutes=Math.ceil(protectedLeft/60000);
-          const shield=protectedLeft>0?' • 🛡 '+(protectedMinutes>=60?Math.ceil(protectedMinutes/60)+'س':protectedMinutes+'د'):'';
-          this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.level||tr.wall||0)+owner+shield,px,py+ppu*1.35*0.72,'#ffd166',ppu);
+    // Adaptive settlement LOD: keep 1,100+ entities legible at world scale.
+    const farZoom=this.zoom<0.22;
+    const near=this.zoom>=0.45&&ppu*1.35>=16;
+    const npcList=this.S.tribes||[],playerList=this.otherPlayers||[];
+    if(farZoom){
+      // Aggregate by screen cell and faction; no castle sprites, labels, shadows or emoji per entity.
+      const cellSize=34,clusters=new Map();
+      const addCluster=(x,y,kind,type,color)=>{
+        const[px,py]=scr(x,y);
+        if(px<-cellSize||px>W+cellSize||py<-cellSize||py>H+cellSize)return;
+        const gx=Math.floor(px/cellSize),gy=Math.floor(py/cellSize),key=kind+':'+type+':'+gx+':'+gy;
+        let item=clusters.get(key);
+        if(!item){item={px:(gx+.5)*cellSize,py:(gy+.5)*cellSize,count:0,kind,color};clusters.set(key,item);}
+        item.count++;
+      };
+      for(const tr of npcList)addCluster(tr.x,tr.y,'npc',((Number(tr.tribeType)||0)%5+5)%5,tr.color||'#a03a3a');
+      for(const player of playerList)addCluster(player.x,player.y,'player',player.clanId||'solo',player.clanColor||'#65c9ff');
+      for(const item of clusters.values()){
+        const radius=Math.min(13,6+Math.log2(item.count)*1.8);
+        c.fillStyle=item.kind==='player'?'rgba(47,157,220,.9)':item.color;
+        c.strokeStyle=item.kind==='player'?'#d9f4ff':'rgba(24,22,18,.9)';c.lineWidth=1.5;
+        c.beginPath();c.arc(item.px,item.py,radius,0,Math.PI*2);c.fill();c.stroke();
+        if(item.count>1){
+          c.fillStyle='#fff';c.font='bold 10px sans-serif';c.textAlign='center';c.textBaseline='middle';
+          c.fillText(String(item.count),item.px,item.py);
+        }else if(item.kind==='player'){
+          c.fillStyle='#fff';c.font='bold 9px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('P',item.px,item.py);
         }
-      }else{
-        c.fillStyle=tr.color||'#a03a3a';c.strokeStyle='rgba(0,0,0,.65)';c.lineWidth=1.5;
-        c.beginPath();c.arc(px,py,Math.max(4,ppu*0.85),0,7);c.fill();c.stroke();
-        c.font='bold '+Math.max(9,Math.min(16,ppu*.75))+'px sans-serif';c.textAlign='center';c.fillStyle='#fff';c.fillText(tr.tribeIcon||'⚑',px,py+4);}}
+      }
+    }else{
+      // NPCs: detailed camp/keep/citadel only when there is enough screen space.
+      for(const tr of npcList){
+        const[px,py]=scr(tr.x,tr.y);
+        if(px<-120||px>W+120||py<-120||py>H+120)continue;
+        if(near){
+          const npcLevel=tr.level??Math.max(1,(tr.wall||0)*4);
+          if(npcLevel<=7)drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,Boolean(tr.ownerPlayerId));
+          else drawNpcStronghold(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,npcLevel,Boolean(tr.ownerPlayerId));
+          if(this.zoom>=0.72){
+            const owner=tr.ownerPlayerId?' • 👑 در تصرف: '+String(tr.ownerDisplayName||'بازیکن').slice(0,12):'';
+            const protectedLeft=tr.protectedUntil?Math.max(0,new Date(tr.protectedUntil).getTime()-Date.now()):0;
+            const protectedMinutes=Math.ceil(protectedLeft/60000);
+            const shield=protectedLeft>0?' • 🛡 '+(protectedMinutes>=60?Math.ceil(protectedMinutes/60)+'س':protectedMinutes+'د'):'';
+            this._label2(c,tr.name,'⚔'+this._fmt(tr.power)+' • 🛡Lv'+(tr.level||tr.wall||0)+owner+shield,px,py+ppu*1.35*0.72,'#ffd166',ppu);
+          }
+        }else{
+          c.fillStyle=tr.color||'#a03a3a';c.strokeStyle='rgba(0,0,0,.65)';c.lineWidth=1;
+          c.beginPath();c.arc(px,py,Math.max(3,Math.min(6,ppu*.45)),0,Math.PI*2);c.fill();c.stroke();
+        }
+      }
+      // Real players: castle skins only at close zoom; compact dots at mid zoom.
+      for(const player of playerList){
+        const[px,py]=scr(player.x,player.y);
+        if(px<-120||px>W+120||py<-120||py>H+120)continue;
+        const color='#65c9ff';
+        if(near){
+          const skin=castleSkinById(player.castleSkinId);
+          drawCastle(c,px,py,ppu*1.58,skin?.colors?.roof||color,this.t,0,Math.max(1,player.level||1),skin||null);
+          if(player.clanId&&this.zoom>=0.65){
+            const fy=py-ppu*1.72,bw=Math.max(24,Math.min(34,ppu*1.05)),bh=Math.max(20,Math.min(26,ppu*.78));
+            c.fillStyle=player.clanColor||'#d4af37';c.beginPath();c.roundRect(px-bw/2,fy-bh/2,bw,bh,5);c.fill();
+            c.strokeStyle='rgba(20,15,8,.8)';c.lineWidth=1.5;c.stroke();
+            c.font='bold '+Math.max(12,Math.min(20,ppu*.68))+'px Vazirmatn';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText(player.clanEmoji||'🏳️',px,fy);
+          }
+          if(this.zoom>=0.72)this._label2(c,'👤 '+player.name,'بازیکن واقعی',px,py+ppu*1.5*0.72,'#9fe5ff',ppu);
+        }else{
+          c.fillStyle=color;c.strokeStyle='#062a42';c.lineWidth=1.5;
+          c.beginPath();c.arc(px,py,Math.max(4,Math.min(7,ppu*.62)),0,Math.PI*2);c.fill();c.stroke();
+        }
+      }
+    }
     // حلقه هایلایت جستجو
     if(this.hl&&performance.now()<this.hl.until){
       const[px,py]=scr(this.hl.x,this.hl.y);
