@@ -4,3 +4,6 @@ export * from "./menu-registry.js";
 export * from "./classic-navigation.js";
 export * from "./online/api.js";
 export * from "./online/bootstrap.js";
+export * from "./energy.js";
+export * from "./hospital.js";
+export * from "./combat.js";
