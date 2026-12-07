@@ -79,7 +79,6 @@ function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number
   c.fillStyle="#211a13";c.beginPath();c.moveTo(tx-ww*.2,ty);c.lineTo(tx,ty-hh*.42);c.lineTo(tx+ww*.2,ty);c.closePath();c.fill();
   if(style===4){c.fillStyle=p.light;c.beginPath();c.arc(tx,ty-hh*1.15,Math.max(1,s*.045),0,Math.PI*2);c.fill()}
  };
- const k=s*.23;
  tent(x,y,s*.35,s*.47,0,1.0);
  tent(x-s*.62,y+s*.03,s*.29,s*.37,1,.92);
  tent(x+s*.62,y+s*.03,s*.29,s*.38,2,.92);
@@ -93,7 +92,7 @@ function drawTribalCamp(c:CanvasRenderingContext2D,x:number,y:number,size:number
  c.restore();
 }
 
-function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,s:number,color:string,t:number,level:number){
+function drawPlayerMarker(c:CanvasRenderingContext2D,x:number,y:number,s:number,color:string,t:number){
  drawCastle(c,x,y,Math.max(8,s),color,t,0,0);
 }
 
@@ -158,7 +157,7 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
    }else if(tile.kind==="camp"){
     const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"",t);
    }else{
-    drawPlayerMarker(ctx!,tile.x,tile.y,Math.max(.8,Math.min(8,24/s)),col,t,tile.level??0);
+    drawPlayerMarker(ctx!,tile.x,tile.y,Math.max(.8,Math.min(8,24/s)),col,t);
     if(s>.7){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=(tile.owner_name??tile.name).slice(0,16);ctx!.strokeText(label,tile.x,tile.y+Math.max(8,s*.85));ctx!.fillText(label,tile.x,tile.y+Math.max(8,s*.85))}
    }
    if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.6,1.1/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(4,6/s),0,Math.PI*2);ctx!.stroke()}
