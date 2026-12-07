@@ -843,7 +843,7 @@ export default {
           LEFT JOIN seasonal_profiles sp ON sp.membership_id=sm.id
           WHERE sm.season_id=${membership.seasonId}::uuid AND sm.is_npc=false
           ORDER BY sm.joined_at,sm.id LIMIT 500`;
-        const npcs = await sql`SELECT n.id::text,n.faction_code,n.name,n.x,n.y,n.level,n.garrison,
+        const npcs = await sql`SELECT n.id::text,n.faction_code,n.name,n.x,n.y,n.level,n.garrison,n.loot,
           n.captured_by::text AS owner_player_id,sm.display_name AS owner_display_name
           FROM npc_settlements n LEFT JOIN season_memberships sm ON sm.id=n.captured_by
           WHERE n.season_id=${membership.seasonId}::uuid ORDER BY n.id`;
@@ -872,7 +872,7 @@ export default {
         const membershipId = String(joinedRow?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
-        const npcs = await sql`SELECT n.id::text,n.faction_code AS faction,n.name,n.x,n.y,n.level,n.garrison,
+        const npcs = await sql`SELECT n.id::text,n.faction_code AS faction,n.name,n.x,n.y,n.level,n.garrison,n.loot,
           n.captured_by::text AS owner_player_id,sm.display_name AS owner_display_name
           FROM npc_settlements n LEFT JOIN season_memberships sm ON sm.id=n.captured_by
           WHERE n.season_id=${membership.seasonId}::uuid ORDER BY n.id`;
