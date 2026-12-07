@@ -42,6 +42,7 @@ export class Api {
  worldMap(){return this.request<{width:number;height:number;own:{x:number;y:number}|null;tiles:MapTile[]}>("/api/v2/world-map")}
  upgradeBuilding(buildingId:string,idempotencyKey:string){return this.request("/api/v2/buildings/upgrade",{method:"POST",body:JSON.stringify({buildingId,idempotencyKey})})}
  train(code:string,count:number,idempotencyKey:string){return this.request("/api/v2/troops/train",{method:"POST",body:JSON.stringify({code,count,idempotencyKey})})}
+ speedUpTraining(queueId:string,minutes:5|15|30|60,reference:string){return this.request("/api/v2/training/speed-up",{method:"POST",body:JSON.stringify({queueId,minutes,reference})})}
  commanders(){return this.request<{commanders:Commander[]}>("/api/v2/commanders")}
  unlockCommander(code:string){return this.request("/api/v2/commanders/unlock",{method:"POST",body:JSON.stringify({code})})}
  upgradeCommander(code:string){return this.request("/api/v2/commanders/upgrade",{method:"POST",body:JSON.stringify({code})})}
