@@ -129,23 +129,37 @@ jobs:
         run: |
           test -n "$BOT_TOKEN"
           test -n "$TELEGRAM_WEBHOOK_SECRET"
+
           set_response="$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
             --data-urlencode "url=${V2_WEBHOOK_URL}" \
             --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
             --data-urlencode 'allowed_updates=["message","edited_message"]' \
             --data-urlencode "drop_pending_updates=false")"
-          echo "$set_response"
+          echo "setWebhook response: $set_response"
           echo "$set_response" | grep -q '"ok":true'
+
           info="$(curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo")"
-          echo "$info"
+          echo "getWebhookInfo response: $info"
           echo "$info" | grep -Fq "${V2_WEBHOOK_URL}"
+
+          # Configure the bot-wide default menu button. Telegram may acknowledge
+          # this request while getChatMenuButton still reports the default
+          # commands button, so read-back is diagnostic and must not fail the
+          # actual V2 Worker/webhook deployment. The /start inline Web App
+          # button remains the reliable entry point for users.
           menu_response="$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
             --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE","web_app":{"url":"https://rise-online-api-v2-preview.aasgharae.workers.dev"}}')"
-          echo "$menu_response"
+          echo "setChatMenuButton response: $menu_response"
           echo "$menu_response" | grep -q '"ok":true'
+
           menu_info="$(curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getChatMenuButton")"
-          echo "$menu_info"
-          echo "$menu_info" | grep -Fq "https://rise-online-api-v2-preview.aasgharae.workers.dev"
+          echo "getChatMenuButton read-back (diagnostic): $menu_info"
+          if echo "$menu_info" | grep -Fq "https://rise-online-api-v2-preview.aasgharae.workers.dev"; then
+            echo "Default Telegram menu button points to V2."
+          else
+            echo "::warning::Telegram acknowledged setChatMenuButton, but read-back did not show the V2 URL. Deployment continues; use /start and the newest inline Web App button."
+          fi
+
       - name: Build v2 web app
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.pages_project != '' }}
         working-directory: v2
