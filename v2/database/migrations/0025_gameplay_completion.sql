@@ -286,6 +286,13 @@ BEGIN
  IF v_result->>'status'<>'resolved' OR v_result->>'action'<>'attack' THEN RETURN v_result; END IF;
  v_battle:=NULLIF(v_result->>'battleId','')::uuid;
  SELECT defender_membership_id INTO v_target FROM battles WHERE id=v_battle;
+ FOR v_code,v_lost IN SELECT key,value::text::bigint FROM jsonb_each(COALESCE(v_result->'attackerLosses','{}'::jsonb)) LOOP
+  v_wounded:=floor(v_lost*.35)::bigint;
+  IF v_wounded>0 THEN
+   UPDATE seasonal_troops SET quantity=quantity+v_wounded,wounded=wounded+v_wounded,updated_at=now()
+   WHERE membership_id=p_attacker AND troop_code=v_code;
+  END IF;
+ END LOOP;
  IF v_target IS NOT NULL THEN
   SELECT COALESCE(level,0) INTO v_hideout FROM seasonal_buildings
    WHERE membership_id=v_target AND building_code='hideout';
@@ -313,13 +320,6 @@ BEGIN
    stone=stone-COALESCE((v_protected->>'stone')::bigint,0),
    iron=iron-COALESCE((v_protected->>'iron')::bigint,0),updated_at=now()
    WHERE membership_id=p_attacker;
-  FOR v_code,v_lost IN SELECT key,value::text::bigint FROM jsonb_each(COALESCE(v_result->'attackerLosses','{}'::jsonb)) LOOP
-   v_wounded:=floor(v_lost*.35)::bigint;
-   IF v_wounded>0 THEN
-    UPDATE seasonal_troops SET quantity=quantity+v_wounded,wounded=wounded+v_wounded,updated_at=now()
-    WHERE membership_id=p_attacker AND troop_code=v_code;
-   END IF;
-  END LOOP;
   FOR v_code,v_lost IN SELECT key,value::text::bigint FROM jsonb_each(COALESCE(v_result->'defenderLosses','{}'::jsonb)) LOOP
    v_wounded:=floor(v_lost*.35)::bigint;
    IF v_wounded>0 THEN
