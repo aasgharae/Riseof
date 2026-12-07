@@ -34,6 +34,16 @@ export function createRiseV2Api(baseUrl) {
     snapshot: (world = "main") => get("/api/v2/game/snapshot?world=" + encodeURIComponent(world)),
     map: (world = "main") => get("/api/v2/game/map?world=" + encodeURIComponent(world)),
     npcSettlements: (world = "main") => get("/api/v2/npc/settlements?world=" + encodeURIComponent(world)),
+    collect: (world = "main") => post("/api/v2/game/resources/settle", { world }),
+    upgrade: (buildingId, world = "main") => post("/api/v2/game/commands/upgrade", {
+      world, buildingCode: String(buildingId).replace(/-\\d+$/, ""), requestId: crypto.randomUUID()
+    }),
+    train: (troopId, count, _barracksId = "bar-1", world = "main", instant = false) => {
+      if (instant) throw new Error("instant_training_not_available_yet");
+      return post("/api/v2/game/commands/train", {
+        world, troopCode: troopId, quantity: count, requestId: crypto.randomUUID()
+      });
+    },
     logout() { sessionStorage.removeItem(TOKEN_KEY); }
   };
 }
