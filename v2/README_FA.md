@@ -63,7 +63,7 @@ npm run dev
 
 **فقط یک دیتابیس Neon مستقل و خالی برای v2 استفاده کن.** دیتابیس نسخه قدیمی را به `DATABASE_URL` نسخه ۲ وصل نکن.
 
-برای دیتابیس تازه، همه migrationها باید به ترتیب نام فایل اجرا شوند. دیتابیس مستقل Neon نسخهٔ V2 اکنون migrationهای ۰۰۰۱ تا ۰۰۲۶ را دارد؛ migrationهای ۰۰۲۵ و ۰۰۲۶ در workflow مستقل با تراکنش واحد اعمال و بررسی ساختار آن با موفقیت انجام شده است. برای اجرای مجدد/بازیابی، از Actions ورک‌فلو `Apply RISE V2 gameplay completion migrations (0025-0027)` استفاده کن؛ اجرای دوباره به‌دلیل DDL و توابع idempotent امن است.
+برای دیتابیس تازه، همه migrationها باید به ترتیب نام فایل اجرا شوند. دیتابیس مستقل Neon نسخهٔ V2 اکنون migrationهای ۰۰۰۱ تا ۰۰۲۷ را دارد؛ migrationهای ۰۰۲۵ تا ۰۰۲۷ در workflow مستقل با تراکنش واحد اعمال و بررسی ساختار آن با موفقیت انجام شده است. برای اجرای مجدد/بازیابی، از Actions ورک‌فلو `Apply RISE V2 gameplay completion migrations (0025-0027)` استفاده کن؛ اجرای دوباره به‌دلیل DDL و توابع idempotent امن است.
 
 ```bash
 for migration in database/migrations/*.sql; do
@@ -107,13 +107,13 @@ wrangler deploy --env preview
 - `GET /api/v2/me`, `GET /api/v2/game/state`, `POST /api/v2/seasons/join`
 - `GET /api/v2/map`, `GET /api/v2/marches`, `POST /api/v2/marches/launch`, `POST /api/v2/marches/speed-up`
 - `POST /api/v2/battle/action`, `GET /api/v2/battle/reports`
-- `POST /api/v2/camps/launch`, `POST /api/v2/camps/recall`
+- `POST /api/v2/camps/launch`, `POST /api/v2/camps/recall`, `POST /api/v2/camps/ambush`
 - `POST /api/v2/buildings/upgrade`, `POST /api/v2/troops/train`, `GET /api/v2/activities`, `POST /api/v2/hospital/heal`
-- `POST /api/v2/quests/claim`, `POST /api/v2/achievements/claim`, `GET /api/v2/leaderboard/weekly`
+- `POST /api/v2/quests/claim`, `POST /api/v2/achievements/claim`, `GET /api/v2/leaderboard/weekly`, `GET /api/v2/npc-raids`
 - `GET /api/v2/commanders`, `POST /api/v2/commanders/unlock`, `POST /api/v2/commanders/upgrade`
 - `GET /api/v2/clans`, `GET /api/v2/clans/me`, `POST /api/v2/clans/*`, `GET/POST /api/v2/clans/messages`, مدیریت اعضا و نقش‌ها
 - `GET /api/v2/chat/players`, `GET /api/v2/chat/conversations`, `GET/POST /api/v2/chat/messages`, `POST /api/v2/chat/read`
-- `GET /api/v2/cosmetics`, `POST /api/v2/profile/*`, `POST /api/v2/shop/profile-frame`
+- `GET /api/v2/cosmetics`, `POST /api/v2/profile/*`, `POST /api/v2/shop/profile-frame`, `GET /api/v2/shop/seasonal`, `POST /api/v2/shop/seasonal/purchase`
 - مالک: `GET /api/v2/admin/overview`, `GET /api/v2/admin/players`, `POST /api/v2/admin/gold`, `POST /api/v2/admin/ban`
 
 ## مواردی که هنوز برای جایگزینی کامل نسخه قدیمی باید تکمیل شوند
