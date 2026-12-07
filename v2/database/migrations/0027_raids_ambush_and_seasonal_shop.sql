@@ -170,7 +170,7 @@ BEGIN
    v_npc_garrison:=jsonb_set(v_npc_garrison,ARRAY[v_code],to_jsonb(GREATEST(0,COALESCE((v_npc_garrison->>v_code)::bigint,0)-v_lost)),true);
   END LOOP;
   UPDATE npc_settlements SET state=jsonb_set(v_npc_state,'{garrison}',v_npc_garrison,true),
-   kills=kills+COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_army)),0)
+   kills=kills+COALESCE((SELECT sum(value::text::bigint) FROM jsonb_each(v_defender_losses)),0)
    WHERE id=e.npc_settlement_id;
   IF NOT v_win THEN
    SELECT level INTO v_hideout FROM seasonal_buildings WHERE membership_id=e.membership_id AND building_code='hideout';
