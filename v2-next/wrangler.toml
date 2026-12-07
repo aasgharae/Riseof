@@ -1,0 +1,15 @@
+name = "rise-online-api-v2-preview"
+main = "apps/worker/src/index.ts"
+compatibility_date = "2026-12-07"
+compatibility_flags = ["nodejs_compat"]
+
+[[durable_objects.bindings]]
+name = "CHAT_ROOMS"
+class_name = "ChatRoom"
+
+[[migrations]]
+tag = "v1-chat-rooms"
+new_sqlite_classes = ["ChatRoom"]
+
+[vars]
+APP_ENV = "preview"
