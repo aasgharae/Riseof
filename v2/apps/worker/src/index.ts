@@ -394,7 +394,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   if(request.method==="POST"&&url.pathname==="/api/v2/hospital/heal"){
    const input:unknown=await request.json();
    if(!isRecord(input)||!isNonEmptyString(input.troopCode,24)||!/^[a-z]{3,24}$/.test(input.troopCode)
-    ||![1,10,100,1000,10000].includes(Number(input.quantity))
+    ||typeof input.quantity!=="number"||!Number.isInteger(input.quantity)||input.quantity<1||input.quantity>10000
     ||!isNonEmptyString(input.reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference))
     return json({error:"invalid_healing_request"},400);
    const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
