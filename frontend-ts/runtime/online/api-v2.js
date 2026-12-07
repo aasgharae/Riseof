@@ -40,6 +40,10 @@ export function createRiseV2Api(baseUrl) {
       ? "clan=" + encodeURIComponent(options.clanId)
       : "peer=" + encodeURIComponent(options.peerId || ""))),
     sendChat: payload => post("/api/v2/social/chat", payload),
+    clans: (world = "main") => get("/api/v2/social/clans?world=" + encodeURIComponent(world)),
+    createClan: name => post("/api/v2/social/clans", { name }),
+    clanAction: (clanId, action, payload = {}) =>
+      post("/api/v2/social/clans/" + encodeURIComponent(clanId) + "/" + encodeURIComponent(action), payload),
     marches: (world = "main") => get("/api/v2/game/marches?world=" + encodeURIComponent(world)),
     battleReports: (limit = 20, world = "main") => get("/api/v2/game/battle-reports?limit=" + encodeURIComponent(limit) + "&world=" + encodeURIComponent(world)),
     createMarch: (targetPlayerId, troops, _origin, _destination, commanderCode = null, world = "main") =>
