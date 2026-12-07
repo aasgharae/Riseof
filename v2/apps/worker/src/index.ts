@@ -641,8 +641,8 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
   return json({error:"not_found"},404);
  }catch(e){
   const m=e instanceof Error?e.message:"internal_error";
-  const badRequest=new Set(["invalid_march_request","invalid_speedup_request","invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander"]);
-  const conflict=new Set(["march_not_active","march_already_arrived","already_owned","capture_locked","insufficient_gold","cannot_attack_alliance_member","target_not_found","commander_not_unlocked","insufficient_troops","insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded"]);
+  const badRequest=new Set(["invalid_march_request","invalid_speedup_request","invalid_battle_action","invalid_battle_reference","invalid_target_coordinates","invalid_army","army_required","spies_not_allowed_in_attack","invalid_commander","invalid_camp_request","invalid_camp_reference"]);
+  const conflict=new Set(["march_not_active","march_already_arrived","already_owned","capture_locked","insufficient_gold","cannot_attack_alliance_member","target_not_found","commander_not_unlocked","insufficient_troops","insufficient_troops","commander_not_unlocked","cannot_attack_alliance_member","active_membership_required","target_not_found","cannot_attack_self","hostile_action_target_out_of_scope","army_limit_exceeded","camp_already_active","camp_tile_occupied","camp_not_found"]);
   const auth=m.startsWith("telegram_")||m==="invalid_telegram_init_data";
   const status=badRequest.has(m)?400:conflict.has(m)?409:auth?401:500;
   return json({error:status===500?"internal_error":m},status);
