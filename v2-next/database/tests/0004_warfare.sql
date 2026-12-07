@@ -9,6 +9,8 @@ DECLARE
   v_before bigint;
   v_after bigint;
   v_survivors jsonb;
+  v_wounded jsonb;
+  v_wounded_count bigint;
   v_reports integer;
 BEGIN
   INSERT INTO accounts(telegram_id,first_name) VALUES('999999999997','Warfare CI')
@@ -18,11 +20,11 @@ BEGIN
   SELECT id INTO v_npc FROM npc_settlements
     WHERE season_id=(SELECT season_id FROM season_memberships WHERE id=v_membership)
     ORDER BY id LIMIT 1;
-  UPDATE npc_settlements SET level=1,garrison='{"spearman":5}'::jsonb WHERE id=v_npc;
+  UPDATE npc_settlements SET level=1,garrison='{"swordsman":50}'::jsonb WHERE id=v_npc;
 
   SELECT quantity INTO v_before FROM seasonal_troops
     WHERE membership_id=v_membership AND troop_code='swordsman';
-  v_march:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":40}'::jsonb,'lagerta','march:warfare:ci0001');
+  v_march:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":40}'::jsonb,NULL,'march:warfare:ci0001');
   v_again:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":40}'::jsonb,'ardashir','march:warfare:ci0001');
   IF v_march->>'marchId' IS DISTINCT FROM v_again->>'marchId' THEN
     RAISE EXCEPTION 'march idempotency returned a different march';
@@ -41,7 +43,10 @@ BEGIN
     RAISE EXCEPTION 'battle report was not written exactly once';
   END IF;
 
-  SELECT survivor_manifest INTO v_survivors FROM marches WHERE id=v_march_id;
+  SELECT survivor_manifest,wounded_manifest INTO v_survivors,v_wounded FROM marches WHERE id=v_march_id;
+  IF COALESCE((v_wounded->>'swordsman')::bigint,0)<1 THEN
+    RAISE EXCEPTION 'battle did not create wounded survivors';
+  END IF;
   UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march_id;
   PERFORM settle_due_marches(20);
   IF (SELECT status FROM marches WHERE id=v_march_id)<>'completed' THEN
@@ -49,8 +54,13 @@ BEGIN
   END IF;
   SELECT quantity INTO v_after FROM seasonal_troops
     WHERE membership_id=v_membership AND troop_code='swordsman';
-  IF v_after<>(v_before-40)+COALESCE((v_survivors->>'swordsman')::bigint,0) THEN
-    RAISE EXCEPTION 'surviving troops were not returned correctly: %',v_after;
+  SELECT wounded INTO v_wounded_count FROM seasonal_troops
+    WHERE membership_id=v_membership AND troop_code='swordsman';
+  IF v_after<>(v_before-40)+COALESCE((v_survivors->>'swordsman')::bigint,0)+COALESCE((v_wounded->>'swordsman')::bigint,0) THEN
+    RAISE EXCEPTION 'surviving and wounded troops were not returned correctly: %',v_after;
+  END IF;
+  IF v_wounded_count<>COALESCE((v_wounded->>'swordsman')::bigint,0) THEN
+    RAISE EXCEPTION 'wounded troops were not registered in hospital: %',v_wounded_count;
   END IF;
 
   SELECT count(*) INTO v_reports FROM battle_reports WHERE march_id=v_march_id;
