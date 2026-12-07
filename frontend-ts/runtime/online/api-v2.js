@@ -34,6 +34,20 @@ export function createRiseV2Api(baseUrl) {
     snapshot: (world = "main") => get("/api/v2/game/snapshot?world=" + encodeURIComponent(world)),
     map: (world = "main") => get("/api/v2/game/map?world=" + encodeURIComponent(world)),
     npcSettlements: (world = "main") => get("/api/v2/npc/settlements?world=" + encodeURIComponent(world)),
+    adminOverview: () => get("/api/v2/admin/overview"),
+    adminAction: (action, payload = {}) => post("/api/v2/admin/action", { action, ...payload }),
+    chatHistory: (options = {}) => get("/api/v2/social/chat?" + (options.clanId
+      ? "clan=" + encodeURIComponent(options.clanId)
+      : "peer=" + encodeURIComponent(options.peerId || ""))),
+    sendChat: payload => post("/api/v2/social/chat", payload),
+    marches: (world = "main") => get("/api/v2/game/marches?world=" + encodeURIComponent(world)),
+    battleReports: (limit = 20, world = "main") => get("/api/v2/game/battle-reports?limit=" + encodeURIComponent(limit) + "&world=" + encodeURIComponent(world)),
+    createMarch: (targetPlayerId, troops, _origin, _destination, commanderCode = null, world = "main") =>
+      post("/api/v2/game/marches", { world, targetPlayerId, troops, commanderCode, requestId: crypto.randomUUID() }),
+    pvpAttack: (targetPlayerId, troops, commanderCode = null, world = "main") =>
+      post("/api/v2/game/marches", { world, targetPlayerId, troops, commanderCode, requestId: crypto.randomUUID() }),
+    attackNpc: (targetNpcId, troops, commanderCode = null, world = "main") =>
+      post("/api/v2/game/marches", { world, targetNpcId, troops, commanderCode, requestId: crypto.randomUUID() }),
     collect: (world = "main") => post("/api/v2/game/resources/settle", { world }),
     upgrade: (buildingId, world = "main") => post("/api/v2/game/commands/upgrade", {
       world, buildingCode: String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
