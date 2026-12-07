@@ -973,9 +973,22 @@ function troopCard(tid,lvl){
    +'<div class="row"><button class="btn sm" '+(ok?'':'disabled')+' onclick="train(\''+trainBar+'\',\''+tid+'\','+qty+')">⚔ ساخت '+fmt(qty)+'</button>'
    +'<button class="btn sm ghost" '+(mx<1?'disabled':'')+' onclick="trainMax(\''+trainBar+'\',\''+tid+'\')">MAX ('+fmt(mx)+')</button>'
    +'<button class="btn sm gold" '+(ok?'':'disabled')+' onclick="instantTrain(\''+trainBar+'\',\''+tid+'\','+qty+')">⚡ '+speedCost(T.time*Math.pow(qty,0.7)/(1+lvl*0.22)*10)+'🪙</button></div>')+'</div>';}
-window.pickCmd=id=>{const c=CMD[id];if(!confirm('«'+c.name+'» را با ۱ توکن باز کنی؟ بازگشت ندارد.'))return;
-  if(unlockCmd(S,id)){addLog(S,'info','🎖 فرمانده '+c.name+' باز شد');save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🎖 '+c.icon+' '+c.name+' به لشکرت پیوست');}else toast('توکن یا جای خالی نداری');};
-window.upCmd=id=>{if(upgradeCmd(S,id)){save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('⬆ '+CMD[id].name+' به Lv'+S.cmd.levels[id]+' رسید');}else toast('نشان ارتقا کافی نیست');};
+window.pickCmd=async id=>{const cm=CMD[id];if(!cm||!confirm('«'+cm.name+'» را با ۱ توکن باز کنی؟ بازگشت ندارد.'))return;
+  try{
+    if(ONLINE?.api?.unlockCommander){
+      await ONLINE.api.unlockCommander(id);
+      const fresh=await ONLINE.api.snapshot('main');S.cmd=fresh?.snapshot?.state?.cmd||S.cmd;
+    }else if(!unlockCmd(S,id))return toast('توکن یا جای خالی نداری');
+    addLog(S,'info','🎖 فرمانده '+cm.name+' باز شد');save(S);updTop();renderSheet();toast('🎖 '+cm.icon+' '+cm.name+' به لشکرت پیوست');
+  }catch(error){toast('آزادسازی فرمانده انجام نشد: '+(error?.message||'خطای سرور'));}
+};
+window.upCmd=async id=>{try{
+  if(ONLINE?.api?.upgradeCommander){
+    const result=await ONLINE.api.upgradeCommander(id);
+    const fresh=await ONLINE.api.snapshot('main');S.cmd=fresh?.snapshot?.state?.cmd||S.cmd;
+  }else if(!upgradeCmd(S,id))return toast('نشان ارتقا کافی نیست');
+  save(S);updTop();renderSheet();toast('⬆ '+CMD[id].name+' به Lv'+S.cmd.levels[id]+' رسید');
+}catch(error){toast('ارتقای فرمانده انجام نشد: '+(error?.message||'نشان ارتقا کافی نیست'));}};
 window.setTrainBar=id=>{trainBar=id;renderSheet();};
 window.setTrainCls=k=>{trainCls=k;renderSheet();};
 window.setTrainQty=n=>{trainQty=Math.max(1,Math.min(100000,parseInt(n)||1));renderSheet();};
