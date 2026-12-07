@@ -361,3 +361,51 @@ BEGIN
 END
 $rise_completion_test$;
 ROLLBACK;
+
+
+-- Empty-tile camp lifecycle: reserve, arrive, include in army cap, recall idempotently.
+BEGIN;
+DO $rise_camp_test$
+DECLARE
+ v_world uuid;v_season uuid;v_account uuid;v_member uuid;v_x integer;v_y integer;
+ v_march uuid;v_result jsonb;v_total bigint;v_replay jsonb;
+BEGIN
+ SELECT w.id,s.id INTO v_world,v_season FROM worlds w JOIN seasons s ON s.world_id=w.id
+ WHERE w.slug='main' AND s.status='active' LIMIT 1;
+ INSERT INTO accounts(telegram_id,first_name) VALUES('ci-camp-player','Camp player') RETURNING id INTO v_account;
+ SELECT membership_id INTO v_member FROM join_active_season(v_account,'main');
+ INSERT INTO seasonal_troops(membership_id,troop_code,quantity) VALUES(v_member,'swordsman',100)
+ ON CONFLICT(membership_id,troop_code) DO UPDATE SET quantity=100,wounded=0;
+ SELECT xs.x,ys.y INTO v_x,v_y FROM generate_series(0,799) xs(x) CROSS JOIN generate_series(0,559) ys(y)
+ WHERE NOT EXISTS(SELECT 1 FROM npc_settlements n WHERE n.world_id=v_world AND n.season_id=v_season AND n.x=xs.x AND n.y=ys.y)
+  AND NOT EXISTS(SELECT 1 FROM castles c WHERE c.world_id=v_world AND c.season_id=v_season AND c.x=xs.x AND c.y=ys.y)
+  AND NOT EXISTS(SELECT 1 FROM seasonal_camps c WHERE c.world_id=v_world AND c.season_id=v_season AND c.x=xs.x AND c.y=ys.y)
+ LIMIT 1;
+ SELECT (launch_camp_march(v_member,v_x,v_y,'{"swordsman":10}'::jsonb,NULL,'ci-camp-launch-0001')->>'marchId')::uuid INTO v_march;
+ IF (SELECT quantity FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman')<>90 THEN
+  RAISE EXCEPTION 'camp_launch_did_not_reserve_troops';
+ END IF;
+ UPDATE marches SET starts_at=now()-interval '2 seconds',arrives_at=now()-interval '1 second' WHERE id=v_march;
+ PERFORM settle_due_marches(50);
+ IF NOT EXISTS(SELECT 1 FROM seasonal_camps WHERE membership_id=v_member AND x=v_x AND y=v_y AND troops->>'swordsman'='10') THEN
+  RAISE EXCEPTION 'camp_arrival_not_settled';
+ END IF;
+ UPDATE seasonal_troops SET quantity=9999990 WHERE membership_id=v_member AND troop_code='swordsman';
+ BEGIN
+  PERFORM start_troop_training(v_member,'swordsman',1,'ci-camp-cap-check-0001');
+  RAISE EXCEPTION 'camp_troops_not_counted_toward_army_cap';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM='camp_troops_not_counted_toward_army_cap' THEN RAISE; END IF;
+  IF SQLERRM<>'army_limit_exceeded' THEN RAISE; END IF;
+ END;
+ SELECT recall_seasonal_camp(v_member,'ci-camp-recall-0001') INTO v_result;
+ IF v_result->>'status'<>'recalled' THEN RAISE EXCEPTION 'camp_recall_failed'; END IF;
+ SELECT recall_seasonal_camp(v_member,'ci-camp-recall-0001') INTO v_replay;
+ IF v_replay->>'replayed'<>'true' THEN RAISE EXCEPTION 'camp_recall_idempotency_failed'; END IF;
+ IF EXISTS(SELECT 1 FROM seasonal_camps WHERE membership_id=v_member) THEN RAISE EXCEPTION 'camp_not_removed_after_recall'; END IF;
+ IF (SELECT quantity FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman')<>10000000 THEN
+  RAISE EXCEPTION 'camp_troops_not_returned';
+ END IF;
+END
+$rise_camp_test$;
+ROLLBACK;
