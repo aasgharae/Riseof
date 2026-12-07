@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armyCount, armyPower, cleanArmy, marchDurationSeconds, resolvePlayerBattle } from "../packages/domain/src/battle.js";
+import { armyCount, armyPower, cleanArmy, marchDurationSeconds, resolveClash, resolvePlayerBattle } from "../packages/domain/src/battle.js";
 
 describe("authoritative V2 battle engine", () => {
   it("rejects invalid troop types, counts and oversized armies", () => {
@@ -15,10 +15,10 @@ describe("authoritative V2 battle engine", () => {
   });
 
   it("resolves deterministic battles and preserves spy units", () => {
-    const result = resolvePlayerBattle({ swordsman: 100, spy: 5 }, { archer: 10 }, { wallLevel: 1 });
+    const result = resolveClash({ swordsman: 100, spy: 5 }, { archer: 10 }, { wallLevel: 1 });
     expect(result.win).toBe(true);
     expect(result.attackerCount).toBe(100);
-    expect(result.attackerSurvivors.spy).toBeUndefined();
+    expect(result.attackerSurvivors.spy).toBe(5);
     expect(result.attackerSurvivors.swordsman).toBeGreaterThan(0);
   });
 
