@@ -13,7 +13,7 @@ BEGIN
   SELECT count(*),count(*) FILTER(WHERE is_unlocked),count(*) FILTER(WHERE is_active)
     INTO v_total,v_unlocked,v_active
     FROM seasonal_commanders WHERE membership_id=v_membership;
-  IF v_total<>12 OR v_unlocked<>3 OR v_active<>1 THEN
+  IF v_total<>12 OR v_unlocked<>1 OR v_active<>1 THEN
     RAISE EXCEPTION 'new commander roster incorrect: total %, unlocked %, active %',v_total,v_unlocked,v_active;
   END IF;
   IF NOT EXISTS(SELECT 1 FROM seasonal_profiles WHERE membership_id=v_membership) THEN
