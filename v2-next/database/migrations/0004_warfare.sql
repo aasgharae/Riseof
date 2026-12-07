@@ -41,6 +41,9 @@ DECLARE
   v_kind text;
   v_count bigint;
   v_owned bigint;
+  v_target_owner uuid;
+  v_active_marches integer;
+  v_max_marches integer;
 BEGIN
   IF p_idempotency_key !~ '^[A-Za-z0-9:_-]{8,128}$' THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
   IF jsonb_typeof(p_manifest)<>'object' OR p_manifest='{}'::jsonb THEN RAISE EXCEPTION 'invalid_troop_manifest'; END IF;
@@ -72,6 +75,16 @@ BEGIN
   END IF;
   IF v_target_season IS NULL THEN RAISE EXCEPTION 'target_not_found'; END IF;
   IF v_target_season<>v_season THEN RAISE EXCEPTION 'cross_season_attack_forbidden'; END IF;
+  IF p_target_membership IS NOT NULL AND EXISTS(
+    SELECT 1 FROM clan_members a JOIN clan_members d ON d.clan_id=a.clan_id
+    WHERE a.membership_id=p_owner AND d.membership_id=p_target_membership
+  ) THEN RAISE EXCEPTION 'friendly_fire_forbidden'; END IF;
+  SELECT 1+floor(COALESCE((SELECT level FROM seasonal_buildings
+    WHERE membership_id=p_owner AND building_code='muster'),1)::numeric/3)::integer
+    INTO v_max_marches;
+  SELECT count(*)::integer INTO v_active_marches FROM marches
+    WHERE owner_membership_id=p_owner AND status IN ('marching','returning');
+  IF v_active_marches>=v_max_marches THEN RAISE EXCEPTION 'march_limit_reached'; END IF;
   IF p_commander IS NOT NULL THEN
     SELECT cc.speed_bonus,sc.level INTO v_commander_speed,v_commander_level
       FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
