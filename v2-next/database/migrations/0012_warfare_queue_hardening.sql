@@ -576,6 +576,7 @@ BEGIN
   IF v_old_hash IS DISTINCT FROM v_hash THEN RAISE EXCEPTION 'idempotency_key_reused'; END IF;
   IF v_response IS NOT NULL THEN RETURN v_response; END IF;
 
+  PERFORM settle_due_queues(p_membership_id,100);
   SELECT * INTO v_queue FROM seasonal_queues
     WHERE membership_id=p_membership_id AND queue_type='training' AND status='running'
     ORDER BY completes_at,id LIMIT 1 OFFSET p_queue_index FOR UPDATE;
@@ -709,6 +710,7 @@ BEGIN
       AND idempotency_key=p_idempotency_key FOR UPDATE;
   IF v_old_hash IS DISTINCT FROM v_hash THEN RAISE EXCEPTION 'idempotency_key_reused'; END IF;
   IF v_response IS NOT NULL THEN RETURN v_response; END IF;
+  PERFORM settle_due_queues(p_membership,100);
   SELECT * INTO v_queue FROM seasonal_queues
     WHERE membership_id=p_membership AND queue_type='healing' AND status='running'
     ORDER BY completes_at,id LIMIT 1 OFFSET p_queue_index FOR UPDATE;
