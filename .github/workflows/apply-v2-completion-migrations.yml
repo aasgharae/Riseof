@@ -1,0 +1,47 @@
+name: Apply RISE V2 gameplay completion migrations
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout rebuild-v2
+        uses: actions/checkout@v4
+        with:
+          ref: rebuild-v2
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply V2 migrations atomically
+        env:
+          V2_DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
+        run: |
+          test -n "$V2_DATABASE_URL"
+          psql "$V2_DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction \
+            -f v2/database/migrations/0025_gameplay_completion.sql \
+            -f v2/database/migrations/0026_empty_tile_camps.sql
+      - name: Verify completion schema
+        env:
+          V2_DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
+        run: |
+          psql "$V2_DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "
+          DO \$verify\$
+          BEGIN
+            IF to_regclass('public.seasonal_camps') IS NULL
+              OR to_regclass('public.weekly_competitive_scores') IS NULL
+              OR to_regclass('public.membership_quest_progress') IS NULL
+              OR to_regclass('public.account_achievement_progress') IS NULL
+              OR to_regclass('public.telegram_webhook_updates') IS NULL
+            THEN RAISE EXCEPTION 'v2_completion_schema_missing'; END IF;
+            IF to_regprocedure('public.resolve_battle_action_with_recovery(uuid,integer,integer,jsonb,text,text,text)') IS NULL
+              OR to_regprocedure('public.launch_camp_march(uuid,integer,integer,jsonb,text,text)') IS NULL
+              OR to_regprocedure('public.start_troop_healing(uuid,text,integer,text)') IS NULL
+            THEN RAISE EXCEPTION 'v2_completion_functions_missing'; END IF;
+          END
+          \$verify\$;"
