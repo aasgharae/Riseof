@@ -1,24 +1,29 @@
 type Building={id:string;code:string;level:number;slot:string;x:number;y:number};
-const names:Record<string,string>={keep:"ارگ فرمانروایی",farm:"مزرعه",lumber:"جنگل‌بانی",quarry:"معدن سنگ",ironmine:"معدن آهن",barracks:"سربازخانه",muster:"میدان تمرین",wall:"دیوار دژ",hospital:"درمانگاه",hideout:"پناهگاه"};
-const colors:Record<string,string>={keep:"#d9bd83",farm:"#9ca85a",lumber:"#557b46",quarry:"#8c9185",ironmine:"#777e85",barracks:"#9a704a",muster:"#b39a69",wall:"#8b8b7b",hospital:"#c9c4a4",hideout:"#625e55"};
-const hash=(x:number,y:number)=>{let n=(x*374761393+y*668265263)|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295};
+// @ts-ignore — the original hand-drawn art engine is intentionally shared as runtime JS.
+import {CastleScene} from "./legacy-render/castleview.js";
+type LegacyBuilding=Building&{type:string};
+const buildingType:Record<string,string>={keep:"keep",farm:"farm",lumber:"lumber",quarry:"quarry",ironmine:"ironmine",barracks:"barracks",muster:"muster",wall:"wall",hospital:"hospital",hideout:"hideout"};
 export async function renderCanvasCastle(host:HTMLElement,buildings:readonly Building[],selectedId:string|null,onSelect:(building:Building)=>void){
- host.style.position="relative";host.style.overflow="hidden";let canvas=host.querySelector("canvas");if(!canvas){host.replaceChildren();canvas=document.createElement("canvas");canvas.className="rise-castle-canvas";host.appendChild(canvas)}
+ host.style.position="relative";host.style.overflow="hidden";host.style.touchAction="none";
+ let canvas=host.querySelector<HTMLCanvasElement>("canvas.rise-castle-canvas");
+ if(!canvas){host.replaceChildren();canvas=document.createElement("canvas");canvas.className="rise-castle-canvas";host.appendChild(canvas)}
  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Canvas 2D در دسترس نیست");
- const draw=()=>{const r=host.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),w=Math.max(1,r.width),h=Math.max(1,r.height);canvas!.width=w*d;canvas!.height=h*d;canvas!.style.width="100%";canvas!.style.height="100%";ctx!.setTransform(d,0,0,d,0,0);ctx!.clearRect(0,0,w,h);const scale=Math.min(w/1040,h/650),ox=(w-1040*scale)/2,oy=(h-650*scale)/2;ctx!.save();ctx!.translate(ox,oy);ctx!.scale(scale,scale);
-  const bg=ctx!.createLinearGradient(0,0,1040,650);bg.addColorStop(0,"#80935a");bg.addColorStop(1,"#465e3c");ctx!.fillStyle=bg;ctx!.fillRect(0,0,1040,650);
-  for(let y=0;y<650;y+=24)for(let x=0;x<1040;x+=24){const n=hash(x,y);ctx!.fillStyle=n>.82?"#71864d":n<.16?"#9a8b61":"#84965c";ctx!.fillRect(x,y,24,24)}
-  ctx!.strokeStyle="#d3b88a";ctx!.lineWidth=34;ctx!.beginPath();ctx!.moveTo(500,650);ctx!.bezierCurveTo(470,520,600,480,520,360);ctx!.bezierCurveTo(460,250,560,180,520,0);ctx!.stroke();
-  for(let i=0;i<100;i++){const x=hash(i,8)*1000+20,y=hash(i+33,91)*620+15;if(Math.abs(x-520)<170&&Math.abs(y-325)<145)continue;ctx!.fillStyle="#76563a";ctx!.fillRect(x-2,y,4,10);ctx!.fillStyle="#355d39";ctx!.beginPath();ctx!.arc(x,y-5,8+hash(i,4)*4,0,Math.PI*2);ctx!.fill();ctx!.fillStyle="#587b46";ctx!.beginPath();ctx!.arc(x-4,y-8,5,0,Math.PI*2);ctx!.fill()}
-  ctx!.strokeStyle="#b6a98a";ctx!.lineWidth=15;ctx!.beginPath();ctx!.moveTo(310,205);ctx!.lineTo(730,205);ctx!.lineTo(790,285);ctx!.lineTo(730,445);ctx!.lineTo(310,445);ctx!.lineTo(250,285);ctx!.closePath();ctx!.stroke();
-  for(const [x,y] of ([[310,205],[730,205],[790,285],[730,445],[310,445],[250,285]] as Array<[number,number]>)){ctx!.fillStyle="#9b927c";ctx!.fillRect(x-15,y-15,30,30)}
-  for(const b of buildings){const x=330+b.x*24,y=185+b.y*22,c=colors[b.code]??"#9a8764";ctx!.save();ctx!.fillStyle="#18251d88";ctx!.beginPath();ctx!.ellipse(x,y+16,27,7,0,0,Math.PI*2);ctx!.fill();ctx!.fillStyle=c;
-   if(b.code==="keep"){ctx!.beginPath();ctx!.moveTo(x-25,y-1);ctx!.lineTo(x,y-19);ctx!.lineTo(x+25,y-1);ctx!.lineTo(x+20,y+17);ctx!.lineTo(x-20,y+17);ctx!.fill();for(const dx of [-20,0,14]){ctx!.fillStyle=dx===0?"#e0d0a6":"#c9b58a";ctx!.fillRect(x+dx-5,y-30-(dx===0?10:0),10,31+(dx===0?10:0));ctx!.fillStyle="#6d5940";ctx!.fillRect(x+dx-6,y-33-(dx===0?10:0),12,5)}ctx!.fillStyle="#342b21";ctx!.fillRect(x-5,y+5,10,12)}
-   else if(b.code==="farm"){ctx!.fillStyle="#8b9b4c";ctx!.fillRect(x-23,y-5,46,22);ctx!.fillStyle="#c9a66b";ctx!.fillRect(x-8,y-8,16,13);ctx!.fillStyle="#8b5438";ctx!.beginPath();ctx!.moveTo(x-10,y-8);ctx!.lineTo(x,y-16);ctx!.lineTo(x+10,y-8);ctx!.fill()}
-   else{ctx!.fillRect(x-18,y-9,36,25);ctx!.fillStyle=b.code==="hospital"?"#b8b6a3":"#75563b";ctx!.beginPath();ctx!.moveTo(x-22,y-9);ctx!.lineTo(x,y-23);ctx!.lineTo(x+22,y-9);ctx!.fill();ctx!.fillStyle="#3d3328";ctx!.fillRect(x-4,y-2,8,18)}
-   if(b.id===selectedId){ctx!.strokeStyle="#ffe6a1";ctx!.lineWidth=3;ctx!.beginPath();ctx!.ellipse(x,y+3,36,27,0,0,Math.PI*2);ctx!.stroke()}
-   ctx!.fillStyle="#fff0cf";ctx!.font="bold 13px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillText(names[b.code]??b.code,x,y+34);ctx!.font="11px Vazirmatn,Arial";ctx!.fillText("سطح "+b.level,x,y+48);ctx!.restore()}
-  ctx!.fillStyle="#fff0cf";ctx!.font="bold 24px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillText("دژ فرمانروایی",520,65);ctx!.restore()};
- const hit=(e:PointerEvent)=>{const r=canvas!.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),scale=Math.min(r.width/1040,r.height/650),ox=(r.width-1040*scale)/2,oy=(r.height-650*scale)/2,x=(e.clientX-r.left-ox)/scale,y=(e.clientY-r.top-oy)/scale;let best:Building|null=null,dist=Infinity;for(const b of buildings){const bx=330+b.x*24,by=185+b.y*22,dd=Math.hypot(x-bx,y-by);if(dd<dist){dist=dd;best=b}}if(best&&dist<58)onSelect(best)};
- const observer=new ResizeObserver(draw);observer.observe(host);canvas.addEventListener("click",hit);draw();return()=>{observer.disconnect();canvas?.removeEventListener("click",hit)};
+ const scene=new CastleScene();
+ const legacy:LegacyBuilding[]=buildings.map(b=>({...b,type:buildingType[b.code]??b.code}));
+ if(!legacy.some(b=>b.type==="keep"))legacy.unshift({id:"__fallback_keep",code:"keep",level:1,slot:"keep",x:13,y:9.8,type:"keep"});
+ const state={buildings:legacy,upgrades:[] as Array<{id:string}>};
+ let camera={x:13,y:9.8},zoom=1.15,t=0,drag=false,moved=false,last={x:0,y:0},raf=0,disposed=false;
+ const ppu=()=>{const r=host.getBoundingClientRect();return Math.min(2*r.width/21,2*r.height/15)/1.15};
+ const draw=()=>{if(disposed)return;const r=host.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,r.width),h=Math.max(1,r.height);
+  if(canvas!.width!==Math.round(w*d)||canvas!.height!==Math.round(h*d)){canvas!.width=Math.max(1,Math.round(w*d));canvas!.height=Math.max(1,Math.round(h*d))}
+  ctx!.setTransform(d,0,0,d,0,0);ctx!.clearRect(0,0,w,h);const u=ppu()*zoom;
+  ctx!.fillStyle="#6b8150";ctx!.fillRect(0,0,w,h);scene.draw(ctx!,w,h,u,state,t,camera);t+=0.016;raf=requestAnimationFrame(draw)};
+ const down=(e:PointerEvent)=>{canvas!.setPointerCapture(e.pointerId);drag=true;moved=false;last={x:e.clientX,y:e.clientY}};
+ const move=(e:PointerEvent)=>{if(!drag)return;const dx=e.clientX-last.x,dy=e.clientY-last.y;if(Math.abs(dx)+Math.abs(dy)>3)moved=true;if(moved){const u=ppu()*zoom;camera.x-=dx/u;camera.y-=dy/u}last={x:e.clientX,y:e.clientY}};
+ const up=(e:PointerEvent)=>{if(!drag)return;drag=false;if(!moved){const r=canvas!.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2),u=ppu()*zoom;const hit=scene.hit(state,(e.clientX-r.left)*d,(e.clientY-r.top)*d,r.width*d,r.height*d,u,camera);if(hit?.b){const b=buildings.find(x=>x.id===hit.b.id);if(b)onSelect(b)}}};
+ const wheel=(e:WheelEvent)=>{e.preventDefault();zoom=Math.max(.78,Math.min(2.6,zoom*(e.deltaY<0?1.12:.9)))};
+ canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",up);canvas.addEventListener("wheel",wheel,{passive:false});
+ const observer=new ResizeObserver(()=>{if(!disposed)draw()});observer.observe(host);
+ draw();
+ return()=>{disposed=true;cancelAnimationFrame(raf);observer.disconnect();canvas?.removeEventListener("pointerdown",down);canvas?.removeEventListener("pointermove",move);canvas?.removeEventListener("pointerup",up);canvas?.removeEventListener("pointercancel",up);canvas?.removeEventListener("wheel",wheel)};
 }
