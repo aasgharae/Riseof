@@ -49,6 +49,9 @@ export function createRiseV2Api(baseUrl) {
     npcSettlements: (world = "main") => get("/api/v2/npc/settlements?world=" + encodeURIComponent(world)),
     adminOverview: () => get("/api/v2/admin/overview"),
     adminAction: (action, payload = {}) => post("/api/v2/admin/action", { action, ...payload }),
+    unlockCommander: commanderCode => post("/api/v2/game/commanders/unlock", { commanderCode }),
+    upgradeCommander: commanderCode => post("/api/v2/game/commanders/upgrade", { commanderCode }),
+    activateCommander: commanderCode => post("/api/v2/game/commanders/activate", { commanderCode }),
     chatHistory: (options = {}) => get("/api/v2/social/chat?" + (options.clanId
       ? "clan=" + encodeURIComponent(options.clanId)
       : "peer=" + encodeURIComponent(options.peerId || ""))),
