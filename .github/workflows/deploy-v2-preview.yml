@@ -139,6 +139,13 @@ jobs:
           info="$(curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo")"
           echo "$info"
           echo "$info" | grep -Fq "${V2_WEBHOOK_URL}"
+          menu_response="$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
+            --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE","web_app":{"url":"https://rise-online-api-v2-preview.aasgharae.workers.dev"}}')"
+          echo "$menu_response"
+          echo "$menu_response" | grep -q '"ok":true'
+          menu_info="$(curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getChatMenuButton")"
+          echo "$menu_info"
+          echo "$menu_info" | grep -Fq "https://rise-online-api-v2-preview.aasgharae.workers.dev"
       - name: Build v2 web app
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.pages_project != '' }}
         working-directory: v2
