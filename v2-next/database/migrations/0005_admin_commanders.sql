@@ -76,7 +76,7 @@ ON CONFLICT(membership_id,commander_code) DO NOTHING;
 
 
 CREATE OR REPLACE FUNCTION seed_membership_progression() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $$
 BEGIN
   IF NEW.is_npc THEN RETURN NEW; END IF;
   INSERT INTO seasonal_profiles(membership_id) VALUES(NEW.id)
@@ -86,7 +86,7 @@ BEGIN
     FROM commander_catalog cc
     ON CONFLICT(membership_id,commander_code) DO NOTHING;
   RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER season_membership_progression_seed
 AFTER INSERT ON season_memberships FOR EACH ROW
 EXECUTE FUNCTION seed_membership_progression();
