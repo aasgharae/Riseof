@@ -15,6 +15,10 @@ BEGIN
   SELECT membership_id INTO v_membership FROM join_active_season(v_account,'main');
   UPDATE seasonal_troops SET quantity=100,wounded=0
     WHERE membership_id=v_membership AND troop_code='spy';
+  UPDATE seasonal_commanders SET is_unlocked=true,level=6
+    WHERE membership_id=v_membership AND commander_code='kayan';
+  UPDATE seasonal_commanders SET is_unlocked=true,level=6
+    WHERE membership_id=v_membership AND commander_code='morgana';
   UPDATE seasonal_troops SET quantity=100,wounded=0
     WHERE membership_id=v_membership AND troop_code='swordsman';
   SELECT id INTO v_npc FROM npc_settlements
@@ -42,14 +46,14 @@ BEGIN
   END IF;
   IF (v_result->>'energy')::integer<>96 THEN RAISE EXCEPTION 'failed scout did not consume energy'; END IF;
 
-  v_march:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":10}'::jsonb,NULL,'march:energy:ci0001');
-  v_again:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":10}'::jsonb,NULL,'march:energy:ci0001');
+  v_march:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":10}'::jsonb,'morgana','march:energy:ci0001');
+  v_again:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":10}'::jsonb,'morgana','march:energy:ci0001');
   IF v_march->>'marchId' IS DISTINCT FROM v_again->>'marchId' THEN
     RAISE EXCEPTION 'march idempotency failed with energy accounting';
   END IF;
   v_march_id:=(v_march->>'marchId')::uuid;
   SELECT energy INTO v_energy FROM seasonal_energy WHERE membership_id=v_membership;
-  IF v_energy<>91 THEN RAISE EXCEPTION 'march energy must be charged exactly once, actual %',v_energy; END IF;
+  IF v_energy<>93 THEN RAISE EXCEPTION 'Morgana level-6 march energy must be charged once at 3, actual %',v_energy; END IF;
   IF (SELECT count(*) FROM marches WHERE id=v_march_id)<>1 THEN
     RAISE EXCEPTION 'duplicate march inserted';
   END IF;
