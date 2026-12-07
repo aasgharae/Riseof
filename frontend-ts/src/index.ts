@@ -7,3 +7,4 @@ export * from "./online/bootstrap.js";
 export * from "./energy.js";
 export * from "./hospital.js";
 export * from "./combat.js";
+export * from "./state.js";
