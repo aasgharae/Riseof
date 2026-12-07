@@ -1,0 +1,17 @@
+{
+  "name": "rise-v2-rewrite",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261203.1",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
