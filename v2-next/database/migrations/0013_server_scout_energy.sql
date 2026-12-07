@@ -248,6 +248,7 @@ BEGIN
     IF v_target_season IS NULL THEN RAISE EXCEPTION 'target_not_found'; END IF;
     IF v_target_owner IS NOT NULL THEN
       p_target_membership:=v_target_owner;
+      p_target_npc:=NULL;
       SELECT COALESCE(max(level) FILTER(WHERE building_code='keep'),1),
         COALESCE(max(level) FILTER(WHERE building_code='wall'),0)
         INTO v_target_level,v_wall FROM seasonal_buildings WHERE membership_id=p_target_membership;
