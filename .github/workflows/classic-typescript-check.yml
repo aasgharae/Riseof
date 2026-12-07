@@ -8,7 +8,7 @@ on:
   paths: ["frontend-ts/**","app.js","online/client/**",".github/workflows/classic-typescript-check.yml"]
  workflow_dispatch:
 permissions:
- contents: read
+ contents: write
 jobs:
  typecheck:
   runs-on: ubuntu-latest
@@ -28,7 +28,15 @@ jobs:
    - name: Build browser runtime modules
      working-directory: frontend-ts
      run: npm run build
-   - name: Verify generated runtime is committed
-     run: git diff --exit-code -- frontend-ts/runtime
+   - name: Commit generated browser runtime on branch pushes
+     if: github.event_name == 'push'
+     run: |
+      git config user.name "github-actions[bot]"
+      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      git add frontend-ts/runtime
+      if ! git diff --cached --quiet; then
+       git commit -m "Build TypeScript runtime"
+       git push
+      fi
    - name: Run classic JavaScript syntax and regression tests
      run: npm run check
