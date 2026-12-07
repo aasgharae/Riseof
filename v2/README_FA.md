@@ -61,7 +61,7 @@ npm run dev
 
 **فقط یک دیتابیس Neon مستقل و خالی برای v2 استفاده کن.** دیتابیس نسخه قدیمی را به `DATABASE_URL` نسخه ۲ وصل نکن.
 
-برای دیتابیس تازه، همه migrationها باید به ترتیب نام فایل اجرا شوند. برای دیتابیس مستقل V2 که migrationهای ۰۰۰۱ تا ۰۰۲۴ را قبلاً گرفته، از Actions ورک‌فلو `Apply RISE V2 gameplay completion migrations` را اجرا کن؛ این workflow دو migration جدید ۰۰۲۵ و ۰۰۲۶ را در یک تراکنش اعمال و وجود جدول‌ها و توابع اصلی را بررسی می‌کند.
+برای دیتابیس تازه، همه migrationها باید به ترتیب نام فایل اجرا شوند. دیتابیس مستقل Neon نسخهٔ V2 اکنون migrationهای ۰۰۰۱ تا ۰۰۲۶ را دارد؛ migrationهای ۰۰۲۵ و ۰۰۲۶ در workflow مستقل با تراکنش واحد اعمال و بررسی ساختار آن با موفقیت انجام شده است. برای اجرای مجدد/بازیابی، از Actions ورک‌فلو `Apply RISE V2 gameplay completion migrations (0025-0026)` استفاده کن؛ اجرای دوباره به‌دلیل DDL و توابع idempotent امن است.
 
 ```bash
 for migration in database/migrations/*.sql; do
