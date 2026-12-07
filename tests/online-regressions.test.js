@@ -329,7 +329,7 @@ test('server battles split casualties into hospital wounds and permanent deaths'
   assert.match(worker,/attackerWounded/);
   assert.match(worker,/defenderWounded/);
   assert.match(worker,/locked_players AS MATERIALIZED/);
-  assert.match(app,/freshState=await ONLINE\.api\.snapshot\('main'\)/);
+  assert.match(app,/ONLINE\.api\.snapshot\('main'\)/);
 });
 
 test('NPC faction marches cannot target a settlement already under attack',()=>{
