@@ -49,7 +49,9 @@ BEGIN
   IF v_existing.march_type<>'camp' THEN RAISE EXCEPTION 'idempotency_conflict'; END IF;
   RETURN jsonb_build_object('marchId',v_existing.id,'status',v_existing.status,'arrivesAt',v_existing.arrives_at,'replayed',true);
  END IF;
- IF EXISTS(SELECT 1 FROM seasonal_camps WHERE membership_id=p_membership) THEN RAISE EXCEPTION 'camp_already_active'; END IF;
+ IF EXISTS(SELECT 1 FROM seasonal_camps WHERE membership_id=p_membership)
+  OR EXISTS(SELECT 1 FROM marches WHERE membership_id=p_membership AND march_type='camp' AND status='marching')
+ THEN RAISE EXCEPTION 'camp_already_active'; END IF;
  IF EXISTS(SELECT 1 FROM npc_settlements WHERE world_id=v_world AND season_id=v_season AND x=p_target_x AND y=p_target_y)
   OR EXISTS(SELECT 1 FROM castles WHERE world_id=v_world AND season_id=v_season AND x=p_target_x AND y=p_target_y)
   OR EXISTS(SELECT 1 FROM seasonal_camps WHERE world_id=v_world AND season_id=v_season AND x=p_target_x AND y=p_target_y)
