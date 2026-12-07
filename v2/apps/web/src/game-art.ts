@@ -25,6 +25,6 @@ export function commanderArt(code:string):string{
  return svgData(svg);
 }
 export function troopArt(code:string):string{
- const glyph=troopGlyphs[code]??troopGlyphs.swordsman;
+ const glyph=troopGlyphs[code]??troopGlyphs.swordsman??"";
  return svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96"><circle cx="48" cy="48" r="45" fill="#233747" stroke="#9e8659" stroke-width="3"/><circle cx="48" cy="48" r="37" fill="#334958" stroke="#d1b77f" stroke-opacity=".35" stroke-width="1.5"/>'+glyph+'</svg>');
 }
