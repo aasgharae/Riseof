@@ -75,9 +75,13 @@ export function createRiseV2Api(baseUrl) {
       return { ok: true, march: { id: result.marchId, seconds_left: result.durationSeconds, status: result.status }, seconds: result.durationSeconds };
     },
     collect: (world = "main") => post("/api/v2/game/resources/settle", { world }),
-    upgrade: (buildingId, world = "main") => post("/api/v2/game/commands/upgrade", {
-      world, buildingCode: String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
-    }),
+    upgrade: async (buildingId, world = "main") => {
+      const queued = await post("/api/v2/game/commands/upgrade", {
+        world, buildingCode: String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
+      });
+      const fresh = await get("/api/v2/game/snapshot?world=" + encodeURIComponent(world));
+      return { ...queued, snapshot: fresh.snapshot };
+    },
     train: (troopId, count, _barracksId = "bar-1", world = "main", instant = false) =>
       post("/api/v2/game/commands/train", {
         world, troopCode: troopId, quantity: count, instant: !!instant, requestId: crypto.randomUUID()
