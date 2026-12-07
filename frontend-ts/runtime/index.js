@@ -8,3 +8,6 @@ export * from "./energy.js";
 export * from "./hospital.js";
 export * from "./combat.js";
 export * from "./state.js";
+export * from "./leaderboard.js";
+export * from "./spy.js";
+export * from "./cosmetics.js";
