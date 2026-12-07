@@ -620,7 +620,7 @@ export default {
           m.target_membership_id::text AS target_player_id,m.target_npc_id::text,
           m.owner_membership_id::text AS attacker_player_id,
           m.origin_x,m.origin_y,m.target_x,m.target_y,
-          COALESCE(m.survivor_manifest,m.troop_manifest) AS army,m.troop_manifest AS sent_army,
+          COALESCE(m.survivor_manifest,m.troop_manifest) || COALESCE(m.wounded_manifest,'{}'::jsonb) AS army,m.troop_manifest AS sent_army,
           m.loot_manifest AS loot,m.commander_code AS command_id,
           m.departs_at AS launched_at,m.arrives_at,m.resolved_at,
           GREATEST(0,extract(epoch FROM(m.arrives_at-now()))) AS seconds_left,
