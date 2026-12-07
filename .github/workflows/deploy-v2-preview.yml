@@ -60,6 +60,18 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4.50.0 deploy --config apps/worker/wrangler.toml --env preview
 
+      - name: Configure isolated Neon connection for V2 preview
+        working-directory: v2
+        env:
+          V2_DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          test -n "$V2_DATABASE_URL"
+          printf '%s' "$V2_DATABASE_URL" | npx --yes wrangler@4.50.0 secret put DATABASE_URL --config apps/worker/wrangler.toml --env preview
+          if [ -n "$BOT_TOKEN" ]; then
+            printf '%s' "$BOT_TOKEN" | npx --yes wrangler@4.50.0 secret put BOT_TOKEN --config apps/worker/wrangler.toml --env preview
+          fi
+
       - name: Set preview Web App URL for the V2 bot handler
         working-directory: v2
         env:
@@ -70,7 +82,7 @@ jobs:
         run: |
           healthy=false
           for attempt in {1..10}; do
-            response="$(curl -fsS https://rise-online-api-v2-preview.aasgharae.workers.dev/health || true)"
+            response="$(curl -sS https://rise-online-api-v2-preview.aasgharae.workers.dev/health || true)"
             echo "$response"
             if echo "$response" | grep -q '"database":"connected"' && echo "$response" | grep -q '"telegram":"configured"'; then
               healthy=true
