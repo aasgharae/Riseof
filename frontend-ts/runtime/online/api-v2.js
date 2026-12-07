@@ -99,7 +99,7 @@ export function createRiseV2Api(baseUrl) {
       world, queueIndex, requestId: crypto.randomUUID()
     }),
     speedAll: (world = "main") => post("/api/v2/game/commands/speed", {
-      world, queueKind: "all", requestId: crypto.randomUUID()
+      world, queueKind: "building", requestId: crypto.randomUUID()
     }),
     cancelTraining: (_barracksId, queueIndex, world = "main") => post("/api/v2/game/commands/cancel-training", {
       world, queueIndex, requestId: crypto.randomUUID()
