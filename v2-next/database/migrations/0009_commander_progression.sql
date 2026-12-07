@@ -8,7 +8,8 @@ ALTER TABLE seasonal_profiles
 
 
 CREATE OR REPLACE FUNCTION grant_seasonal_commander_tokens(p_membership uuid,p_keep_level integer)
-RETURNS jsonb LANGUAGE plpgsql AS $$DECLARE v_granted jsonb; v_tokens integer; v_new integer:=0; v_level integer;
+RETURNS jsonb LANGUAGE plpgsql AS $
+DECLARE v_granted jsonb; v_tokens integer; v_new integer:=0; v_level integer;
 BEGIN
   SELECT commander_granted,commander_tokens INTO v_granted,v_tokens
     FROM seasonal_profiles WHERE membership_id=p_membership FOR UPDATE;
