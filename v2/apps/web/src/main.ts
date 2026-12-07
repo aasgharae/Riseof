@@ -22,7 +22,7 @@ const fa=(n:number|string)=>Number(n||0).toLocaleString("fa-IR");
 const nameOf=(p:Player)=>p.username?"@"+p.username:[p.first_name,p.last_name].filter(Boolean).join(" ");
 const npcFactionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
 const npcFactionMarks:Record<string,string>={"siah-jamegan":"☠️",daylamian:"🦁",espahbadan:"🦅",ziyarid:"☾",bavandid:"☀️"};
-const tileDisplayName=(tile:MapTile)=>tile.kind==="npc"?(npcFactionNames[tile.faction??""]??"قبیله NPC"):tile.name;
+const tileDisplayName=(tile:MapTile)=>tile.kind==="npc"?(npcFactionMarks[tile.faction??""]??"🏰")+" "+(npcFactionNames[tile.faction??""]??"قبیله NPC"):tile.name;
 const buildingNames:Record<string,string>={keep:"قلعه",farm:"مزرعه",lumber:"چوب‌بری",quarry:"معدن سنگ",ironmine:"معدن آهن",barracks:"سربازخانه",muster:"لشکر",wall:"دیوار",hospital:"بیمارستان",hideout:"مخفیگاه"};
 const troopNames:Record<string,string>={swordsman:"شمشیرزن",spearman:"نیزه‌دار",archer:"کماندار",axeman:"تبرزن",guard:"سپردار",cavalry:"سواره‌نظام",camel:"شترسوار",knight:"شوالیه",royal:"گارد سلطنتی",ram:"دژکوب",ballista:"بالیستا",catapult:"منجنیق",spy:"جاسوس"};
 const commanderNames:Record<string,string>={lagerta:"لاگرتا",ariana:"آریانا",morgana:"مورگانا",freya:"فریا",celine:"سلین",rozhan:"روژان",arthur:"آرتور",leon:"لئون",dragon:"دراگون",victor:"ویکتور",elric:"الریک",kayan:"کایان"};
