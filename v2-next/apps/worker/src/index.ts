@@ -248,7 +248,7 @@ export default {
           members = await sql`SELECT sm.id::text AS player_id,sm.display_name,cm.role
             FROM clan_members cm JOIN season_memberships sm ON sm.id=cm.membership_id
             WHERE cm.clan_id=${myClanId}::uuid ORDER BY CASE cm.role WHEN 'leader' THEN 0 WHEN 'officer' THEN 1 ELSE 2 END,cm.joined_at`;
-          if (String(clans.find((c: { id: string }) => c.id === myClanId)?.owner_player_id || "") === membershipId) {
+          if (String(clans.find(c => String(c.id) === myClanId)?.owner_player_id || "") === membershipId) {
             requests = await sql`SELECT cr.id::text,sm.display_name,sm.id::text AS player_id
               FROM clan_requests cr JOIN season_memberships sm ON sm.id=cr.membership_id
               WHERE cr.clan_id=${myClanId}::uuid AND cr.status='pending'
@@ -282,7 +282,7 @@ export default {
         const action = clanActionMatch[2]!.toLowerCase();
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
-        if (!isRecord(body)) body = {};
+        const payload = isRecord(body) ? body : {};
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
@@ -292,7 +292,7 @@ export default {
             return json({ ok: true, requestId: rows[0]?.id ?? null });
           }
           if (action === "approve" || action === "reject") {
-            const requestId = String(body.requestId || "");
+            const requestId = String(payload.requestId || "");
             if (!/^[0-9a-f-]{36}$/i.test(requestId)) return json({ error: "invalid_request_id" }, 400);
             await sql`SELECT review_season_clan_request(${membershipId}::uuid,${requestId}::uuid,${action === "approve"})`;
             return json({ ok: true });
@@ -302,7 +302,7 @@ export default {
             return json({ ok: true });
           }
           if (action === "invite") {
-            const targetId = String(body.playerId || "");
+            const targetId = String(payload.playerId || "");
             const leader = await sql`SELECT 1 FROM clans WHERE id=${clanId}::uuid AND leader_membership_id=${membershipId}::uuid FOR UPDATE`;
             if (!leader.length) return json({ error: "clan_owner_only" }, 403);
             const target = await sql`SELECT id FROM season_memberships WHERE id=${targetId}::uuid
@@ -312,10 +312,10 @@ export default {
             await sql`INSERT INTO clan_members(clan_id,membership_id,role) VALUES(${clanId}::uuid,${targetId}::uuid,'member')`;
             return json({ ok: true });
           }
-          const targetId = typeof body.playerId === "string" ? body.playerId : null;
+          const targetId = typeof payload.playerId === "string" ? payload.playerId : null;
           if (action === "customize") {
             await sql`SELECT manage_season_clan(${membershipId}::uuid,${clanId}::uuid,'customize',NULL,
-              ${String(body.name || "")},${String(body.emblem || "")},${String(body.color || "")})`;
+              ${String(payload.name || "")},${String(payload.emblem || "")},${String(payload.color || "")})`;
           } else {
             await sql`SELECT manage_season_clan(${membershipId}::uuid,${clanId}::uuid,${action},${targetId}::uuid,NULL,NULL,NULL)`;
           }
@@ -460,7 +460,7 @@ export default {
         if (!isRecord(body)) return json({ error: "invalid_gold_payload" }, 400);
         const amount = Number(body.amount);
         const reason = typeof body.reason === "string" ? body.reason : "game_purchase";
-        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
         if (!Number.isSafeInteger(amount) || !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_gold_payload" }, 400);
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
@@ -537,7 +537,7 @@ export default {
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
         if (!isRecord(body)) return json({ error: "invalid_command_payload" }, 400);
-        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
@@ -589,7 +589,7 @@ export default {
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${commandWorld})`;
         const membershipId = String(joined[0]?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
-        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         let troops: Record<string, number>;
         try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
@@ -792,7 +792,7 @@ export default {
           return json({ resources: rows[0] ?? null });
         }
 
-        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        const requestId = typeof payload.requestId === "string" ? payload.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         try {
           if (url.pathname.endsWith("/upgrade")) {
