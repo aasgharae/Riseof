@@ -64,6 +64,10 @@ export function createRiseV2Api(baseUrl) {
     createClan: name => post("/api/v2/social/clans", { name }),
     clanAction: (clanId, action, payload = {}) =>
       post("/api/v2/social/clans/" + encodeURIComponent(clanId) + "/" + encodeURIComponent(action), payload),
+    pirateEvent: (world = "main") => get("/api/v2/game/pirates?world=" + encodeURIComponent(world)),
+    attackPirates: (troops, world = "main") => post("/api/v2/game/pirates/attack", {
+      world, troops, requestId: crypto.randomUUID()
+    }),
     marches: (world = "main") => get("/api/v2/game/marches?world=" + encodeURIComponent(world)),
     battleReports: (limit = 20, world = "main") => get("/api/v2/game/battle-reports?limit=" + encodeURIComponent(limit) + "&world=" + encodeURIComponent(world)),
     createMarch: async (targetPlayerId, troops, _origin, _destination, commanderCode = null, world = "main") => {
@@ -117,7 +121,10 @@ export function createRiseV2Api(baseUrl) {
     }),
     claimBattleLoot: () => Promise.resolve({ ok: true, automatic: true, loot: {}, claimedReportIds: [] }),
     bootstrapNpcSettlements: () => Promise.resolve({ ok: true, seededByServer: true }),
-    seasonWinners: () => Promise.resolve({ winners: [], available: false }),
+    seasonWinners: async (world = "main") => {
+      const result = await get("/api/v2/game/pirates?world=" + encodeURIComponent(world));
+      return { winners: result.winners || [], available: true };
+    },
     seasonAchievements: () => Promise.resolve({ achievements: [], available: false }),
     logout() { sessionStorage.removeItem(TOKEN_KEY); }
   };
