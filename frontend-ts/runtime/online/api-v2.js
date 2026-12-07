@@ -32,6 +32,19 @@ export function createRiseV2Api(baseUrl) {
     },
     me: () => get("/api/v2/me"),
     snapshot: (world = "main") => get("/api/v2/game/snapshot?world=" + encodeURIComponent(world)),
+    importLegacyState: (state, world = "main") => post("/api/v2/game/state/import", { world, state, expectedStateVersion: 0 }),
+    syncPlayerState: (state, expectedStateVersion, _resourceDelta = {}, world = "main") =>
+      post("/api/v2/game/state/sync", { world, state, expectedStateVersion }),
+    syncLeaderboard: (_payload = {}, world = "main") =>
+      post("/api/v2/game/leaderboard/sync", { world }),
+    setCastlePosition: (x, y, world = "main") =>
+      post("/api/v2/game/profile/castle-position", { world, x: Math.round(x), y: Math.round(y) }),
+    setCastleSkin: (castleSkinId, world = "main") =>
+      post("/api/v2/game/profile/castle-skin", { world, castleSkinId }),
+    spendGold: (amount, reason, world = "main") =>
+      post("/api/v2/game/gold/spend", { world, amount, reason, requestId: crypto.randomUUID() }),
+    recallMarch: (marchId, world = "main") =>
+      post("/api/v2/game/marches/" + encodeURIComponent(marchId) + "/recall?world=" + encodeURIComponent(world), { world }),
     map: (world = "main") => get("/api/v2/game/map?world=" + encodeURIComponent(world)),
     npcSettlements: (world = "main") => get("/api/v2/npc/settlements?world=" + encodeURIComponent(world)),
     adminOverview: () => get("/api/v2/admin/overview"),
@@ -76,10 +89,10 @@ export function createRiseV2Api(baseUrl) {
     buyResourcePack: (resource, amount, world = "main") => post("/api/v2/game/shop/resource-pack", {
       world, resource, amount, requestId: crypto.randomUUID()
     }),
-    claimBattleLoot: () => Promise.resolve({ ok: true, automatic: true }),
+    claimBattleLoot: () => Promise.resolve({ ok: true, automatic: true, loot: {}, claimedReportIds: [] }),
     bootstrapNpcSettlements: () => Promise.resolve({ ok: true, seededByServer: true }),
-    seasonWinners: () => Promise.resolve({ winners: [] }),
-    seasonAchievements: () => Promise.resolve({ achievements: [] }),
+    seasonWinners: () => Promise.resolve({ winners: [], available: false }),
+    seasonAchievements: () => Promise.resolve({ achievements: [], available: false }),
     logout() { sessionStorage.removeItem(TOKEN_KEY); }
   };
 }
