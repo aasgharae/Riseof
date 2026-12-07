@@ -18,7 +18,7 @@ function canvas(){
   });
 }
 
-test('all eight castle skins render with their distinct silhouette ornaments',()=>{
+test('all nine castle skins render with their distinct silhouette ornaments',()=>{
   const c=canvas();
   assert.equal(CASTLE_SKINS.length,8);
   for(const skin of CASTLE_SKINS){
