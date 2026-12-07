@@ -134,3 +134,39 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .map-board>.map-tools{position:absolute;inset:10px 10px auto;z-index:5;pointer-events:none}
 .map-board>.map-tools button{pointer-events:auto}
 .map-board>.map-load-error{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:20px;text-align:center;background:#182b22;color:#f5e6c6;z-index:6}
+
+
+/* Final viewport correction: keep the world map truly edge-to-edge on mobile. */
+#screen:has(.map-board) .map-board{
+ position:fixed!important;
+ inset:0!important;
+ width:100vw!important;
+ height:100dvh!important;
+ min-height:100dvh!important;
+ max-height:none!important;
+ margin:0!important;
+ padding:0!important;
+ border:0!important;
+ border-radius:0!important;
+ overflow:hidden!important;
+}
+#screen:has(.map-board) .map-board>canvas{
+ position:absolute!important;
+ inset:0!important;
+ display:block!important;
+ width:100%!important;
+ height:100%!important;
+ min-width:100%!important;
+ min-height:100%!important;
+}
+#screen:has(.map-board) .map-tools{
+ position:fixed!important;
+ inset:auto 12px calc(env(safe-area-inset-bottom,0px) + 150px) auto!important;
+ z-index:9!important;
+}
+#screen:has(.map-board) .map-detail{
+ bottom:calc(env(safe-area-inset-bottom,0px) + 72px)!important;
+}
+@media(min-width:700px){
+ #screen:has(.map-board) .map-tools{right:24px!important;bottom:28px!important}
+}
