@@ -49,18 +49,18 @@ CREATE UNIQUE INDEX seasonal_one_active_commander
   ON seasonal_commanders(membership_id) WHERE is_active=true;
 
 INSERT INTO commander_catalog(code,name,attack_bonus,defense_bonus,speed_bonus,wall_ignore,loss_multiplier) VALUES
- ('lagertha','لاگرتا',0.16,0.12,0.08,0.04,0.94),
- ('ardashir','اردشیر',0.12,0.18,0.02,0.10,0.95),
- ('babak','بابک',0.18,0.08,0.04,0.06,0.96),
- ('pourandokht','پوراندخت',0.08,0.18,0.06,0.02,0.92),
- ('rostam','رستم',0.22,0.05,0.00,0.00,1.02),
- ('shirin','شیرین',0.06,0.16,0.10,0.02,0.90),
- ('bahram','بهرام',0.14,0.10,0.12,0.00,0.98),
- ('atossa','آتوسا',0.10,0.14,0.06,0.08,0.93),
- ('surena','سورنا',0.18,0.06,0.14,0.04,0.98),
- ('arzang','ارژنگ',0.12,0.12,0.02,0.12,0.96),
- ('gordafarid','گردآفرید',0.14,0.14,0.08,0.00,0.90),
- ('mihran','مهران',0.10,0.16,0.04,0.06,0.94)
+ ('lagerta','لاگرتا',0.34,0.12,0.08,0.00,0.94),
+ ('ariana','آریانا',0.12,0.10,0.28,0.00,1.00),
+ ('morgana','مورگانا',0.12,0.08,0.05,0.00,0.96),
+ ('freya','فریا',0.04,0.28,0.00,0.02,0.72),
+ ('celine','سلین',0.22,0.08,0.00,0.00,1.00),
+ ('rozhan','روژان',0.10,0.08,0.08,0.00,0.98),
+ ('arthur','آرتور',0.24,0.10,0.00,0.00,0.92),
+ ('leon','لئون',0.16,0.08,0.18,0.00,1.00),
+ ('dragon','دراگون',0.20,0.04,0.00,0.45,1.00),
+ ('victor','ویکتور',0.14,0.12,0.04,0.00,0.98),
+ ('elric','الریک',0.06,0.30,0.00,0.00,0.76),
+ ('kayan','کایان',0.20,0.06,0.04,0.00,1.00)
 ON CONFLICT(code) DO NOTHING;
 
 INSERT INTO seasonal_profiles(membership_id)
@@ -69,8 +69,8 @@ ON CONFLICT(membership_id) DO NOTHING;
 
 INSERT INTO seasonal_commanders(membership_id,commander_code,level,is_unlocked,is_active)
 SELECT sm.id,cc.code,1,
-       cc.code IN ('lagertha','ardashir','babak'),
-       cc.code='ardashir'
+       cc.code IN ('lagerta'),
+       cc.code='lagerta'
 FROM season_memberships sm CROSS JOIN commander_catalog cc
 ON CONFLICT(membership_id,commander_code) DO NOTHING;
 
@@ -82,7 +82,7 @@ BEGIN
   INSERT INTO seasonal_profiles(membership_id) VALUES(NEW.id)
     ON CONFLICT(membership_id) DO NOTHING;
   INSERT INTO seasonal_commanders(membership_id,commander_code,level,is_unlocked,is_active)
-    SELECT NEW.id,cc.code,1,cc.code IN ('lagertha','ardashir','babak'),cc.code='ardashir'
+    SELECT NEW.id,cc.code,1,cc.code IN ('lagerta'),cc.code='lagerta'
     FROM commander_catalog cc
     ON CONFLICT(membership_id,commander_code) DO NOTHING;
   RETURN NEW;
