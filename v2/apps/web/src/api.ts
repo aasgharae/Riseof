@@ -7,6 +7,8 @@ export type ActivityState={
  quests:Array<{code:string;period:string;title:string;description:string;target_amount:number|string;progress:number|string;status:string;reward_gold:number|string;period_start:string}>;
  achievements:Array<{code:string;title:string;description:string;target_amount:number|string;progress:number|string;reward_gold:number|string;completed_at:string|null;claimed_at:string|null}>;
 };
+export type NpcRaidState={raids:Array<{id:string;npc_name:string;raid_troops:Record<string,number>;attack_power:number|string;scheduled_at:string;resolves_at:string;status:string;result:Record<string,unknown>|null}>};
+export type SeasonalShopState={tokenBalance:number|string;items:Array<{item_code:string;name:string;category:string;metadata:Record<string,unknown>;token_cost:number;owned:boolean}>};
 export type WeeklyLeaderboard={weekStart:string;players:Array<{rank:number;membership_id:string;display_name:string;score:number|string;battle_wins:number;kills:number|string;npc_captures:number;boss_damage:number|string;marches:number}>};
 export type ClanDashboard={
  clan:{id:string;name:string;tag:string;leader_membership_id:string;my_role:string;member_count:number}|null;
@@ -55,6 +57,10 @@ export class Api {
 
 
  activities(){return this.request<ActivityState>("/api/v2/activities")}
+ npcRaids(){return this.request<NpcRaidState>("/api/v2/npc-raids")}
+ seasonalShop(){return this.request<SeasonalShopState>("/api/v2/shop/seasonal")}
+ buySeasonalItem(itemCode:string,reference:string){return this.request<{token_balance:number|string;item_code:string;quantity:number}>("/api/v2/shop/seasonal/purchase",{method:"POST",body:JSON.stringify({itemCode,reference})})}
+ ambushCamp(targetX:number,targetY:number,troops:Record<string,number>,commanderCode:string|null,reference:string){return this.request<Record<string,unknown>>("/api/v2/camps/ambush",{method:"POST",body:JSON.stringify({targetX,targetY,troops,commanderCode,reference})})}
  heal(code:string,quantity:number,reference:string){return this.request("/api/v2/hospital/heal",{method:"POST",body:JSON.stringify({troopCode:code,quantity,reference})})}
  claimQuest(code:string){return this.request("/api/v2/quests/claim",{method:"POST",body:JSON.stringify({code})})}
  claimAchievement(code:string){return this.request("/api/v2/achievements/claim",{method:"POST",body:JSON.stringify({code})})}
