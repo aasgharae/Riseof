@@ -325,8 +325,13 @@ window.upg=async(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
   pay(c);S.upgrades.push({id,type:b.type,left:upgradeTime(b.type,b.level),total:upgradeTime(b.type,b.level)});
   save(S);renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
 async function applyOnlineGameCommand(request,successText){
-  try{const result=await request,remote=result?.snapshot?.state;if(!remote)throw new Error('game_state_missing');
-    serverState=remote;S=hydrateOnlinePlayerState(S,remote);S.resources.gold=Math.max(0,Number(result.snapshot.gold)||0);
+  try{
+    await request;
+    const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+    if(!remote)throw new Error('game_state_missing');
+    serverState=remote;onlineStateVersion=Number(remote.stateVersion)||onlineStateVersion;
+    onlineSyncedResources={...(remote.resources||{})};
+    S=hydrateOnlinePlayerState(S,remote);S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
     window.__S=S;R.setState(S);save(S);updTop();renderSheet();if(successText)toast(successText);return true;
   }catch(error){const code=error?.payload?.error||error?.message||'game_command_failed';
     const messages={insufficient_resources:'منابع کافی نیست',insufficient_gold:'سکه کافی نیست',training_queue_full:'صف سربازسازی پر است',
@@ -1786,14 +1791,12 @@ async function refreshOnlineMap(){
     try{
       const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
       if(remote){
-        const mergedWounds={...(S.wounded||{})};
-        for(const [kind,count] of Object.entries(remote.wounded||{}))
-          mergedWounds[kind]=Math.max(Number(mergedWounds[kind])||0,Number(count)||0);
         serverState=remote;
         onlineStateVersion=Number(remote.stateVersion)||onlineStateVersion;
         onlineSyncedResources={...(remote.resources||{})};
         S=hydrateOnlinePlayerState(S,remote);
-        S.wounded=mergedWounds;
+        S.wounded={...(remote.wounded||{})};
+        S.healing=Array.isArray(remote.healing)?remote.healing:[];
         S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
         if(remote.cmd)S.cmd=remote.cmd;
         window.__S=S;R.setState(S);save(S);updTop();
