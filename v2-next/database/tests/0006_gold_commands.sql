@@ -7,6 +7,7 @@ DECLARE
   v_quantity bigint;
   v_food_before bigint;
   v_food_after bigint;
+  v_wood_before bigint;
 BEGIN
   INSERT INTO accounts(telegram_id,first_name) VALUES('999999999987','Gold CI')
     RETURNING id INTO v_account;
@@ -36,10 +37,11 @@ BEGIN
     RAISE EXCEPTION 'training cancellation should refund 50 percent of the 200 food cost, got net delta %',v_food_after-v_food_before;
   END IF;
 
+  SELECT wood INTO v_wood_before FROM seasonal_resources WHERE membership_id=v_membership;
   PERFORM buy_resource_pack(v_membership,'wood',1000,'resource:wood:ci0001');
   SELECT gold INTO v_balance FROM account_wallets WHERE account_id=v_account;
   IF v_balance<>997 THEN RAISE EXCEPTION 'resource pack gold charge incorrect: %',v_balance; END IF;
-  IF (SELECT wood FROM seasonal_resources WHERE membership_id=v_membership)<101000 THEN
+  IF (SELECT wood FROM seasonal_resources WHERE membership_id=v_membership)<v_wood_before+1000 THEN
     RAISE EXCEPTION 'resource pack was not credited';
   END IF;
 END $$;
