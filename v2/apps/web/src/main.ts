@@ -133,7 +133,7 @@ function bindScreen(){
  document.querySelectorAll<HTMLButtonElement>("[data-admin-ban]").forEach(b=>b.onclick=async()=>{const banned=b.dataset.banned!=="true";if(!confirm(banned?"این بازیکن مسدود شود؟":"مسدودی این بازیکن برداشته شود؟"))return;try{await api.adminBan(b.dataset.adminBan!,banned,idempotency());await loadAdmin();render();notice("وضعیت بازیکن تغییر کرد.")}catch(e){notice(errorText(e))}});
 
  document.querySelectorAll<HTMLButtonElement>("[data-tile]").forEach(b=>b.onclick=()=>{const [,x,y]=b.dataset.tile!.split(":");selectedTile=mapTiles.find(t=>t.x===Number(x)&&t.y===Number(y))??null;render()});
-document.querySelectorAll<HTMLButtonElement>("[data-empty]").forEach(b=>b.onclick=()=>{const [x,y]=b.dataset.empty!.split(":").map(Number);if(Number.isFinite(x)&&Number.isFinite(y))void startCampAt(x,y)});
+document.querySelectorAll<HTMLButtonElement>("[data-empty]").forEach(b=>b.onclick=()=>{const coords=b.dataset.empty!.split(":").map(Number);const x=coords[0],y=coords[1];if(x!==undefined&&y!==undefined&&Number.isFinite(x)&&Number.isFinite(y))void startCampAt(x,y)});
  document.querySelectorAll<HTMLButtonElement>("[data-battle]").forEach(b=>b.onclick=async()=>{
    if(!selectedTile)return;
    const spy=b.dataset.battle==="spy";
