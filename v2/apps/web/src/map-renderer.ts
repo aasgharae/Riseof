@@ -212,10 +212,11 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
   }
   // Old top-down world-map feel: broad paths, territory hints and hand-drawn terrain.
   ctx!.strokeStyle="#b99b6d88";ctx!.lineWidth=1.5;ctx!.beginPath();ctx!.moveTo(35,470);ctx!.bezierCurveTo(180,410,250,475,370,350);ctx!.bezierCurveTo(480,260,590,340,760,95);ctx!.stroke();
-  if(s<3.2){
+  // Region labels are useful only once the player has zoomed in; never cover the world overview.
+  if(s>1.35){
    for(const [i,key] of ["siah-jamegan","daylamian","espahbadan","ziyarid","bavandid"].entries()){
     const x=WORLD_W/2+Math.cos(i*Math.PI*2/5-Math.PI/2)*WORLD_W*.31,y=WORLD_H/2+Math.sin(i*Math.PI*2/5-Math.PI/2)*WORLD_H*.31;
-    ctx!.font="bold "+Math.max(7,Math.min(15,12/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.lineWidth=3;ctx!.strokeStyle="#18251c99";ctx!.strokeText(factionNames[key]??key,x,y);ctx!.fillStyle=factionColors[key]??"#8c9b77";ctx!.fillText(factionNames[key]??key,x,y)
+    ctx!.font="bold "+(10/s)+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.lineWidth=2/s;ctx!.strokeStyle="#18251c99";ctx!.strokeText(factionNames[key]??key,x,y);ctx!.fillStyle=factionColors[key]??"#8c9b77";ctx!.fillText(factionNames[key]??key,x,y)
    }
   }
   for(const tile of tiles){
@@ -223,13 +224,14 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
    const col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e";
    if(tile.kind==="npc"){
     const faction=tile.faction??"siah-jamegan";
-    drawNpcStronghold(ctx!,tile.x,tile.y,s,faction,t,tile.level);
-    if(s>.85){ctx!.font="bold "+Math.max(5/s,Math.min(13/s,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=factionNames[faction]??"قبیله NPC";ctx!.strokeText(label,tile.x,tile.y+14/s);ctx!.fillText(label,tile.x,tile.y+14/s)}
+    drawNpcStronghold(ctx!,tile.x,tile.y,s,faction,t,s>1.15?tile.level:null);
+    // Keep faction names and level badges out of the overview; reveal them only at close zoom.
+    if(s>1.75){ctx!.font="bold "+(10/s)+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=factionNames[faction]??"قبیله NPC";ctx!.strokeText(label,tile.x,tile.y+14/s);ctx!.fillText(label,tile.x,tile.y+14/s)}
    }else if(tile.kind==="camp"){
     const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"player-camp",t);
    }else{
     drawPlayerMarker(ctx!,tile.x,tile.y,s,col,t);
-    if(s>.7){ctx!.font="bold "+Math.max(5,Math.min(11,10/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=(tile.owner_name??tile.name).slice(0,16);ctx!.strokeText(label,tile.x,tile.y+Math.max(8,s*.85));ctx!.fillText(label,tile.x,tile.y+Math.max(8,s*.85))}
+    if(s>1.55){ctx!.font="bold "+(10/s)+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=(tile.owner_name??tile.name).slice(0,16);ctx!.strokeText(label,tile.x,tile.y+Math.max(8/s,s*.85));ctx!.fillText(label,tile.x,tile.y+Math.max(8/s,s*.85))}
    }
    if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.03,1.1/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(.3,8/s),0,Math.PI*2);ctx!.stroke()}
    if(currentSelection?.x===tile.x&&currentSelection?.y===tile.y){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=Math.max(.04,2/s);ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(.35,10/s),0,Math.PI*2);ctx!.stroke()}
