@@ -62,6 +62,9 @@ export default {
       const sql = neon(env.DATABASE_URL);
       await sql`SELECT settle_due_marches(500)`;
       await sql`SELECT settle_due_queues(NULL,500)`;
+      await sql`SELECT ensure_pirate_invasion(id) FROM seasons WHERE status='active'`;
+      await sql`SELECT settle_due_pirate_attacks(500)`;
+      await sql`SELECT finalize_due_pirate_invasions(500)`;
     })());
   },
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -516,6 +519,81 @@ export default {
         }
       }
 
+      if (request.method === "GET" && url.pathname === "/api/v2/game/pirates") {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        const seasonId = String(joined[0]?.season_id || "");
+        if (!membershipId || !seasonId) return json({ error: "active_membership_required" }, 409);
+        await sql`SELECT ensure_pirate_invasion(${seasonId}::uuid)`;
+        await sql`SELECT settle_due_pirate_attacks(500)`;
+        await sql`SELECT finalize_due_pirate_invasions(500)`;
+        const eventRows = await sql`SELECT id::text,season_id::text,status,landing_x,landing_y,arrives_at,retreats_at,retreated_at
+          FROM pirate_invasions WHERE season_id=${seasonId}::uuid LIMIT 1`;
+        const event = eventRows[0];
+        if (!event) return json({ error: "pirate_event_unavailable" }, 409);
+        const players = await sql`SELECT ps.membership_id::text AS player_id,sm.display_name,
+          c.name AS clan_name,ps.pirates_killed,ps.damage_score,ps.attacks,ps.troops_lost
+          FROM pirate_player_scores ps
+          JOIN season_memberships sm ON sm.id=ps.membership_id
+          LEFT JOIN clan_members cm ON cm.membership_id=sm.id
+          LEFT JOIN clans c ON c.id=cm.clan_id
+          WHERE ps.season_id=${seasonId}::uuid
+          ORDER BY ps.pirates_killed DESC,ps.damage_score DESC,ps.membership_id LIMIT 100`;
+        const clans = await sql`SELECT cs.clan_id::text AS clan_id,c.name,c.tag,c.emblem,c.color,
+          cs.pirates_killed,cs.damage_score,cs.attacks,
+          (SELECT count(*)::integer FROM clan_members cm WHERE cm.clan_id=c.id) AS member_count
+          FROM pirate_clan_scores cs JOIN clans c ON c.id=cs.clan_id
+          WHERE cs.season_id=${seasonId}::uuid
+          ORDER BY cs.pirates_killed DESC,cs.damage_score DESC,cs.clan_id LIMIT 100`;
+        const myRows = await sql`SELECT pirates_killed,damage_score,attacks,troops_lost
+          FROM pirate_player_scores WHERE season_id=${seasonId}::uuid AND membership_id=${membershipId}::uuid LIMIT 1`;
+        const winners = await sql`SELECT w.winner_kind,w.rank,w.membership_id::text AS player_id,
+          sm.display_name,w.clan_id::text AS clan_id,c.name AS clan_name,
+          w.pirates_killed,w.damage_score,w.reward_status,w.reward_payload
+          FROM pirate_event_winners w
+          LEFT JOIN season_memberships sm ON sm.id=w.membership_id
+          LEFT JOIN clans c ON c.id=w.clan_id
+          WHERE w.season_id=${seasonId}::uuid ORDER BY w.winner_kind,w.rank LIMIT 200`;
+        return json({
+          event: {
+            id: String(event.id), seasonId: String(event.season_id), status: String(event.status),
+            phase: event.status === "scheduled" ? "upcoming" : event.status === "active" ? "active" : "ended",
+            landing: { x: Number(event.landing_x), y: Number(event.landing_y), coast: "north" },
+            arrivesAt: event.arrives_at, retreatsAt: event.retreats_at, retreatedAt: event.retreated_at,
+            inexhaustible: true, dayStart: 42, lastBattleDay: 44, resultsDay: 45
+          },
+          leaderboards: { players, clans },
+          myScore: myRows[0] || { pirates_killed: 0, damage_score: 0, attacks: 0, troops_lost: 0 },
+          winners
+        });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/v2/game/pirates/attack") {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_pirate_attack_payload" }, 400);
+        const commandWorld = typeof body.world === "string" && body.world.length <= 48 ? body.world : world;
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${commandWorld})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
+        let troops: Record<string, number>;
+        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000, allowSpy: false }) as Record<string, number>; }
+        catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
+        try {
+          const rows = await sql`SELECT dispatch_pirate_attack(
+            ${membershipId}::uuid,${JSON.stringify(troops)}::jsonb,${requestId}
+          ) AS result`;
+          return json(rows[0]?.result ?? null, 201);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "pirate_attack_failed";
+          const conflict = new Set(["insufficient_troops","pirate_event_not_active","pirate_event_closing",
+            "pirate_attack_limit_reached","idempotency_key_reused","invalid_army_size","troop_not_available"]);
+          return json({ error: message }, conflict.has(message) ? 409 : 400);
+        }
+      }
+
       if (request.method === "POST" && url.pathname === "/api/v2/game/leaderboard/sync") {
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
@@ -907,6 +985,15 @@ export default {
           n.captured_by::text AS owner_player_id,sm.display_name AS owner_display_name
           FROM npc_settlements n LEFT JOIN season_memberships sm ON sm.id=n.captured_by
           WHERE n.season_id=${membership.seasonId}::uuid ORDER BY n.id`;
+        await sql`SELECT ensure_pirate_invasion(${membership.seasonId}::uuid)`;
+        const pirateRows = await sql`SELECT id::text,status,landing_x,landing_y,arrives_at,retreats_at
+          FROM pirate_invasions WHERE season_id=${membership.seasonId}::uuid LIMIT 1`;
+        const pirateInvasion = pirateRows[0] ? {
+          id: String(pirateRows[0].id), status: String(pirateRows[0].status),
+          x: Number(pirateRows[0].landing_x), y: Number(pirateRows[0].landing_y),
+          arrivesAt: pirateRows[0].arrives_at, retreatsAt: pirateRows[0].retreats_at,
+          inexhaustible: true
+        } : null;
         return json({
           players: players.map(row => ({
             player_id: String(row.player_id), display_name: String(row.display_name),
@@ -922,7 +1009,8 @@ export default {
           npcSettlements: npcs.map(row => ({
             id: String(row.id), faction: String(row.faction_code), name: String(row.name),
             x: Number(row.x), y: Number(row.y), level: Number(row.level), garrison: row.garrison
-          }))
+          })),
+          pirateInvasion
         });
       }
 
