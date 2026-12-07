@@ -1777,7 +1777,7 @@ async function refreshOnlineMap(){
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
         const byId=new Map(npcData.settlements.map(t=>[String(t.id),t]));
         for(const tribe of S.tribes||[]){
-          const index=Number(String(tribe.id||'').match(/^t(\\d+)$/)?.[1]);
+          const index=Number(String(tribe.id||'').match(/^t(\d+)$/)?.[1]);
           const saved=byId.get(String(tribe.serverId||tribe.id))||npcData.settlements[index];
           if(!saved)continue;tribe.serverId=String(saved.id);
           tribe.x=Number(saved.x);tribe.y=Number(saved.y);tribe.level=Number(saved.level)||tribe.level;
