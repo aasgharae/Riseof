@@ -48,7 +48,7 @@ BEGIN
     VALUES(v_account,-v_cost,v_balance,'queue_speedup','speed:'||p_idempotency_key);
 
   UPDATE seasonal_queues SET starts_at=LEAST(starts_at,now()-interval '1 second'),
-    completes_at=now(),updated_at=now()
+    completes_at=now()
     WHERE id=ANY(v_queue_ids);
   v_done:=settle_due_queues(p_membership_id,100);
   v_response:=jsonb_build_object('completed',v_done,'goldSpent',v_cost,'goldBalance',v_balance,'queueIds',to_jsonb(v_queue_ids));
