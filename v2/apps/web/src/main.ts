@@ -178,6 +178,7 @@ async function activate(tab:Tab){
  activeTab=tab;
  render();
  if(tab==="map"){
+  mapMode="world";
   if(!game?.castle){mapTiles=[];notice("قلعه فعال پیدا نشد؛ ابتدا وارد فصل شو.");render();return}
   const center={x:game.castle.x,y:game.castle.y};
   mapCenter=center;
