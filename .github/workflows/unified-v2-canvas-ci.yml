@@ -48,8 +48,8 @@ jobs:
       - name: Apply clean foundation
         env:
           PGPASSWORD: rise_ci_password
-        run: psql -h 127.0.0.1 -U rise -d rise_rewrite_ci -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0001_foundation.sql
+        run: for migration in v2-next/database/migrations/*.sql; do echo "Applying $migration"; psql -h 127.0.0.1 -U rise -d rise_rewrite_ci -v ON_ERROR_STOP=1 -f "$migration"; done
       - name: Verify foundation invariants
         env:
           PGPASSWORD: rise_ci_password
-        run: psql -h 127.0.0.1 -U rise -d rise_rewrite_ci -v ON_ERROR_STOP=1 -f v2-next/database/tests/0001_foundation.sql
+        run: for test_file in v2-next/database/tests/*.sql; do echo "Testing $test_file"; psql -h 127.0.0.1 -U rise -d rise_rewrite_ci -v ON_ERROR_STOP=1 -f "$test_file"; done
