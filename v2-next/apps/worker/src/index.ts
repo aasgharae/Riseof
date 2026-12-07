@@ -516,7 +516,7 @@ export default {
       if (request.method === "POST" && url.pathname === "/api/v2/game/leaderboard/sync") {
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
-        const troops = await sql`SELECT troop_code AS code,quantity,wounded FROM seasonal_troops WHERE membership_id=${membershipId}::uuid`;
+        const troops = await sql`SELECT troop_code AS code,quantity-wounded AS quantity,wounded FROM seasonal_troops WHERE membership_id=${membershipId}::uuid`;
         const powerRows = await sql`SELECT COALESCE(sum(st.quantity*tc.attack),0) AS power,
           COALESCE(sum(st.wounded),0) AS wounded FROM seasonal_troops st
           JOIN troop_catalog tc ON tc.code=st.troop_code WHERE st.membership_id=${membershipId}::uuid`;
@@ -530,6 +530,8 @@ export default {
       if (request.method === "POST" && [
         "/api/v2/game/commands/speed",
         "/api/v2/game/commands/cancel-training",
+        "/api/v2/game/commands/heal",
+        "/api/v2/game/commands/cancel-healing",
         "/api/v2/game/shop/resource-pack"
       ].includes(url.pathname)) {
         let body: unknown;
@@ -551,6 +553,19 @@ export default {
             const queueIndex = Number(body.queueIndex);
             if (!Number.isSafeInteger(queueIndex) || queueIndex < 0 || queueIndex > 19) return json({ error: "invalid_queue_index" }, 400);
             const rows = await sql`SELECT cancel_training_queue(${membershipId}::uuid,${queueIndex},${requestId}) AS result`;
+            return json(rows[0]?.result ?? null);
+          }
+          if (url.pathname.endsWith("/heal")) {
+            const troopCode = typeof body.troopCode === "string" ? body.troopCode : "";
+            const quantity = Number(body.quantity);
+            if (!/^[a-z0-9_-]{2,40}$/.test(troopCode) || !Number.isSafeInteger(quantity)) return json({ error: "invalid_healing_payload" }, 400);
+            const rows = await sql`SELECT queue_troop_healing(${membershipId}::uuid,${troopCode},${quantity},${requestId}) AS result`;
+            return json(rows[0]?.result ?? null, 201);
+          }
+          if (url.pathname.endsWith("/cancel-healing")) {
+            const queueIndex = Number(body.queueIndex);
+            if (!Number.isSafeInteger(queueIndex) || queueIndex < 0 || queueIndex > 19) return json({ error: "invalid_queue_index" }, 400);
+            const rows = await sql`SELECT cancel_healing_queue(${membershipId}::uuid,${queueIndex},${requestId}) AS result`;
             return json(rows[0]?.result ?? null);
           }
           const resource = typeof body.resource === "string" ? body.resource : "";
@@ -668,13 +683,15 @@ export default {
         const buildingRows = await sql`SELECT building_code,level FROM seasonal_buildings WHERE membership_id=${membership.membershipId}::uuid ORDER BY building_code`;
         const keepLevel = Number(buildingRows.find(row => row.building_code === "keep")?.level || 1);
         await sql`SELECT grant_seasonal_commander_tokens(${membership.membershipId}::uuid,${keepLevel})`;
-        const troopRows = await sql`SELECT troop_code,quantity FROM seasonal_troops WHERE membership_id=${membership.membershipId}::uuid ORDER BY troop_code`;
-        const troops = asObject(troopRows.map(row => ({ code: String(row.troop_code), quantity: Number(row.quantity) })));
+        const troopRows = await sql`SELECT troop_code,quantity,wounded FROM seasonal_troops WHERE membership_id=${membership.membershipId}::uuid ORDER BY troop_code`;
+        const troops = asObject(troopRows.map(row => ({ code: String(row.troop_code), quantity: Math.max(0,Number(row.quantity)-Number(row.wounded)) })));
+        const wounded = asObject(troopRows.map(row => ({ code: String(row.troop_code), quantity: Number(row.wounded) })));
         const queueRows = await sql`SELECT queue_type,payload,
           extract(epoch from starts_at)*1000 AS starts_at_ms,
           extract(epoch from completes_at)*1000 AS completes_at_ms
           FROM seasonal_queues WHERE membership_id=${membership.membershipId}::uuid AND status='running' ORDER BY completes_at`;
         const training: Record<string, Array<Record<string, unknown>>> = { "bar-1": [] };
+        const healing: Array<Record<string, unknown>> = [];
         const upgrades: Array<Record<string, unknown>> = [];
         for (const queue of queueRows) {
           const payload = isRecord(queue.payload) ? queue.payload : {};
@@ -682,6 +699,9 @@ export default {
           const finishAt = new Date(Number(queue.completes_at_ms)).toISOString();
           const total = Math.max(1, Math.ceil((Number(queue.completes_at_ms)-Number(queue.starts_at_ms))/1000));
           if (queue.queue_type === "training") training["bar-1"]!.push({
+            tid: String(payload.troopCode || ""), count: Number(payload.quantity || 0), startedAt, finishAt, total
+          });
+          if (queue.queue_type === "healing") healing.push({
             tid: String(payload.troopCode || ""), count: Number(payload.quantity || 0), startedAt, finishAt, total
           });
           if (queue.queue_type === "building") upgrades.push({
@@ -727,8 +747,8 @@ export default {
           },
           training,
           upgrades,
-          wounded: {},
-          healing: [],
+          wounded,
+          healing,
           camps: [],
           stats: {},
           kills: 0,
@@ -807,8 +827,10 @@ export default {
           row_number() OVER (ORDER BY sm.joined_at,sm.id) AS map_slot,
           c.id::text AS clan_id,c.name AS clan_name,c.emblem AS clan_emblem,c.color AS clan_color,
           sp.castle_skin_id,
-          COALESCE((SELECT jsonb_object_agg(st.troop_code,st.quantity) FROM seasonal_troops st
-            WHERE st.membership_id=sm.id AND st.quantity>0),'{}'::jsonb) AS troops,
+          COALESCE((SELECT jsonb_object_agg(st.troop_code,st.quantity-st.wounded) FROM seasonal_troops st
+            WHERE st.membership_id=sm.id AND st.quantity>st.wounded),'{}'::jsonb) AS troops,
+          COALESCE((SELECT sum(st.quantity*tc.attack) FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
+            WHERE st.membership_id=sm.id),0) AS power,
           COALESCE((SELECT jsonb_agg(jsonb_build_object('id',sb.building_code||'-1','type',sb.building_code,'level',sb.level))
             FROM seasonal_buildings sb WHERE sb.membership_id=sm.id AND sb.level>0),'[]'::jsonb) AS buildings,
           COALESCE((SELECT data->'profile' FROM seasonal_player_state ps WHERE ps.membership_id=sm.id),'{}'::jsonb) AS profile
@@ -831,7 +853,7 @@ export default {
             state: {
               homePos: { x: Number(row.x), y: Number(row.y) },
               troops: row.troops || {}, buildings: row.buildings || [], profile: row.profile || {},
-              leaderboard: { troops: row.troops || {}, power: 0, kills: 0 }
+              leaderboard: { troops: row.troops || {}, power: Number(row.power || 0), kills: 0 }
             }
           })),
           npcSettlements: npcs.map(row => ({
