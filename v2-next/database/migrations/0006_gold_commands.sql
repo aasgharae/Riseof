@@ -165,4 +165,19 @@ BEGIN
   RETURN v_response;
 END $$;
 
+
+CREATE OR REPLACE FUNCTION instant_train_troops(
+  p_membership_id uuid,p_troop_code text,p_quantity integer,p_idempotency_key text
+) RETURNS jsonb LANGUAGE plpgsql AS $
+DECLARE
+  v_training jsonb;
+  v_speed jsonb;
+  v_speed_key text;
+BEGIN
+  v_training:=queue_troop_training(p_membership_id,p_troop_code,p_quantity,p_idempotency_key);
+  v_speed_key:='instant:'||p_idempotency_key;
+  v_speed:=speed_up_queues(p_membership_id,'training',v_speed_key,NULL);
+  RETURN v_training||jsonb_build_object('instant',true,'speedUp',v_speed);
+END $;
+
 COMMIT;
