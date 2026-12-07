@@ -14,6 +14,7 @@ import {bakeWorldVisual} from './worldvisual.js?v=terrain-detail-20261202a';
 import {worldToCell,cellToWorld} from './worldgrid.js?v=grid-20261202a';
 import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202c';
 import {drawTerrainDetails,drawNaturalAccents} from './mapdetail.js?v=classic-high-detail-20261207b';
+import {drawRoadNetwork,drawWorldLandmarks} from './maplandmarks.js?v=roads-landmarks-20261207a';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
 
@@ -267,6 +268,8 @@ export class Renderer{
      for(let i=0;i<FACTIONS.length;i++){const a=i*Math.PI*2/FACTIONS.length;
        c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*WORLD_W*ppu,cy+Math.sin(a)*WORLD_W*ppu);c.stroke();}
      c.restore();}
+    // Connected, deterministic dirt roads are painted beneath terrain texture and the grid.
+    drawRoadNetwork(c,this.terr,WORLD_W,WORLD_H,{left:vx0,top:vy0,right:vx1,bottom:vy1},ppu,BIOME);
     // Deterministic micro-detail pass: visual only; preserves all world coordinates.
     drawTerrainDetails(c,this.terr,WORLD_W,WORLD_H,{left:vx0,top:vy0,right:vx1,bottom:vy1},ppu,BIOME);
     // Sparse natural props and worn trails: viewport-only, deterministic and zoom-aware.
@@ -299,6 +302,8 @@ export class Renderer{
         case K.HILL:drawHill(c,sx,sy,sz,d.v);break;
         case K.MOUNT:drawMountain(c,sx,sy,sz,false,d.v);break;
         default:drawMountain(c,sx,sy,sz,true,d.v);}}
+    // Decorative hamlets, watchtowers and ruins; never enter gameplay hit-testing.
+    drawWorldLandmarks(c,this.terr,WORLD_W,WORLD_H,{left:vx0,top:vy0,right:vx1,bottom:vy1},ppu,BIOME);
     // سایه ابرها
     c.fillStyle='rgba(10,25,40,.08)';
     for(let i=0;i<6;i++){const ex=((i*733+this.t*14*(1+i%3*0.4))%(W+900))-450,ey=(i*421)%H;
