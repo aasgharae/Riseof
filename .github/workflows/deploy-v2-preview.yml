@@ -63,6 +63,8 @@ jobs:
       - name: Configure isolated Neon connection for V2 preview
         working-directory: v2
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           V2_DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
