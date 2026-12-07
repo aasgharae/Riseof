@@ -13,6 +13,7 @@ import {castleSkinById} from '../cosmetics.js';
 import {bakeWorldVisual} from './worldvisual.js?v=terrain-detail-20261202a';
 import {worldToCell,cellToWorld} from './worldgrid.js?v=grid-20261202a';
 import {WorldTileLayer} from './worldtiles.js?v=worldmap-20261202c';
+import {drawTerrainDetails} from './mapdetail.js?v=classic-high-detail-20261207';
 
 const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42','#a39a63','#8f8a70','#dfe7ee'];
 
@@ -266,6 +267,8 @@ export class Renderer{
      for(let i=0;i<FACTIONS.length;i++){const a=i*Math.PI*2/FACTIONS.length;
        c.beginPath();c.moveTo(cx,cy);c.lineTo(cx+Math.cos(a)*WORLD_W*ppu,cy+Math.sin(a)*WORLD_W*ppu);c.stroke();}
      c.restore();}
+    // Deterministic micro-detail pass: visual only; preserves all world coordinates.
+    drawTerrainDetails(c,this.terr,WORLD_W,WORLD_H,{left:vx0,top:vy0,right:vx1,bottom:vy1},ppu,BIOME);
     // مختصات خانه‌ها: هر خانه یک سلول ۱×۱ با شناسهٔ ثابت است.
     this._drawWorldGrid(c,{left:vx0,top:vy0,right:vx1,bottom:vy1},scr,ppu,W,H);
     // درخشش آب
