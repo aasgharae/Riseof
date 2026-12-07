@@ -99,7 +99,7 @@ INSERT INTO troop_catalog(code,name,attack,defense,speed,carry_capacity,training
 ON CONFLICT(code) DO NOTHING;
 
 INSERT INTO worlds(slug,name,map_width,map_height)
-VALUES('main','جهان اصلی',4096,4096)
+VALUES('main','جهان اصلی',800,560)
 ON CONFLICT(slug) DO NOTHING;
 
 INSERT INTO seasons(world_id,season_number,status,starts_at,ends_at)
@@ -109,7 +109,7 @@ WHERE w.slug='main'
   AND NOT EXISTS (SELECT 1 FROM seasons s WHERE s.world_id=w.id)
 ON CONFLICT(world_id,season_number) DO NOTHING;
 
--- Initial NPC population: 600 independent settlements across the 4096x4096 world.
+-- Initial NPC population: 600 independent settlements across the 800x560 Canvas world.
 DO $$
 DECLARE
   v_season uuid;
@@ -130,8 +130,8 @@ BEGIN
       CONTINUE;
     END IF;
     LOOP
-      v_x := 20 + floor(random()*4056)::integer;
-      v_y := 20 + floor(random()*4056)::integer;
+      v_x := 20 + floor(random()*760)::integer;
+      v_y := 20 + floor(random()*520)::integer;
       EXIT WHEN NOT EXISTS (
         SELECT 1 FROM season_map_occupancy
         WHERE season_id=v_season AND x=v_x AND y=v_y
