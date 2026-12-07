@@ -294,7 +294,7 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
     WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'
      AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
-   const rows=await sql`SELECT resolve_battle_action(
+   const rows=await sql`SELECT resolve_battle_action_with_recovery(
     ${memberships[0].id}::uuid,${targetX as number},${targetY as number},
     ${JSON.stringify(troops)}::jsonb,${action},${reference},${commanderCode??null}
    ) AS result`;
@@ -327,6 +327,58 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
    const reports=await sql`SELECT * FROM list_battle_reports(${memberships[0].id}::uuid,${limit})`;
    return json({reports});
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/activities"){
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const membershipId=memberships[0].id;
+   const hospital=await sql`SELECT COALESCE((SELECT level FROM seasonal_buildings WHERE membership_id=${membershipId}::uuid AND building_code='hospital'),0)::integer AS level,
+    COALESCE((SELECT sum(wounded) FROM seasonal_troops WHERE membership_id=${membershipId}::uuid),0)::bigint AS wounded,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('code',t.troop_code,'wounded',t.wounded,'quantity',t.quantity) ORDER BY t.troop_code)
+     FROM seasonal_troops t WHERE t.membership_id=${membershipId}::uuid AND t.wounded>0),'[]'::jsonb) AS troops,
+    (SELECT jsonb_build_object('id',q.id,'troopCode',q.payload->>'troopCode','quantity',q.payload->>'quantity','completesAt',q.completes_at)
+     FROM seasonal_queues q WHERE q.membership_id=${membershipId}::uuid AND q.queue_type='healing' AND q.status='running' LIMIT 1) AS queue`;
+   const quests=await sql`SELECT * FROM list_rise_quests(${membershipId}::uuid)`;
+   const achievements=await sql`SELECT * FROM list_rise_achievements(${actor.accountId}::uuid)`;
+   return json({hospital:hospital[0],quests,achievements});
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/hospital/heal"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.troopCode,24)||!/^[a-z]{3,24}$/.test(input.troopCode)
+    ||![1,10,100,1000,10000].includes(Number(input.quantity))
+    ||!isNonEmptyString(input.reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference))
+    return json({error:"invalid_healing_request"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM start_troop_healing(${memberships[0].id}::uuid,${input.troopCode},${Number(input.quantity)},${input.reference})`;
+   return json(rows[0]??null,201);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/quests/claim"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.code,48)||!/^[a-z0-9_]{3,48}$/.test(input.code))return json({error:"invalid_quest"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active' LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM claim_rise_quest(${memberships[0].id}::uuid,${input.code})`;
+   return json(rows[0]??null);
+  }
+  if(request.method==="POST"&&url.pathname==="/api/v2/achievements/claim"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.code,48)||!/^[a-z0-9_]{3,48}$/.test(input.code))return json({error:"invalid_achievement"},400);
+   const rows=await sql`SELECT * FROM claim_rise_achievement(${actor.accountId}::uuid,${input.code})`;
+   return json(rows[0]??null);
+  }
+  if(request.method==="GET"&&url.pathname==="/api/v2/leaderboard/weekly"){
+   const limit=Math.max(1,Math.min(100,Number(url.searchParams.get("limit")??50)||50));
+   const memberships=await sql`SELECT sm.world_id,sm.season_id FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
+    JOIN worlds w ON w.id=sm.world_id WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main'
+    AND s.status='active' AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.season_id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT * FROM list_weekly_leaderboard(${memberships[0].world_id}::uuid,${memberships[0].season_id}::uuid,
+    date_trunc('week',now() AT TIME ZONE 'UTC')::date,${limit})`;
+   return json({weekStart:await sql`SELECT date_trunc('week',now() AT TIME ZONE 'UTC')::date AS week_start`,players:rows});
   }
   if(request.method==="GET"&&url.pathname==="/api/v2/clans"){
    const rows=await sql`SELECT c.id,c.name,c.tag,c.leader_membership_id,count(cm.membership_id)::integer AS member_count,
