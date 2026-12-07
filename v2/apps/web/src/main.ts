@@ -22,7 +22,7 @@ const buildingNames:Record<string,string>={keep:"قلعه",farm:"مزرعه",lum
 const troopNames:Record<string,string>={swordsman:"شمشیرزن",spearman:"نیزه‌دار",archer:"کماندار",axeman:"تبرزن",guard:"سپردار",cavalry:"سواره‌نظام",camel:"شترسوار",knight:"شوالیه",royal:"گارد سلطنتی",ram:"دژکوب",ballista:"بالیستا",catapult:"منجنیق",spy:"جاسوس"};
 const commanderNames:Record<string,string>={lagerta:"لاگرتا",ariana:"آریانا",morgana:"مورگانا",freya:"فریا",celine:"سلین",rozhan:"روژان",arthur:"آرتور",leon:"لئون",dragon:"دراگون",victor:"ویکتور",elric:"الریک",kayan:"کایان"};
 const tabs=["city","map","army","commanders","clans","leaderboard","boss","activities","shop","chat","account","admin"] as const;
-type Tab=typeof tabs[number];let activeTab:Tab="city";
+type Tab=typeof tabs[number];let activeTab:Tab="map";
 function shell(){app.innerHTML=`
  <header class="top" id="topbar">
   <div class="brand-block"><div class="brand">RISE <span>OF CLANS</span></div><small id="player-name">در حال بارگذاری…</small></div>
@@ -193,5 +193,7 @@ async function start(){
   console.error("[RISE] game bootstrap failed",e);
   notice("بارگذاری اطلاعات بازی ناموفق بود: "+errorText(e));
  }
+  // Open the full-screen world map immediately after bootstrap.
+  await activate("map");
 }
 void start();
