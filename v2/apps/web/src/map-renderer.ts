@@ -11,7 +11,7 @@ const factionColors:Record<string,string>={"siah-jamegan":"#252b31",daylamian:"#
 const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 type Deco={x:number;y:number;s:number;k:number;v:number};
-function makeTerrain(){
+let cachedTerrain:ReturnType<typeof makeTerrain>|null=null;\nfunction makeTerrain(){
  const canvas=document.createElement("canvas");canvas.width=WORLD_W;canvas.height=WORLD_H;
  const c=canvas.getContext("2d");if(!c)throw new Error("ساخت بافت زمین ناموفق بود");
  const img=c.createImageData(WORLD_W,WORLD_H),d=img.data,n1=makeNoise(1337),n2=makeNoise(9127),n3=makeNoise(77);
@@ -52,7 +52,7 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
  host.style.position="relative";host.style.overflow="hidden";host.style.touchAction="none";
  let canvas=host.querySelector<HTMLCanvasElement>("canvas.rise-map-canvas");if(!canvas){host.replaceChildren();canvas=document.createElement("canvas");canvas.className="rise-map-canvas";host.appendChild(canvas)}
  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("مرورگر از Canvas 2D پشتیبانی نمی‌کند");
- const terrain=makeTerrain(),worldMode=mode==="world"||(mode==="auto"&&tiles.length>30);
+ const terrain=cachedTerrain??(cachedTerrain=makeTerrain()),worldMode=mode==="world"||(mode==="auto"&&tiles.length>30);
  let zoom=1,offset={x:0,y:0},dragging=false,moved=false,last={x:0,y:0},disposed=false,raf=0,t=0,currentSelection=selected;
  const tools=document.createElement("div");tools.className="map-tools";tools.innerHTML='<div class="map-mode-actions"><button type="button" data-map-region="true">نمای منطقه</button><button type="button" data-map-world="true">کل جهان</button></div><div class="map-tools-group"><button type="button" data-map-zoom="in">＋</button><button type="button" data-map-zoom="out">−</button></div><button type="button" data-map-center="true">⌖ <span>مرکز قلعه</span></button><span class="map-hint">حرکت: کشیدن نقشه • بزرگ‌نمایی: دو انگشت یا دکمه‌ها</span>';
  tools.querySelector<HTMLButtonElement>("[data-map-region]")!.hidden=!worldMode;tools.querySelector<HTMLButtonElement>("[data-map-world]")!.hidden=worldMode;host.querySelector(".map-tools")?.remove();host.appendChild(tools);
