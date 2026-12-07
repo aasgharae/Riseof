@@ -252,7 +252,7 @@ LANGUAGE plpgsql AS $$
 DECLARE v_level integer;v_wounded bigint;v_resources seasonal_resources%ROWTYPE;
  v_food bigint;v_duration integer;v_now timestamptz:=now();
 BEGIN
- IF p_quantity NOT IN(1,10,100,1000,10000) OR length(trim(p_idempotency_key)) NOT BETWEEN 8 AND 128
+ IF p_quantity NOT BETWEEN 1 AND 10000 OR length(trim(p_idempotency_key)) NOT BETWEEN 8 AND 128
  THEN RAISE EXCEPTION 'invalid_healing_request'; END IF;
  PERFORM 1 FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
  WHERE sm.id=p_membership AND s.status='active' AND s.starts_at<=v_now AND s.ends_at>v_now FOR UPDATE OF sm;
