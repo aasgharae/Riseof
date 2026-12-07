@@ -43,3 +43,11 @@ test("online map refresh reads an authoritative snapshot independently of NPC re
   assert.match(refresh, /ONLINE\.api\.snapshot\('main'\)/);
   assert.ok(refresh.indexOf("ONLINE.api.snapshot('main')") < refresh.indexOf("if(Date.now()-serverNpcSyncAt>=60000)"));
 });
+
+test("player attack UI presents a timed march ETA instead of an instant battle", () => {
+  const app = read("../../app.js");
+  assert.match(app, /function pvpEta\(t\)/);
+  assert.match(app, /t\.isRealPlayer\?formatDuration\(pvpEta\(t\)\)/);
+  assert.match(app, /نیروها با زمان حرکت به مقصد می‌رسند/);
+  assert.doesNotMatch(app, /نبرد فوری آزمایشی/);
+});
