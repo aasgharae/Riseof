@@ -224,7 +224,7 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
    if(tile.kind==="npc"){
     const faction=tile.faction??"siah-jamegan";
     drawNpcStronghold(ctx!,tile.x,tile.y,s,faction,t,tile.level);
-    if(s>.85){ctx!.font="bold "+Math.max(5,Math.min(13,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=Math.max(.5,.8/s);const label=factionNames[faction]??"قبیله NPC";ctx!.strokeText(label,tile.x,tile.y+Math.max(7,14/s));ctx!.fillText(label,tile.x,tile.y+Math.max(7,14/s))}
+    if(s>.85){ctx!.font="bold "+Math.max(5/s,Math.min(13/s,11/s))+"px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.strokeStyle="#1d241b";ctx!.lineWidth=.8/s;const label=factionNames[faction]??"قبیله NPC";ctx!.strokeText(label,tile.x,tile.y+14/s);ctx!.fillText(label,tile.x,tile.y+14/s)}
    }else if(tile.kind==="camp"){
     const size=Math.max(4,Math.min(12,2+s*.2));drawTribalCamp(ctx!,tile.x,tile.y,size,"player-camp",t);
    }else{
