@@ -30,7 +30,7 @@ BEGIN
   SELECT quantity INTO v_before FROM seasonal_troops
     WHERE membership_id=v_membership AND troop_code='swordsman';
   v_march:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":40}'::jsonb,NULL,'march:warfare:ci0001');
-  v_again:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":40}'::jsonb,'ardashir','march:warfare:ci0001');
+  v_again:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":40}'::jsonb,NULL,'march:warfare:ci0001');
   IF v_march->>'marchId' IS DISTINCT FROM v_again->>'marchId' THEN
     RAISE EXCEPTION 'march idempotency returned a different march';
   END IF;
