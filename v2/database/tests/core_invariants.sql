@@ -345,7 +345,7 @@ BEGIN
 
  SELECT queue_id,completes_at INTO v_queue,v_complete
  FROM start_troop_healing(v_a,'royal',1,'ci-completion-heal-0001');
- UPDATE seasonal_queues SET completes_at=now()-interval '1 second' WHERE id=v_queue;
+ UPDATE seasonal_queues SET starts_at=now()-interval '2 seconds',completes_at=now()-interval '1 second' WHERE id=v_queue;
  PERFORM settle_due_queues(100);
  IF (SELECT wounded FROM seasonal_troops WHERE membership_id=v_a AND troop_code='royal')>=v_wounded THEN
   RAISE EXCEPTION 'completion_test_hospital_healing_failed';
