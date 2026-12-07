@@ -89,7 +89,7 @@ BEGIN
 
   SELECT * INTO v_queue FROM seasonal_queues
     WHERE membership_id=p_membership_id AND queue_type='training' AND status='running'
-    ORDER BY created_at,id LIMIT 1 OFFSET p_queue_index FOR UPDATE;
+    ORDER BY completes_at,id LIMIT 1 OFFSET p_queue_index FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'training_queue_not_found'; END IF;
   v_troop:=v_queue.payload->>'troopCode';
   v_quantity:=(v_queue.payload->>'quantity')::bigint;
