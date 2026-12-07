@@ -23,7 +23,8 @@ export const CASTLE_SKINS = [
     { id: 'castle-gold', name: 'دژ زرین', emoji: '🏆', className: 'castle-skin-gold', colors: { wall: '#b89b53', keep: '#f0d58a', roof: '#d5a52d', shade: '#806329' }, style: 'castle-gold' },
     { id: 'castle-lion', name: 'دژ شیر', emoji: '🦁', className: 'castle-skin-lion', colors: { wall: '#94734a', keep: '#c6a16b', roof: '#a56c2b', shade: '#584027' }, style: 'castle-lion' },
     { id: 'castle-storm', name: 'دژ توفان', emoji: '⚡', className: 'castle-skin-storm', colors: { wall: '#586c94', keep: '#a9b8d8', roof: '#5963b6', shade: '#29344f' }, style: 'castle-storm' },
-    { id: 'castle-royal', name: 'دژ سلطنتی', emoji: '👑', className: 'castle-skin-royal', colors: { wall: '#80618f', keep: '#c7a3d4', roof: '#8d4fa8', shade: '#482b58' }, style: 'castle-royal' }
+    { id: 'castle-royal', name: 'دژ سلطنتی', emoji: '👑', className: 'castle-skin-royal', colors: { wall: '#80618f', keep: '#c7a3d4', roof: '#8d4fa8', shade: '#482b58' }, style: 'castle-royal' },
+    { id: 'castle-streak-365', name: 'دژ جاودانگی', emoji: '🌌', className: 'castle-skin-streak', colors: { wall: '#33445f', keep: '#b8d7e8', roof: '#6f83c4', shade: '#17243a' }, style: 'castle-streak-365' }
 ];
 export const DEFAULT_AVATAR_ID = BASE_AVATARS[0].id;
 export function avatarById(id) { return BASE_AVATARS.find(x => x.id === id) || HERO_SKINS.find(x => x.id === id) || BASE_AVATARS[0]; }
