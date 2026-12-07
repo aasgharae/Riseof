@@ -122,6 +122,8 @@ export default {
         const membershipId = String(joinedRow?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
+        await sql`SELECT * FROM settle_member_resources(${membership.membershipId}::uuid)`;
+        await sql`SELECT settle_due_queues(${membership.membershipId}::uuid,100)`;
         const members = await sql`SELECT sm.id::text AS player_id,sm.display_name,sm.x,sm.y,sm.joined_at,
           s.id::text AS season_id,s.season_number,s.starts_at,s.ends_at
           FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id
@@ -172,6 +174,51 @@ export default {
           },
           resourceAuthority: true
         });
+      }
+
+      if (request.method === "POST" && (
+        url.pathname === "/api/v2/game/commands/upgrade" ||
+        url.pathname === "/api/v2/game/commands/train" ||
+        url.pathname === "/api/v2/game/resources/settle"
+      )) {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_command_payload" }, 400);
+        const commandWorld = typeof body.world === "string" && body.world.length <= 48 ? body.world : "main";
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${commandWorld})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+
+        if (url.pathname === "/api/v2/game/resources/settle") {
+          const rows = await sql`SELECT * FROM settle_member_resources(${membershipId}::uuid)`;
+          return json({ resources: rows[0] ?? null });
+        }
+
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
+        try {
+          if (url.pathname.endsWith("/upgrade")) {
+            const buildingCode = typeof body.buildingCode === "string" ? body.buildingCode : "";
+            if (!/^[a-z0-9_-]{2,40}$/.test(buildingCode)) return json({ error: "invalid_building_code" }, 400);
+            const rows = await sql`SELECT queue_building_upgrade(${membershipId}::uuid,${buildingCode},${requestId}) AS result`;
+            return json(rows[0]?.result ?? null, 201);
+          }
+          const troopCode = typeof body.troopCode === "string" ? body.troopCode : "";
+          const quantity = Number(body.quantity);
+          if (!/^[a-z0-9_-]{2,40}$/.test(troopCode) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>5000) {
+            return json({ error: "invalid_training_request" }, 400);
+          }
+          const rows = await sql`SELECT queue_troop_training(${membershipId}::uuid,${troopCode},${quantity},${requestId}) AS result`;
+          return json(rows[0]?.result ?? null, 201);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "game_command_failed";
+          const conflictErrors = new Set([
+            "insufficient_resources","building_max_level","building_upgrade_already_running",
+            "building_not_available","barracks_required","training_queue_full","idempotency_key_reused",
+            "invalid_training_quantity","troop_not_available"
+          ]);
+          return json({ error: message }, conflictErrors.has(message) ? 409 : 400);
+        }
       }
 
       if (request.method === "GET" && url.pathname === "/api/v2/game/map") {
