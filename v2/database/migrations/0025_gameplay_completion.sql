@@ -349,7 +349,7 @@ END $$;
 
 CREATE OR REPLACE FUNCTION launch_season_boss_hit_with_recovery(p_membership uuid,p_commander_code text DEFAULT NULL)
 RETURNS TABLE(damage bigint,total_damage bigint,total_hits integer,loss_fraction numeric,weak_class text,resist_class text)
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $rise_boss_recovery$
 DECLARE v_damage bigint;v_total_damage bigint;v_hits integer;v_loss numeric;v_weak text;v_resist text;
  v_report jsonb;v_code text;v_lost bigint;v_wounded bigint;
 BEGIN
@@ -367,7 +367,7 @@ BEGIN
   END IF;
  END LOOP;
  RETURN QUERY SELECT v_damage,v_total_damage,v_hits,v_loss,v_weak,v_resist;
-END $;
+END $rise_boss_recovery$;
 
 CREATE OR REPLACE FUNCTION settle_due_queues(p_limit integer DEFAULT 100)
 RETURNS integer LANGUAGE plpgsql AS $$
