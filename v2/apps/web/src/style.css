@@ -108,3 +108,5 @@ button:disabled{opacity:.45;cursor:not-allowed}
  .map-tools{right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 154px)}
  .map-hint{max-width:150px;font-size:8px}
 }
+
+.map-error{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;background:rgba(15,27,25,.94);color:#f4e7c8}.map-error p{max-width:90%;font:12px/1.9 monospace;direction:ltr;overflow-wrap:anywhere;color:#f0b5a8}.map-error b{font-size:16px;color:#f4d28a}
