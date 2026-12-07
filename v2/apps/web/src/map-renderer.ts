@@ -54,7 +54,23 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
   const fill=isCamp?0x397a66:isNpc?(factionColors[tile.faction??""]??0x54718c):0xb28b4d;
   const node=new Graphics().roundRect(x+3,y+3,cell-6,cell-6,5).fill({color:fill,alpha:.9}).stroke({color:isNpc?0xa9c8dc:isCamp?0x9fe2bd:0xf1d18a,width:1,alpha:.8});
   node.eventMode="static";node.cursor="pointer";node.on("pointertap",()=>onSelect(tile));layer.addChild(node);
-  addText(layer,isNpc?"⚑":isCamp?"⛺":"♜",cx,cy,12,0xffffff);
+  const glyph=new Graphics();
+  if(isCamp){
+   glyph.moveTo(x+4,y+15).lineTo(cx,y+5).lineTo(x+17,y+15).stroke({color:0xf0e3c5,width:2.2,lineJoin:"round"});
+   glyph.moveTo(x+7,y+14).lineTo(x+7,y+18).lineTo(x+15,y+18).lineTo(x+15,y+14).stroke({color:0xf0e3c5,width:1.8});
+   glyph.moveTo(cx,y+7).lineTo(cx,y+17).stroke({color:0xc6a56d,width:1.5});
+  }else{
+   const stone=isNpc?0xd5e0e7:0xf0d79d;
+   glyph.rect(x+7,y+9,7,9).fill(stone);
+   glyph.rect(x+4,y+11,4,7).fill(stone);
+   glyph.rect(x+13,y+11,4,7).fill(stone);
+   glyph.rect(x+4,y+8,4,3).fill(stone);
+   glyph.rect(x+7,y+6,7,3).fill(stone);
+   glyph.rect(x+13,y+8,4,3).fill(stone);
+   glyph.rect(x+9,y+13,3,5).fill(isNpc?0x54718c:0x76532f);
+   glyph.moveTo(cx,y+6).lineTo(cx+3,y+3).lineTo(cx+6,y+5).stroke({color:isNpc?0xc5d5df:0xf1d18a,width:1.4});
+  }
+  layer.addChild(glyph);
   if(tile.owner_name)addText(layer,"●",x+cell-5,y+5,6,0x71d69b);
  }
  const routeLayer=new Container();layer.addChild(routeLayer);
