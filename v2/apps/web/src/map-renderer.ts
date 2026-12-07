@@ -5,7 +5,7 @@ const factionColors:Record<string,string>={"siah-jamegan":"#252b31",daylamian:"#
 const factionNames:Record<string,string>={"siah-jamegan":"سیاه‌جامگان",daylamian:"دیلمیان",espahbadan:"اسپهبدان",ziyarid:"زیاریان",bavandid:"باوندیان"};
 const hash=(x:number,y:number)=>{let n=(Math.floor(x)*374761393+Math.floor(y)*668265263)|0;n=Math.imul(n^(n>>>13),1274126177);return((n^(n>>>16))>>>0)/4294967295};
 const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-export function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],center:Point,selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,mode:"world"|"region"|"auto"="auto",onRegion?:(x:number,y:number)=>void,onWorld?:()=>void){
+export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],center:Point,selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,mode:"world"|"region"|"auto"="auto",onRegion?:(x:number,y:number)=>void,onWorld?:()=>void){
  host.style.position="relative";host.style.overflow="hidden";host.style.touchAction="none";
  let canvas=host.querySelector("canvas");if(!canvas){host.replaceChildren();canvas=document.createElement("canvas");canvas.className="rise-map-canvas";host.appendChild(canvas)}
  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("مرورگر از Canvas 2D پشتیبانی نمی‌کند");
