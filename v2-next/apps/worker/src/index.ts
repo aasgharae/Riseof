@@ -539,20 +539,19 @@ export default {
           LEFT JOIN clans c ON c.id=cm.clan_id
           WHERE ps.season_id=${seasonId}::uuid
           ORDER BY ps.pirates_killed DESC,ps.damage_score DESC,ps.membership_id LIMIT 100`;
-        const clans = await sql`SELECT cs.clan_id::text AS clan_id,c.name,c.tag,c.emblem,c.color,
-          cs.pirates_killed,cs.damage_score,cs.attacks,
-          (SELECT count(*)::integer FROM clan_members cm WHERE cm.clan_id=c.id) AS member_count
-          FROM pirate_clan_scores cs JOIN clans c ON c.id=cs.clan_id
+        const clans = await sql`SELECT cs.clan_id::text AS clan_id,cs.clan_name AS name,
+          cs.clan_tag AS tag,cs.clan_emblem AS emblem,cs.clan_color AS color,
+          cs.pirates_killed,cs.damage_score,cs.attacks
+          FROM pirate_clan_scores cs
           WHERE cs.season_id=${seasonId}::uuid
           ORDER BY cs.pirates_killed DESC,cs.damage_score DESC,cs.clan_id LIMIT 100`;
         const myRows = await sql`SELECT pirates_killed,damage_score,attacks,troops_lost
           FROM pirate_player_scores WHERE season_id=${seasonId}::uuid AND membership_id=${membershipId}::uuid LIMIT 1`;
         const winners = await sql`SELECT w.winner_kind,w.rank,w.membership_id::text AS player_id,
-          sm.display_name,w.clan_id::text AS clan_id,c.name AS clan_name,
+          sm.display_name,w.clan_id::text AS clan_id,w.clan_name,w.clan_tag,w.clan_emblem,w.clan_color,
           w.pirates_killed,w.damage_score,w.reward_status,w.reward_payload
           FROM pirate_event_winners w
           LEFT JOIN season_memberships sm ON sm.id=w.membership_id
-          LEFT JOIN clans c ON c.id=w.clan_id
           WHERE w.season_id=${seasonId}::uuid ORDER BY w.winner_kind,w.rank LIMIT 200`;
         return json({
           event: {
