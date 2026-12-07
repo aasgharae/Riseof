@@ -42,7 +42,11 @@ function makeTerrain(){
   else if(b===3){if(h<.36)deco.push({x,y:y+v,s:1.1+v*1.5,k:K.MOUNT,v})}
   else if(b===4){if(h<.55)deco.push({x,y:y+v,s:1.4+v*1.8,k:K.PEAK,v})}
  }
- return{canvas,biome,deco};
+ // Bake small forest canopies into the terrain so the overview remains textured.
+ for(let y=2;y<WORLD_H;y+=3)for(let x=2;x<WORLD_W;x+=3){const i=y*WORLD_W+x;if(biome[i]!==2)continue;const h=hash2(x+29,y-51);if(h>.68){c.fillStyle=h>.88?"#315a38":"#477044";c.beginPath();c.arc(x,y,1.1+h*1.6,0,Math.PI*2);c.fill();c.fillStyle="#7fa36a";c.beginPath();c.arc(x-.7,y-.8,.8,0,Math.PI*2);c.fill();}}
+ const grid=new Map<string,Deco[]>();
+ for(const o of deco){const key=Math.floor(o.x/16)+","+Math.floor(o.y/16);const a=grid.get(key)??[];a.push(o);grid.set(key,a);}
+ return{canvas,biome,deco,grid};
 }
 export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],center:Point,selected:MapTile|null,onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void,mode:"world"|"region"|"auto"="auto",onRegion?:(x:number,y:number)=>void,onWorld?:()=>void){
  host.style.position="relative";host.style.overflow="hidden";host.style.touchAction="none";
@@ -67,13 +71,15 @@ export async function renderCanvasMap(host:HTMLElement,tiles:readonly MapTile[],
    const tr=worldTransform(w,h),{s,ox,oy}=tr;ctx!.save();ctx!.translate(ox,oy);ctx!.scale(s,s);
    ctx!.imageSmoothingEnabled=true;ctx!.imageSmoothingQuality="high";ctx!.drawImage(terrain.canvas,0,0);
    const vx0=clamp(-ox/s,0,WORLD_W),vy0=clamp(-oy/s,0,WORLD_H),vx1=clamp((w-ox)/s,0,WORLD_W),vy1=clamp((h-oy)/s,0,WORLD_H);
-   const vis=terrain.deco.filter(o=>o.x>=vx0-3&&o.x<=vx1+3&&o.y>=vy0-4&&o.y<=vy1+4).sort((a,b)=>a.y-b.y);
-   for(const o of vis){const px=o.x,py=o.y,sz=o.s;if(s>.19){if(o.k===K.PINE)drawPine(ctx!,px,py,sz,o.v);else if(o.k===K.OAK)drawOak(ctx!,px,py,sz,o.v);else if(o.k===K.BUSH)drawBush(ctx!,px,py,sz,o.v);else if(o.k===K.HILL)drawHill(ctx!,px,py,sz,o.v);else drawMountain(ctx!,px,py,sz,o.k===K.PEAK,o.v)}else if(o.k>=K.MOUNT){ctx!.fillStyle=o.k===K.PEAK?"#d4d0c0":"#8e8b79";ctx!.beginPath();ctx!.arc(px,py,Math.max(.4,sz*.35),0,Math.PI*2);ctx!.fill()}}
+   const vis:Deco[]=[];
+   if(s>.62){for(let gy=Math.max(0,Math.floor(vy0/16));gy<=Math.min(34,Math.floor(vy1/16));gy++)for(let gx=Math.max(0,Math.floor(vx0/16));gx<=Math.min(49,Math.floor(vx1/16));gx++){const bucket=terrain.grid.get(gx+","+gy);if(bucket)for(const o of bucket)if(o.x>=vx0-3&&o.x<=vx1+3&&o.y>=vy0-4&&o.y<=vy1+4)vis.push(o)}}
+   vis.sort((a,b)=>a.y-b.y);
+   for(const o of vis){const px=o.x,py=o.y,sz=o.s;if(o.k===K.PINE)drawPine(ctx!,px,py,sz,o.v);else if(o.k===K.OAK)drawOak(ctx!,px,py,sz,o.v);else if(o.k===K.BUSH)drawBush(ctx!,px,py,sz,o.v);else if(o.k===K.HILL)drawHill(ctx!,px,py,sz,o.v);else drawMountain(ctx!,px,py,sz,o.k===K.PEAK,o.v)}
    // Dirt tracks are subtle paths, not rivers.
    ctx!.strokeStyle="#b99b6d88";ctx!.lineWidth=1.8;ctx!.beginPath();ctx!.moveTo(35,470);ctx!.bezierCurveTo(180,410,250,475,370,350);ctx!.bezierCurveTo(480,260,590,340,760,95);ctx!.stroke();
    for(const tile of tiles){const own=tile.kind==="player"&&tile.x===center.x&&tile.y===center.y,col=tile.kind==="npc"?(factionColors[tile.faction??""]??"#66869b"):tile.kind==="camp"?"#4d9bd0":"#d4a84e",size=tile.kind==="npc"?1.5:2.4;
     ctx!.save();ctx!.globalAlpha=.9;ctx!.fillStyle=col;ctx!.strokeStyle="#171b17";ctx!.lineWidth=.45;ctx!.beginPath();ctx!.arc(tile.x,tile.y,size,0,Math.PI*2);ctx!.fill();ctx!.stroke();ctx!.restore();
-    if(s>.34){const castleSize=Math.max(5.5,Math.min(17,7.8*s*2.3));drawCastle(ctx!,tile.x,tile.y,castleSize,col,t,0,tile.level??0);if(s>.62){ctx!.font="bold 4.5px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.fillText((tile.owner_name??tile.name).slice(0,16),tile.x,tile.y+castleSize*.85)}} 
+    if(s>1.15){const castleSize=Math.max(12,Math.min(26,18*s));drawCastle(ctx!,tile.x,tile.y,castleSize,col,t,0,tile.level??0);if(s>.9){ctx!.font="bold 4.5px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.fillStyle="#fff0cf";ctx!.fillText((tile.owner_name??tile.name).slice(0,16),tile.x,tile.y+castleSize*.85)}}else{ctx!.fillStyle=col;ctx!.strokeStyle="#1b211a";ctx!.lineWidth=1/s;ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(2.2,3.8/s),0,Math.PI*2);ctx!.fill();ctx!.stroke();ctx!.fillStyle="#e9dfc7";ctx!.fillRect(tile.x-1.2/s,tile.y-3.5/s,2.4/s,3.5/s)} 
     if(own){ctx!.strokeStyle="#fff0a8";ctx!.lineWidth=1.1/s;ctx!.beginPath();ctx!.arc(tile.x,tile.y,Math.max(4,6/s),0,Math.PI*2);ctx!.stroke()}
    }
    if(s<.6){for(const [i,key] of ["siah-jamegan","daylamian","espahbadan","ziyarid","bavandid"].entries()){const x=WORLD_W/2+Math.cos(i*Math.PI*2/5-Math.PI/2)*WORLD_W*.31,y=WORLD_H/2+Math.sin(i*Math.PI*2/5-Math.PI/2)*WORLD_H*.31;ctx!.font="bold 12px Vazirmatn,Arial";ctx!.textAlign="center";ctx!.lineWidth=3;ctx!.strokeStyle="#18251c99";ctx!.strokeText(factionNames[key],x,y);ctx!.fillStyle=factionColors[key];ctx!.fillText(factionNames[key],x,y)}}
