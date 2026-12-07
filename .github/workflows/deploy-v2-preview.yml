@@ -71,12 +71,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           V2_DATABASE_URL: ${{ secrets.V2_DATABASE_URL }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
           test -n "$V2_DATABASE_URL"
+          test -n "$BOT_TOKEN"
+          test -n "$TELEGRAM_WEBHOOK_SECRET"
           printf '%s' "$V2_DATABASE_URL" | npx --yes wrangler@4.50.0 secret put DATABASE_URL --config apps/worker/wrangler.toml --env preview
-          if [ -n "$BOT_TOKEN" ]; then
-            printf '%s' "$BOT_TOKEN" | npx --yes wrangler@4.50.0 secret put BOT_TOKEN --config apps/worker/wrangler.toml --env preview
-          fi
+          printf '%s' "$BOT_TOKEN" | npx --yes wrangler@4.50.0 secret put BOT_TOKEN --config apps/worker/wrangler.toml --env preview
+          printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx --yes wrangler@4.50.0 secret put TELEGRAM_WEBHOOK_SECRET --config apps/worker/wrangler.toml --env preview
 
       - name: Set preview Web App URL for the V2 bot handler
         working-directory: v2
@@ -119,6 +121,24 @@ jobs:
           echo "Preview Worker did not serve the V2 Mini App."
           exit 1
 
+      - name: Switch Telegram bot webhook from legacy to V2
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          V2_WEBHOOK_URL: "https://rise-online-api-v2-preview.aasgharae.workers.dev/telegram/webhook"
+        run: |
+          test -n "$BOT_TOKEN"
+          test -n "$TELEGRAM_WEBHOOK_SECRET"
+          set_response="$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
+            --data-urlencode "url=${V2_WEBHOOK_URL}" \
+            --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
+            --data-urlencode 'allowed_updates=["message","edited_message"]' \
+            --data-urlencode "drop_pending_updates=false")"
+          echo "$set_response"
+          echo "$set_response" | grep -q '"ok":true'
+          info="$(curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo")"
+          echo "$info"
+          echo "$info" | grep -Fq "${V2_WEBHOOK_URL}"
       - name: Build v2 web app
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.pages_project != '' }}
         working-directory: v2
