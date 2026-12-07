@@ -130,7 +130,7 @@ jobs:
           test -n "$BOT_TOKEN"
           test -n "$TELEGRAM_WEBHOOK_SECRET"
 
-          set_response="$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
+          set_response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setWebhook" \
             --data-urlencode "url=${V2_WEBHOOK_URL}" \
             --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
             --data-urlencode 'allowed_updates=["message","edited_message"]' \
@@ -138,7 +138,7 @@ jobs:
           echo "setWebhook response: $set_response"
           echo "$set_response" | grep -q '"ok":true'
 
-          info="$(curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo")"
+          info="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getWebhookInfo")"
           echo "getWebhookInfo response: $info"
           echo "$info" | grep -Fq "${V2_WEBHOOK_URL}"
 
@@ -147,12 +147,12 @@ jobs:
           # commands button, so read-back is diagnostic and must not fail the
           # actual V2 Worker/webhook deployment. The /start inline Web App
           # button remains the reliable entry point for users.
-          menu_response="$(curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
+          menu_response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
             --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE","web_app":{"url":"https://rise-online-api-v2-preview.aasgharae.workers.dev"}}')"
           echo "setChatMenuButton response: $menu_response"
           echo "$menu_response" | grep -q '"ok":true'
 
-          menu_info="$(curl -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getChatMenuButton")"
+          menu_info="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS "https://api.telegram.org/bot${BOT_TOKEN}/getChatMenuButton")"
           echo "getChatMenuButton read-back (diagnostic): $menu_info"
           if echo "$menu_info" | grep -Fq "https://rise-online-api-v2-preview.aasgharae.workers.dev"; then
             echo "Default Telegram menu button points to V2."
