@@ -23,7 +23,6 @@ export async function renderCanvasCastle(host:HTMLElement,buildings:readonly Bui
  const up=(e:PointerEvent)=>{if(!drag)return;drag=false;if(!moved){const r=canvas!.getBoundingClientRect(),d=Math.min(window.devicePixelRatio||1,2),u=ppu()*zoom;const hit=scene.hit(state,(e.clientX-r.left)*d,(e.clientY-r.top)*d,r.width*d,r.height*d,u,camera);if(hit?.b){const b=buildings.find(x=>x.id===hit.b.id);if(b)onSelect(b)}}};
  const wheel=(e:WheelEvent)=>{e.preventDefault();zoom=Math.max(.78,Math.min(2.6,zoom*(e.deltaY<0?1.12:.9)))};
  canvas.addEventListener("pointerdown",down);canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",up);canvas.addEventListener("wheel",wheel,{passive:false});
- const observer=new ResizeObserver(()=>{if(!disposed)draw()});observer.observe(host);
  draw();
- return()=>{disposed=true;cancelAnimationFrame(raf);observer.disconnect();canvas?.removeEventListener("pointerdown",down);canvas?.removeEventListener("pointermove",move);canvas?.removeEventListener("pointerup",up);canvas?.removeEventListener("pointercancel",up);canvas?.removeEventListener("wheel",wheel)};
+ return()=>{disposed=true;cancelAnimationFrame(raf);canvas?.removeEventListener("pointerdown",down);canvas?.removeEventListener("pointermove",move);canvas?.removeEventListener("pointerup",up);canvas?.removeEventListener("pointercancel",up);canvas?.removeEventListener("wheel",wheel)};
 }
