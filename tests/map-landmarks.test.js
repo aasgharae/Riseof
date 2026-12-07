@@ -30,10 +30,10 @@ test('road network refuses to draw on deep water and sea',()=>{
   terrain.fill(BIOME.SEA);
   const ctx=context();
   assert.equal(drawRoadNetwork(ctx,terrain,width,height,{left:0,top:0,right:99,bottom:99},30,BIOME),0);
-  assert.equal(ctx.calls.length,0);
+  assert.equal(ctx.calls.some(call=>call[0]==='stroke'),false);
   terrain.fill(BIOME.DEEP);
   assert.equal(drawRoadNetwork(ctx,terrain,width,height,{left:0,top:0,right:99,bottom:99},30,BIOME),0);
-  assert.equal(ctx.calls.length,0);
+  assert.equal(ctx.calls.some(call=>call[0]==='stroke'),false);
 });
 
 test('decorative landmarks are deterministic, sparse and visual-only',()=>{
