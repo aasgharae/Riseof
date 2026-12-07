@@ -6,7 +6,7 @@ DECLARE
   v_tokens integer;
   v_level integer;
 BEGIN
-  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999992','Commander CI')
+  INSERT INTO accounts(telegram_id,first_name) VALUES('999999999985','Commander CI')
     RETURNING id INTO v_account;
   SELECT membership_id INTO v_membership FROM join_active_season(v_account,'main');
 
