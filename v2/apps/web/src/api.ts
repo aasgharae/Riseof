@@ -1,6 +1,6 @@
 import type {Profile,Player,Message,Page,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState,BossHitResult} from "@rise/shared/contracts";
 export type {Profile,Player,Message,GameState,MapTile,Commander,Clan,LeaderboardEntry,BossState} from "../../../packages/shared/src/contracts.js";
-export type MarchState={id:string;target_x:number;target_y:number;troops:Record<string,number>;status:string;arrives_at:string;commander_code:string|null;speedup_seconds:number;result:Record<string,unknown>|null;created_at:string};
+export type MarchState={id:string;target_x:number;target_y:number;troops:Record<string,number>;status:string;arrives_at:string;commander_code:string|null;speedup_seconds:number;result:Record<string,unknown>|null;created_at:string;march_type?:string};
 export type ShieldState={shield:{active:boolean;expires_at:string|null;source:string;free_claimed:boolean};products:Array<{code:"shield_12h"|"shield_24h";duration:string;gold_cost:number|string|null;enabled:boolean}>};
 export type ActivityState={
  hospital:{level:number;wounded:number;troops:Array<{code:string;wounded:number;quantity:number}>;queue:{id:string;troopCode:string;quantity:string;completesAt:string}|null};
@@ -31,6 +31,8 @@ export class Api {
  gameState(){return this.request<GameState|null>("/api/v2/game/state")}
  marches(){return this.request<{marches:MarchState[]}>("/api/v2/marches")}
  launchMarch(targetX:number,targetY:number,troops:Record<string,number>,commanderCode:string|null,reference:string){return this.request<Record<string,unknown>>("/api/v2/marches/launch",{method:"POST",body:JSON.stringify({targetX,targetY,troops,commanderCode,reference})})}
+ launchCamp(targetX:number,targetY:number,troops:Record<string,number>,commanderCode:string|null,reference:string){return this.request<Record<string,unknown>>("/api/v2/camps/launch",{method:"POST",body:JSON.stringify({targetX,targetY,troops,commanderCode,reference})})}
+ recallCamp(reference:string){return this.request<Record<string,unknown>>("/api/v2/camps/recall",{method:"POST",body:JSON.stringify({reference})})}
  speedUpMarch(marchId:string,minutes:5|15|30|60,reference:string){return this.request<Record<string,unknown>>("/api/v2/marches/speed-up",{method:"POST",body:JSON.stringify({marchId,minutes,reference})})}
  battleAction(action:"attack"|"spy",targetX:number,targetY:number,troops:Record<string,number>,reference:string,commanderCode?:string|null){return this.request<Record<string,unknown>>("/api/v2/battle/action",{method:"POST",body:JSON.stringify({action,targetX,targetY,troops,reference,commanderCode:commanderCode??null})})}
  battleReports(limit=20){return this.request<{reports:Array<{battle_id:string;report:Record<string,unknown>;created_at:string}>}>("/api/v2/battle/reports?limit="+limit)}
