@@ -6,7 +6,8 @@ ALTER TABLE marches
   ADD COLUMN IF NOT EXISTS survivor_manifest jsonb,
   ADD COLUMN IF NOT EXISTS loot_manifest jsonb NOT NULL DEFAULT '{}'::jsonb,
   ADD COLUMN IF NOT EXISTS resolved_at timestamptz,
-  ADD COLUMN IF NOT EXISTS battle_report_id uuid;
+  ADD COLUMN IF NOT EXISTS battle_report_id uuid,
+  ADD COLUMN IF NOT EXISTS wounded_manifest jsonb NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS marches_return_due_idx
   ON marches(arrives_at,id) WHERE status='returning';
@@ -96,7 +97,7 @@ BEGIN
     IF v_kind !~ '^[a-z0-9_-]{2,40}$' OR v_count<0 OR v_count>1000000 THEN RAISE EXCEPTION 'invalid_troop_manifest'; END IF;
     IF NOT EXISTS(SELECT 1 FROM troop_catalog WHERE code=v_kind AND enabled) THEN RAISE EXCEPTION 'troop_not_available'; END IF;
     IF v_count>0 THEN
-      SELECT quantity INTO v_owned FROM seasonal_troops
+      SELECT quantity-wounded INTO v_owned FROM seasonal_troops
         WHERE membership_id=p_owner AND troop_code=v_kind FOR UPDATE;
       IF NOT FOUND OR v_owned<v_count THEN RAISE EXCEPTION 'insufficient_troops'; END IF;
       v_total:=v_total+v_count;
@@ -147,12 +148,18 @@ DECLARE
   v_defender jsonb;
   v_survivors jsonb;
   v_attacker_losses jsonb;
+  v_attacker_wounded jsonb;
+  v_attacker_dead jsonb;
   v_defender_losses jsonb;
+  v_defender_wounded jsonb;
+  v_defender_dead jsonb;
   v_report jsonb;
   v_report_id uuid;
   v_kind text;
   v_count bigint;
   v_loss bigint;
+  v_wound bigint;
+  v_dead bigint;
   v_seconds integer;
   v_carry bigint;
   v_loot jsonb;
@@ -187,6 +194,13 @@ BEGIN
         ON CONFLICT(membership_id,troop_code) DO UPDATE
           SET quantity=seasonal_troops.quantity+EXCLUDED.quantity,updated_at=now();
       END LOOP;
+      FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(COALESCE(m.wounded_manifest,'{}'::jsonb)) LOOP
+        INSERT INTO seasonal_troops(membership_id,troop_code,quantity,wounded)
+          VALUES(m.owner_membership_id,v_kind,v_count,v_count)
+        ON CONFLICT(membership_id,troop_code) DO UPDATE
+          SET quantity=seasonal_troops.quantity+EXCLUDED.quantity,
+              wounded=seasonal_troops.wounded+EXCLUDED.wounded,updated_at=now();
+      END LOOP;
       IF m.loot_manifest<>'{}'::jsonb THEN
         v_food:=COALESCE((m.loot_manifest->>'food')::bigint,0);
         v_wood:=COALESCE((m.loot_manifest->>'wood')::bigint,0);
@@ -220,11 +234,11 @@ BEGIN
     v_wall:=0;
 
     IF v_target_membership IS NOT NULL THEN
-      SELECT COALESCE(jsonb_object_agg(troop_code,quantity) FILTER(WHERE quantity>0),'{}'::jsonb)
+      SELECT COALESCE(jsonb_object_agg(troop_code,quantity-wounded) FILTER(WHERE quantity>wounded),'{}'::jsonb)
         INTO v_defender FROM seasonal_troops WHERE membership_id=v_target_membership;
-      SELECT COALESCE(sum(t.quantity*tc.attack),0) INTO v_defender_power
+      SELECT COALESCE(sum((t.quantity-t.wounded)*tc.attack),0) INTO v_defender_power
         FROM seasonal_troops t JOIN troop_catalog tc ON tc.code=t.troop_code
-        WHERE t.membership_id=v_target_membership AND t.quantity>0;
+        WHERE t.membership_id=v_target_membership AND t.quantity>t.wounded;
       SELECT cc.defense_bonus*(1+GREATEST(0,sc.level-1)*0.02),cc.loss_multiplier
         INTO v_defender_bonus,v_defender_loss_multiplier
         FROM seasonal_commanders sc JOIN commander_catalog cc ON cc.code=sc.commander_code
@@ -263,22 +277,32 @@ BEGIN
     v_attacker_rate:=GREATEST(0,LEAST(0.90,v_attacker_rate*COALESCE(v_attacker_loss_multiplier,1)));
     v_defender_rate:=GREATEST(0,LEAST(0.90,v_defender_rate*COALESCE(v_defender_loss_multiplier,1)));
 
-    v_survivors:='{}'::jsonb;v_attacker_losses:='{}'::jsonb;v_defender_losses:='{}'::jsonb;
+    v_survivors:='{}'::jsonb;v_attacker_losses:='{}'::jsonb;v_attacker_wounded:='{}'::jsonb;v_attacker_dead:='{}'::jsonb;
+    v_defender_losses:='{}'::jsonb;v_defender_wounded:='{}'::jsonb;v_defender_dead:='{}'::jsonb;
     FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(v_manifest) LOOP
       IF v_kind='spy' THEN
         v_survivors:=v_survivors||jsonb_build_object(v_kind,v_count);
       ELSE
         v_loss:=LEAST(v_count,GREATEST(0,round(v_count*v_attacker_rate)::bigint));
+        v_wound:=floor(v_loss*0.30)::bigint;
+        v_dead:=v_loss-v_wound;
         IF v_count-v_loss>0 THEN v_survivors:=v_survivors||jsonb_build_object(v_kind,v_count-v_loss); END IF;
+        IF v_wound>0 THEN v_attacker_wounded:=v_attacker_wounded||jsonb_build_object(v_kind,v_wound); END IF;
+        IF v_dead>0 THEN v_attacker_dead:=v_attacker_dead||jsonb_build_object(v_kind,v_dead); END IF;
         IF v_loss>0 THEN v_attacker_losses:=v_attacker_losses||jsonb_build_object(v_kind,v_loss); END IF;
       END IF;
     END LOOP;
 
     FOR v_kind,v_count IN SELECT key,value::bigint FROM jsonb_each_text(v_defender) LOOP
       v_loss:=LEAST(v_count,GREATEST(0,round(v_count*v_defender_rate)::bigint));
+      v_wound:=CASE WHEN v_target_membership IS NOT NULL THEN floor(v_loss*0.30)::bigint ELSE 0 END;
+      v_dead:=v_loss-v_wound;
       IF v_loss>0 THEN v_defender_losses:=v_defender_losses||jsonb_build_object(v_kind,v_loss); END IF;
+      IF v_wound>0 THEN v_defender_wounded:=v_defender_wounded||jsonb_build_object(v_kind,v_wound); END IF;
+      IF v_dead>0 THEN v_defender_dead:=v_defender_dead||jsonb_build_object(v_kind,v_dead); END IF;
       IF v_target_membership IS NOT NULL AND v_loss>0 THEN
-        UPDATE seasonal_troops SET quantity=GREATEST(0,quantity-v_loss),wounded=LEAST(GREATEST(0,quantity-v_loss),wounded),updated_at=now()
+        UPDATE seasonal_troops SET quantity=GREATEST(0,quantity-v_dead),
+          wounded=LEAST(GREATEST(0,quantity-v_dead),wounded+v_wound),updated_at=now()
           WHERE membership_id=v_target_membership AND troop_code=v_kind;
       END IF;
       IF v_target_npc IS NOT NULL AND v_win THEN
@@ -315,8 +339,10 @@ BEGIN
       'npcSettlementId',v_target_npc,'attackerWon',v_win,
       'attackerPower',v_attacker_power,'defenderPower',v_defender_power,
       'attackerSent',v_manifest,'attackerLosses',v_attacker_losses,
+      'attackerWounded',v_attacker_wounded,'attackerDead',v_attacker_dead,
       'attackerSurvivors',v_survivors,'defenderSent',v_defender,
-      'defenderLosses',v_defender_losses,'loot',v_loot,'resolvedAt',now()
+      'defenderLosses',v_defender_losses,'defenderWounded',v_defender_wounded,
+      'defenderDead',v_defender_dead,'loot',v_loot,'resolvedAt',now()
     );
     INSERT INTO battle_reports(season_id,attacker_membership_id,defender_membership_id,npc_settlement_id,
       march_id,outcome,report)
@@ -325,7 +351,7 @@ BEGIN
     RETURNING id INTO v_report_id;
 
     v_seconds:=GREATEST(45,ceil(sqrt(power((m.target_x-m.origin_x)::numeric,2)+power((m.target_y-m.origin_y)::numeric,2))/0.12)::integer);
-    UPDATE marches SET status='returning',survivor_manifest=v_survivors,loot_manifest=v_loot,
+    UPDATE marches SET status='returning',survivor_manifest=v_survivors,wounded_manifest=v_attacker_wounded,loot_manifest=v_loot,
       resolved_at=now(),battle_report_id=v_report_id,arrives_at=now()+make_interval(secs=>LEAST(86400,v_seconds))
       WHERE id=m.id;
     v_done:=v_done+1;
