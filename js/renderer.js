@@ -405,7 +405,9 @@ export class Renderer{
       const[px,py]=scr(tr.x,tr.y);
       if(px<-120||px>W+120||py<-120||py>H+120)continue;
       if(near){
-        drawNpcStronghold(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,tr.level??Math.max(1,(tr.wall||0)*4),Boolean(tr.ownerPlayerId));
+        const npcLevel=tr.level??Math.max(1,(tr.wall||0)*4);
+        if(npcLevel<=7)drawTribeMark(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,Boolean(tr.ownerPlayerId));
+        else drawNpcStronghold(c,px,py,ppu*1.45,tr.tribeType??0,tr.color||'#a03a3a',this.t,npcLevel,Boolean(tr.ownerPlayerId));
         if(this.zoom>=0.45){
           const owner=tr.ownerPlayerId?' • 👑 در تصرف: '+String(tr.ownerDisplayName||'بازیکن').slice(0,12):'';
           const protectedLeft=tr.protectedUntil?Math.max(0,new Date(tr.protectedUntil).getTime()-Date.now()):0;
