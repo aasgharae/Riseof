@@ -208,8 +208,9 @@ export default {
             iron=iron+CASE WHEN ${resource}='iron' THEN ${amount} ELSE 0 END,updated_at=now()
             WHERE membership_id=${target.membership_id}::uuid
             RETURNING food,wood,stone,iron`;
-          if (!updated.length) return json({ error: "admin_action_failed" }, 409);
-          const balance = Number(updated[0][resource]);
+          const updatedRow = updated[0];
+          if (!updatedRow) return json({ error: "admin_action_failed" }, 409);
+          const balance = Number(updatedRow[resource]);
           await sql`INSERT INTO resource_ledger(membership_id,resource_code,delta,balance_after,reason,reference_key)
             VALUES(${target.membership_id}::uuid,${resource},${amount},${balance},'admin_adjustment',${"admin:"+crypto.randomUUID()})`;
           await audit(String(target.membership_id), { amount, resource });
