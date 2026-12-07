@@ -268,3 +268,62 @@ body.game-map-active .legacy-resources{display:none!important}
 /* Continuous world-map controls */
 .map-tools-world button{width:auto!important;min-width:76px;height:38px!important;padding:6px 10px!important;font-size:10px!important;white-space:nowrap}
 .map-tools .map-hint{max-width:180px;text-align:center;line-height:1.5}
+
+
+/* Restore the classic cloudflare-foundation world HUD over the continuous V2 map.
+   The map remains V2-rendered/data-backed; only the legacy navigation hierarchy returns. */
+body.game-map-active #topbar,
+body.game-map-active .legacy-season,
+body.game-map-active .legacy-resources,
+body.game-map-active #dock,
+body.game-map-active #menuToggle{
+ display:flex!important;
+}
+body.game-map-active #topbar{
+ position:fixed!important;
+ top:calc(env(safe-area-inset-top,0px) + 7px)!important;
+ left:8px!important;right:8px!important;
+ z-index:20!important;
+ pointer-events:none;
+}
+body.game-map-active #topbar .legacy-wallet,
+body.game-map-active #topbar button{pointer-events:auto}
+body.game-map-active .legacy-season{
+ display:block!important;
+ top:calc(env(safe-area-inset-top,0px) + 57px)!important;
+ right:10px!important;left:auto!important;
+ z-index:19!important;
+ max-width:calc(100vw - 20px);
+}
+body.game-map-active .legacy-resources{
+ display:flex!important;
+ top:calc(env(safe-area-inset-top,0px) + 87px)!important;
+ right:8px!important;left:8px!important;
+ z-index:19!important;
+}
+body.game-map-active #dock{
+ display:flex!important;
+ bottom:calc(env(safe-area-inset-bottom,0px) + 8px)!important;
+ z-index:22!important;
+}
+body.game-map-active #menuToggle{
+ display:grid!important;
+ z-index:23!important;
+}
+body.game-map-active #screen:has(.map-panel) .map-detail{
+ bottom:calc(env(safe-area-inset-bottom,0px) + 72px)!important;
+ max-height:20dvh!important;
+}
+body.game-map-active #screen:has(.map-panel) .map-tools{
+ bottom:calc(env(safe-area-inset-bottom,0px) + 148px)!important;
+}
+body.game-map-active #screen:has(.map-panel) .map-legend{
+ top:calc(env(safe-area-inset-top,0px) + 126px)!important;
+}
+body.game-map-active #dock button{min-width:50px;flex-basis:50px}
+body.game-map-active #dock button.active{background:#d6ad5b2b;outline:1px solid #d6ad5b77}
+@media(min-width:700px){
+ body.game-map-active #topbar{left:16px!important;right:16px!important}
+ body.game-map-active .legacy-resources{left:16px!important;right:16px!important}
+ body.game-map-active #dock{left:16px!important;right:76px!important;max-width:560px}
+}
