@@ -2,7 +2,7 @@
 BEGIN;
 
 CREATE OR REPLACE FUNCTION speed_up_queues(
-  p_membership_id uuid,p_queue_kind text,p_idempotency_key text
+  p_membership_id uuid,p_queue_kind text,p_idempotency_key text,p_target_code text DEFAULT NULL
 ) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
   v_account uuid;
@@ -17,7 +17,7 @@ DECLARE
 BEGIN
   IF p_queue_kind NOT IN ('building','training','all') THEN RAISE EXCEPTION 'invalid_queue_kind'; END IF;
   IF p_idempotency_key !~ '^[A-Za-z0-9:_-]{8,128}$' THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
-  v_hash:=md5('speed:'||p_queue_kind);
+  v_hash:=md5('speed:'||p_queue_kind||':'||COALESCE(p_target_code,''));
   INSERT INTO command_idempotency(actor_membership_id,command_scope,idempotency_key,request_hash)
     VALUES(p_membership_id,'speed',p_idempotency_key,v_hash)
     ON CONFLICT(actor_membership_id,command_scope,idempotency_key) DO NOTHING;
@@ -34,6 +34,7 @@ BEGIN
     SELECT * FROM seasonal_queues
     WHERE membership_id=p_membership_id AND status='running'
       AND (p_queue_kind='all' OR queue_type=p_queue_kind)
+      AND (p_target_code IS NULL OR payload->>'buildingCode'=p_target_code)
     ORDER BY completes_at,id FOR UPDATE
   LOOP
     v_queue_ids:=array_append(v_queue_ids,v_queue.id);
