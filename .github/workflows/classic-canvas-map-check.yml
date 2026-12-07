@@ -1,0 +1,28 @@
+name: Classic Canvas map regression
+on:
+  push:
+    branches: [classic-canvas-high-detail]
+    paths:
+      - "js/**"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/classic-canvas-map-check.yml"
+  pull_request:
+    branches: [classic-typescript-integration]
+    paths:
+      - "js/**"
+      - "tests/**"
+      - "package.json"
+      - ".github/workflows/classic-canvas-map-check.yml"
+permissions:
+  contents: read
+jobs:
+  canvas-map:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax and run regression tests
+        run: npm run check
