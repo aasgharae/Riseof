@@ -20,7 +20,7 @@ const addText=(parent:Container,value:string,x:number,y:number,size:number,color
  const t=new Text({text:value,style:{fontFamily:"Arial, sans-serif",fontSize:size,fill:color,fontWeight:"bold",align:"center"}});
  t.anchor.set(.5);t.position.set(x,y);parent.addChild(t);return t;
 };
-export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],center:{x:number;y:number},marches:readonly MarchMarker[],onSelect:(tile:MapTile)=>void):Promise<void>{
+export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],center:{x:number;y:number},marches:readonly MarchMarker[],onSelect:(tile:MapTile)=>void,onEmpty:(x:number,y:number)=>void):Promise<void>{
  host.style.height="540px";host.style.minWidth="0";
  if(!application){
   application=new Application();
@@ -39,15 +39,22 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
  for(let i=0;i<=cols;i++)grid.moveTo(i*cell,0).lineTo(i*cell,height);
  for(let i=0;i<=rows;i++)grid.moveTo(0,i*cell).lineTo(width,i*cell);
  grid.stroke({color:0x78909c,alpha:.16,width:1});layer.addChild(grid);
+ const occupied=new Set(tiles.map(tile=>tile.x+":"+tile.y));
+ for(let gy=0;gy<rows;gy++)for(let gx=0;gx<cols;gx++){
+  const worldX=center.x+gx-offset,worldY=center.y+gy-offset;
+  if(worldX<0||worldX>799||worldY<0||worldY>559||occupied.has(worldX+":"+worldY))continue;
+  const hit=new Graphics().rect(gx*cell,gy*cell,cell,cell).fill({color:0xffffff,alpha:.001});
+  hit.eventMode="static";hit.cursor="pointer";hit.on("pointertap",()=>onEmpty(worldX,worldY));layer.addChild(hit);
+ }
  for(const tile of tiles){
   const gx=tile.x-center.x+offset,gy=tile.y-center.y+offset;
   if(gx<0||gx>=cols||gy<0||gy>=rows)continue;
   const x=gx*cell,y=gy*cell,cx=x+cell/2,cy=y+cell/2;
-  const isNpc=tile.kind==="npc";
-  const fill=isNpc?(factionColors[tile.faction??""]??0x54718c):0xb28b4d;
-  const node=new Graphics().roundRect(x+3,y+3,cell-6,cell-6,5).fill({color:fill,alpha:.9}).stroke({color:isNpc?0xa9c8dc:0xf1d18a,width:1,alpha:.8});
+  const isNpc=tile.kind==="npc",isCamp=tile.kind==="camp";
+  const fill=isCamp?0x397a66:isNpc?(factionColors[tile.faction??""]??0x54718c):0xb28b4d;
+  const node=new Graphics().roundRect(x+3,y+3,cell-6,cell-6,5).fill({color:fill,alpha:.9}).stroke({color:isNpc?0xa9c8dc:isCamp?0x9fe2bd:0xf1d18a,width:1,alpha:.8});
   node.eventMode="static";node.cursor="pointer";node.on("pointertap",()=>onSelect(tile));layer.addChild(node);
-  addText(layer,isNpc?"⚑":"♜",cx,cy,12,0xffffff);
+  addText(layer,isNpc?"⚑":isCamp?"⛺":"♜",cx,cy,12,0xffffff);
   if(tile.owner_name)addText(layer,"●",x+cell-5,y+5,6,0x71d69b);
  }
  const routeLayer=new Container();layer.addChild(routeLayer);
