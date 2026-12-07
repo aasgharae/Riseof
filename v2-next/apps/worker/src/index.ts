@@ -2,6 +2,7 @@ import { neon } from "@neondatabase/serverless";
 import type { Env } from "./env.js";
 import { validateTelegramInitData } from "./telegram-auth.js";
 import { createSession, verifySession } from "./session.js";
+import { cleanArmy } from "../../../packages/domain/src/battle.js";
 
 type AccountRow = {
   id: string;
@@ -51,6 +52,8 @@ function asObject(rows: Array<{ code: string; quantity: number | string }>): Rec
   }
   return out;
 }
+
+export { ChatRoom } from "./chat-room.js";
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -109,6 +112,225 @@ export default {
       if (!actor) return json({ error: "unauthorized" }, 401);
       const sql = neon(env.DATABASE_URL);
       const world = url.searchParams.get("world") || "main";
+
+      const ownerTelegramId = String(env.OWNER_TELEGRAM_ID || "237446410");
+      const isOwner = actor.telegramId === ownerTelegramId;
+      const adminRows = isOwner ? [{ ok: true }] : await sql`SELECT 1 AS ok FROM game_admins WHERE telegram_id=${actor.telegramId} LIMIT 1`;
+      const isAdmin = isOwner || adminRows.length > 0;
+
+      if (url.pathname === "/api/v2/admin/overview" && request.method === "GET") {
+        if (!isAdmin) return json({ error: "admin_required" }, 403);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,'main')`;
+        const seasonId = String(joined[0]?.season_id || "");
+        if (!seasonId) return json({ error: "active_season_not_found" }, 409);
+        const players = await sql`SELECT sm.id::text AS player_id,sm.display_name,a.telegram_id,a.username,
+          a.is_banned,aw.gold,
+          jsonb_build_object('food',sr.food,'wood',sr.wood,'stone',sr.stone,'iron',sr.iron) AS resources,
+          jsonb_build_object('troops',COALESCE((SELECT jsonb_object_agg(st.troop_code,st.quantity)
+            FROM seasonal_troops st WHERE st.membership_id=sm.id AND st.quantity>0),'{}'::jsonb),
+            'power',COALESCE((SELECT sum(st.quantity*tc.attack) FROM seasonal_troops st
+              JOIN troop_catalog tc ON tc.code=st.troop_code WHERE st.membership_id=sm.id),0),
+            'kills',0) AS leaderboard,
+          s.season_number,sm.joined_at AS last_active_at
+          FROM season_memberships sm JOIN accounts a ON a.id=sm.account_id
+          JOIN account_wallets aw ON aw.account_id=a.id
+          JOIN seasonal_resources sr ON sr.membership_id=sm.id
+          JOIN seasons s ON s.id=sm.season_id
+          WHERE sm.season_id=${seasonId}::uuid AND sm.is_npc=false
+          ORDER BY sm.joined_at DESC LIMIT 100`;
+        const audit = await sql`SELECT al.action,al.actor_telegram_id AS actor,al.details,al.created_at,
+          sm.display_name FROM admin_audit_log al
+          LEFT JOIN season_memberships sm ON sm.id=al.target_membership_id
+          ORDER BY al.created_at DESC LIMIT 30`;
+        return json({ ok: true, owner: isOwner, players, audit });
+      }
+
+      if (url.pathname === "/api/v2/admin/action" && request.method === "POST") {
+        if (!isAdmin) return json({ error: "admin_required" }, 403);
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_admin_payload" }, 400);
+        const action = String(body.action || "");
+        const actorTelegramId = actor.telegramId;
+        const audit = async (targetMembershipId: string | null, details: Record<string, unknown> = {}) =>
+          sql`INSERT INTO admin_audit_log(actor_telegram_id,action,target_membership_id,details)
+            VALUES(${actorTelegramId},${action},${targetMembershipId}::uuid,${JSON.stringify(details)}::jsonb)`;
+        if (action === "add_admin" || action === "remove_admin") {
+          if (!isOwner) return json({ error: "owner_only" }, 403);
+          const telegramId = String(body.telegramId || "");
+          if (!/^\\d{5,20}$/.test(telegramId) || telegramId === ownerTelegramId) return json({ error: "invalid_admin_id" }, 400);
+          if (action === "add_admin") {
+            await sql`INSERT INTO game_admins(telegram_id,added_by) VALUES(${telegramId},${actorTelegramId})
+              ON CONFLICT(telegram_id) DO NOTHING`;
+          } else {
+            await sql`DELETE FROM game_admins WHERE telegram_id=${telegramId}`;
+          }
+          await audit(null, { telegramId });
+          return json({ ok: true, telegramId });
+        }
+        const targetId = String(body.playerId || "");
+        const targetRows = await sql`SELECT sm.id::text AS membership_id,sm.account_id::text AS account_id,
+          a.telegram_id,a.is_banned FROM season_memberships sm JOIN accounts a ON a.id=sm.account_id
+          WHERE sm.season_id=(SELECT season_id FROM season_memberships WHERE id=(
+            SELECT id FROM season_memberships WHERE account_id=${actor.accountId}::uuid
+            ORDER BY joined_at DESC LIMIT 1))
+          AND sm.is_npc=false AND (sm.id::text=${targetId} OR a.telegram_id=${targetId})
+          LIMIT 1`;
+        const target = targetRows[0];
+        if (!target) return json({ error: "player_not_found" }, 404);
+        if (String(target.telegram_id) === ownerTelegramId) return json({ error: "owner_protected" }, 403);
+        if (action === "ban_player" || action === "unban_player") {
+          await sql`UPDATE accounts SET is_banned=${action === "ban_player"},updated_at=now()
+            WHERE id=${target.account_id}::uuid`;
+          await audit(String(target.membership_id), { telegramId: String(target.telegram_id) });
+          return json({ ok: true, playerId: target.membership_id, banned: action === "ban_player" });
+        }
+        if (action === "grant_gold") {
+          const amount = Number(body.amount);
+          if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000000) return json({ error: "invalid_admin_grant" }, 400);
+          const updated = await sql`UPDATE account_wallets SET gold=gold+${amount},updated_at=now()
+            WHERE account_id=${target.account_id}::uuid RETURNING gold`;
+          const balance = Number(updated[0]?.gold ?? 0);
+          await sql`INSERT INTO gold_ledger(account_id,delta,balance_after,reason,reference_key)
+            VALUES(${target.account_id}::uuid,${amount},${balance},'admin_adjustment',${"admin:"+crypto.randomUUID()})`;
+          await audit(String(target.membership_id), { amount, resource: "gold" });
+          return json({ ok: true, playerId: target.membership_id, balance });
+        }
+        if (action === "grant_resource") {
+          const amount = Number(body.amount);
+          const resource = String(body.resource || "");
+          if (!Number.isSafeInteger(amount) || amount < 1 || amount > 1000000000 ||
+              !["food","wood","stone","iron"].includes(resource)) return json({ error: "invalid_admin_grant" }, 400);
+          const updated = await sql`UPDATE seasonal_resources SET
+            food=food+CASE WHEN ${resource}='food' THEN ${amount} ELSE 0 END,
+            wood=wood+CASE WHEN ${resource}='wood' THEN ${amount} ELSE 0 END,
+            stone=stone+CASE WHEN ${resource}='stone' THEN ${amount} ELSE 0 END,
+            iron=iron+CASE WHEN ${resource}='iron' THEN ${amount} ELSE 0 END,updated_at=now()
+            WHERE membership_id=${target.membership_id}::uuid
+            RETURNING food,wood,stone,iron`;
+          if (!updated.length) return json({ error: "admin_action_failed" }, 409);
+          const balance = Number(updated[0][resource]);
+          await sql`INSERT INTO resource_ledger(membership_id,resource_code,delta,balance_after,reason,reference_key)
+            VALUES(${target.membership_id}::uuid,${resource},${amount},${balance},'admin_adjustment',${"admin:"+crypto.randomUUID()})`;
+          await audit(String(target.membership_id), { amount, resource });
+          return json({ ok: true, playerId: target.membership_id, balance });
+        }
+        return json({ error: "unknown_admin_action" }, 400);
+      }
+
+      if (url.pathname === "/api/v2/social/chat" && (request.method === "GET" || request.method === "POST")) {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        const seasonId = String(joined[0]?.season_id || "");
+        if (!membershipId || !seasonId) return json({ error: "active_membership_required" }, 409);
+        const meRows = await sql`SELECT display_name FROM season_memberships WHERE id=${membershipId}::uuid`;
+        const myName = String(meRows[0]?.display_name || actor.firstName);
+        let roomName = "";
+        let senderId = membershipId;
+        if (request.method === "POST") {
+          let body: unknown;
+          try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+          if (!isRecord(body)) return json({ error: "invalid_message" }, 400);
+          const message = typeof body.message === "string" ? body.message.trim() : "";
+          if (!message || message.length > 500) return json({ error: "invalid_message" }, 400);
+          if (typeof body.clanId === "string" && body.clanId) {
+            const clanId = body.clanId;
+            const member = await sql`SELECT 1 FROM clan_members cm JOIN clans c ON c.id=cm.clan_id
+              WHERE cm.clan_id=${clanId}::uuid AND cm.membership_id=${membershipId}::uuid
+              AND c.season_id=${seasonId}::uuid LIMIT 1`;
+            if (!member.length) return json({ error: "not_a_clan_member" }, 403);
+            roomName = "season:"+seasonId+":clan:"+clanId;
+          } else {
+            const peerId = String(body.peerId || "");
+            if (!/^[0-9a-f-]{36}$/i.test(peerId) || peerId === membershipId) return json({ error: "invalid_recipient" }, 400);
+            const peer = await sql`SELECT 1 FROM season_memberships WHERE id=${peerId}::uuid AND season_id=${seasonId}::uuid AND is_npc=false LIMIT 1`;
+            if (!peer.length) return json({ error: "invalid_recipient" }, 404);
+            roomName = "season:"+seasonId+":dm:"+[membershipId,peerId].sort().join(":");
+          }
+          const id = env.CHAT_ROOMS.idFromName(roomName);
+          const stub = env.CHAT_ROOMS.get(id);
+          const response = await stub.fetch("https://chat.internal/messages", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ senderId: membershipId, senderName: myName, body: message })
+          });
+          return new Response(await response.text(), { status: response.status, headers: { ...headers } });
+        }
+        const clanId = url.searchParams.get("clan");
+        if (clanId) {
+          const member = await sql`SELECT 1 FROM clan_members cm JOIN clans c ON c.id=cm.clan_id
+            WHERE cm.clan_id=${clanId}::uuid AND cm.membership_id=${membershipId}::uuid
+            AND c.season_id=${seasonId}::uuid LIMIT 1`;
+          if (!member.length) return json({ error: "not_a_clan_member" }, 403);
+          roomName = "season:"+seasonId+":clan:"+clanId;
+        } else {
+          const peerId = url.searchParams.get("peer") || "";
+          if (!/^[0-9a-f-]{36}$/i.test(peerId) || peerId === membershipId) return json({ error: "peer_required" }, 400);
+          const peer = await sql`SELECT 1 FROM season_memberships WHERE id=${peerId}::uuid AND season_id=${seasonId}::uuid AND is_npc=false LIMIT 1`;
+          if (!peer.length) return json({ error: "invalid_recipient" }, 404);
+          roomName = "season:"+seasonId+":dm:"+[membershipId,peerId].sort().join(":");
+        }
+        const id = env.CHAT_ROOMS.idFromName(roomName);
+        const stub = env.CHAT_ROOMS.get(id);
+        const response = await stub.fetch("https://chat.internal/messages", { method: "GET" });
+        return new Response(await response.text(), { status: response.status, headers: { ...headers } });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/v2/game/marches") {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_march_payload" }, 400);
+        const commandWorld = typeof body.world === "string" && body.world.length <= 48 ? body.world : world;
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${commandWorld})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
+        let troops: Record<string, number>;
+        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
+        catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
+        const targetPlayerId = typeof body.targetPlayerId === "string" ? body.targetPlayerId : null;
+        const targetNpcId = typeof body.targetNpcId === "string" ? body.targetNpcId : null;
+        if ((!targetPlayerId && !targetNpcId) || (targetPlayerId && targetNpcId)) return json({ error: "invalid_march_target" }, 400);
+        try {
+          const rows = await sql`SELECT dispatch_march(
+            ${membershipId}::uuid,${targetPlayerId}::uuid,${targetNpcId}::uuid,
+            ${JSON.stringify(troops)}::jsonb,${typeof body.commanderCode === "string" ? body.commanderCode : null},${requestId}
+          ) AS result`;
+          return json(rows[0]?.result ?? null, 201);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "march_dispatch_failed";
+          const conflict = new Set(["insufficient_troops","target_not_found","cross_season_attack_forbidden",
+            "cannot_attack_self","idempotency_key_reused","invalid_army_size","troop_not_available"]);
+          return json({ error: message }, conflict.has(message) ? 409 : 400);
+        }
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/v2/game/marches") {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        await sql`SELECT settle_due_marches(100)`;
+        const rows = await sql`SELECT id::text,status,target_membership_id::text,target_npc_id::text,
+          origin_x,origin_y,target_x,target_y,troop_manifest,survivor_manifest,loot_manifest,
+          departs_at,arrives_at,resolved_at,battle_report_id::text
+          FROM marches WHERE owner_membership_id=${membershipId}::uuid
+          ORDER BY created_at DESC LIMIT 100`;
+        return json({ marches: rows });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/v2/game/battle-reports") {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 20));
+        const rows = await sql`SELECT id::text,outcome,report,created_at,
+          attacker_membership_id::text,defender_membership_id::text,npc_settlement_id::text
+          FROM battle_reports WHERE attacker_membership_id=${membershipId}::uuid
+            OR defender_membership_id=${membershipId}::uuid
+          ORDER BY created_at DESC LIMIT ${limit}`;
+        return json({ reports: rows });
+      }
 
       if (request.method === "GET" && url.pathname === "/api/v2/me") {
         const rows = await sql`SELECT a.id::text,a.telegram_id,a.first_name,a.last_name,a.username,a.photo_url,
@@ -222,6 +444,7 @@ export default {
       }
 
       if (request.method === "GET" && url.pathname === "/api/v2/game/map") {
+        await sql`SELECT settle_due_marches(100)`;
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const joinedRow = joined[0];
         const membershipId = String(joinedRow?.membership_id || "");
