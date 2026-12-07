@@ -6,6 +6,7 @@ CREATE OR REPLACE FUNCTION queue_troop_healing(
 ) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE
   v_wounded bigint;
+  v_reserved bigint:=0;
   v_seconds integer;
   v_queue uuid;
   v_finish timestamptz;
@@ -15,6 +16,8 @@ DECLARE
 BEGIN
   IF p_quantity<1 OR p_quantity>50000 THEN RAISE EXCEPTION 'invalid_healing_quantity'; END IF;
   IF p_idempotency_key !~ '^[A-Za-z0-9:_-]{8,128}$' THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
+  PERFORM 1 FROM season_memberships WHERE id=p_membership AND is_npc=false FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'membership_not_found'; END IF;
   v_hash:=md5('heal:'||p_troop_code||':'||p_quantity::text);
   INSERT INTO command_idempotency(actor_membership_id,command_scope,idempotency_key,request_hash)
     VALUES(p_membership,'heal',p_idempotency_key,v_hash)
@@ -33,7 +36,11 @@ BEGIN
   SELECT st.wounded,tc.training_seconds INTO v_wounded,v_seconds
     FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
     WHERE st.membership_id=p_membership AND st.troop_code=p_troop_code FOR UPDATE OF st;
-  IF NOT FOUND OR v_wounded<p_quantity THEN RAISE EXCEPTION 'insufficient_wounded_troops'; END IF;
+  IF NOT FOUND THEN RAISE EXCEPTION 'insufficient_wounded_troops'; END IF;
+  SELECT COALESCE(sum((payload->>'quantity')::bigint),0) INTO v_reserved
+    FROM seasonal_queues WHERE membership_id=p_membership AND queue_type='healing' AND status='running'
+      AND payload->>'troopCode'=p_troop_code;
+  IF v_wounded-v_reserved<p_quantity THEN RAISE EXCEPTION 'insufficient_wounded_troops'; END IF;
   v_finish:=now()+make_interval(secs=>LEAST(604800,GREATEST(5,ceil(v_seconds*p_quantity*0.55)::integer)));
   INSERT INTO seasonal_queues(membership_id,queue_type,payload,status,idempotency_key,starts_at,completes_at)
     VALUES(p_membership,'healing',jsonb_build_object('troopCode',p_troop_code,'quantity',p_quantity),
