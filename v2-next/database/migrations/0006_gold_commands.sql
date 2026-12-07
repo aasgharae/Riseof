@@ -15,7 +15,7 @@ DECLARE
   v_balance bigint;
   v_done integer;
 BEGIN
-  IF p_queue_kind NOT IN ('building','training','all') THEN RAISE EXCEPTION 'invalid_queue_kind'; END IF;
+  IF p_queue_kind NOT IN ('building','training','healing','all') THEN RAISE EXCEPTION 'invalid_queue_kind'; END IF;
   IF p_idempotency_key !~ '^[A-Za-z0-9:_-]{8,128}$' THEN RAISE EXCEPTION 'invalid_idempotency_key'; END IF;
   v_hash:=md5('speed:'||p_queue_kind||':'||COALESCE(p_target_code,''));
   INSERT INTO command_idempotency(actor_membership_id,command_scope,idempotency_key,request_hash)
