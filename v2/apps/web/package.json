@@ -1,1 +1,1 @@
-{"name":"@rise/web","private":true,"type":"module","scripts":{"dev":"vite --host 0.0.0.0","build":"vite build"},"dependencies":{"pixi.js":"^8.14.3"},"devDependencies":{"vite":"^7.2.2"}}
+{"name":"@rise/web","private":true,"type":"module","scripts":{"dev":"vite --host 0.0.0.0","build":"vite build"},"dependencies":{},"devDependencies":{"vite":"^7.2.2"}}
