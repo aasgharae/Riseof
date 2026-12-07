@@ -12,6 +12,11 @@ DECLARE
   v_wounded jsonb;
   v_wounded_count bigint;
   v_reports integer;
+  v_march2 jsonb;
+  v_march2_id uuid;
+  v_loot jsonb;
+  v_food_before bigint;
+  v_food_after bigint;
 BEGIN
   INSERT INTO accounts(telegram_id,first_name) VALUES('999999999997','Warfare CI')
     RETURNING id INTO v_account;
@@ -65,4 +70,19 @@ BEGIN
 
   SELECT count(*) INTO v_reports FROM battle_reports WHERE march_id=v_march_id;
   IF v_reports<>1 THEN RAISE EXCEPTION 'duplicate battle report created'; END IF;
+
+  SELECT food INTO v_food_before FROM seasonal_resources WHERE membership_id=v_membership;
+  v_march2:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":70}'::jsonb,NULL,'march:warfare:ci0002');
+  v_march2_id:=(v_march2->>'marchId')::uuid;
+  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march2_id;
+  PERFORM settle_due_marches(20);
+  SELECT loot_manifest INTO v_loot FROM marches WHERE id=v_march2_id;
+  IF COALESCE((v_loot->>'food')::bigint,0)<1 THEN RAISE EXCEPTION 'successful NPC conquest did not generate carried loot'; END IF;
+  UPDATE marches SET arrives_at=now()-interval '1 second' WHERE id=v_march2_id;
+  PERFORM settle_due_marches(20);
+  SELECT food INTO v_food_after FROM seasonal_resources WHERE membership_id=v_membership;
+  IF v_food_after<=v_food_before THEN RAISE EXCEPTION 'NPC loot was not credited on return'; END IF;
+  IF (SELECT captured_by FROM npc_settlements WHERE id=v_npc)<>v_membership THEN
+    RAISE EXCEPTION 'successful NPC conquest did not persist ownership';
+  END IF;
 END $$;
