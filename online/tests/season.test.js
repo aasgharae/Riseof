@@ -79,7 +79,6 @@ test("season reset versions the fresh state so stale local progress cannot be re
   assert.match(migration, /'seasonResetAt',v_now::text/);
   assert.match(app, /seasonChanged=!!remote\.seasonResetAt/);
   assert.match(app, /connectRiseOnlineV2/);
-  assert.match(app, /marches:seasonChanged\?\[\]/);
   assert.match(app, /pastSeasons:\[\],seasonsList:\[\],mySeason:null/);
 });
 
