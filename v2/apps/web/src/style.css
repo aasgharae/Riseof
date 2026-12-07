@@ -205,3 +205,7 @@ body.game-map-active #screen:has(.map-board) .map-hint{display:none}
 .castle-queues h3{margin:0 0 9px;color:#e9ca86;font-size:13px}
 .castle-queues p{font-size:11px;color:#b9c0b4}
 @media(max-width:520px){.castle-page{padding:7px;margin-top:8px}.castle-scene{height:58vh;min-height:420px}.castle-heading{padding:10px}.castle-heading h2{font-size:16px}.castle-building-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.map-mode-actions{display:flex;gap:6px;pointer-events:auto}
+.map-mode-actions button{font-size:10px!important;min-height:34px!important;padding:6px 10px!important}
+.map-mode-actions button[hidden]{display:none!important}
