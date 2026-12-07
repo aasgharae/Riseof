@@ -120,7 +120,7 @@ RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE e npc_raid_events%ROWTYPE;m record;v_army jsonb;v_attack numeric;v_defence numeric;
  v_wall integer;v_win boolean;v_loss numeric;v_code text;v_count bigint;v_lost bigint;v_wounded bigint;
  v_hideout integer;v_fraction numeric;v_resources seasonal_resources%ROWTYPE;v_loot jsonb:='{}'::jsonb;
- v_npc_state jsonb;v_npc_losses jsonb:='{}'::jsonb;v_npc_garrison jsonb;v_ratio numeric;
+ v_npc_state jsonb;v_npc_losses jsonb:='{}'::jsonb;v_defender_losses jsonb:='{}'::jsonb;v_npc_garrison jsonb;v_ratio numeric;
  v_battle uuid;v_result jsonb;v_shield timestamptz;v_account uuid;v_done integer:=0;v_now timestamptz:=now();
 BEGIN
  FOR e IN SELECT * FROM npc_raid_events WHERE status='warning' AND resolves_at<=v_now
