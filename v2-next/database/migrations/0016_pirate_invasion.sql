@@ -93,7 +93,8 @@ CREATE TABLE pirate_event_winners (
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
   winner_kind text NOT NULL CHECK (winner_kind IN ('player','clan')),
   rank integer NOT NULL CHECK (rank BETWEEN 1 AND 100),
-  membership_id uuid REFERENCES season_memberships(id) ON DELETE SET NULL,
+  membership_id uuid,
+  player_name text,
   clan_id uuid,
   clan_name text,
   clan_tag text,
@@ -362,12 +363,14 @@ BEGIN
     UPDATE pirate_invasions SET status='settled',retreated_at=COALESCE(retreated_at,retreats_at)
       WHERE id=v_event.id;
 
-    INSERT INTO pirate_event_winners(season_id,winner_kind,rank,membership_id,pirates_killed,damage_score)
-    SELECT v_event.season_id,'player',ranked.rank,ranked.membership_id,ranked.pirates_killed,ranked.damage_score
+    INSERT INTO pirate_event_winners(season_id,winner_kind,rank,membership_id,player_name,pirates_killed,damage_score)
+    SELECT v_event.season_id,'player',ranked.rank,ranked.membership_id,ranked.player_name,
+      ranked.pirates_killed,ranked.damage_score
     FROM (
-      SELECT membership_id,pirates_killed,damage_score,
-        row_number() OVER(ORDER BY pirates_killed DESC,damage_score DESC,membership_id)::integer AS rank
-      FROM pirate_player_scores WHERE season_id=v_event.season_id
+      SELECT ps.membership_id,sm.display_name AS player_name,ps.pirates_killed,ps.damage_score,
+        row_number() OVER(ORDER BY ps.pirates_killed DESC,ps.damage_score DESC,ps.membership_id)::integer AS rank
+      FROM pirate_player_scores ps JOIN season_memberships sm ON sm.id=ps.membership_id
+      WHERE ps.season_id=v_event.season_id
     ) ranked WHERE ranked.rank<=100
     ON CONFLICT(season_id,winner_kind,rank) DO NOTHING;
 
