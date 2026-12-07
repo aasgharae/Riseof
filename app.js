@@ -181,7 +181,7 @@ R.worldMapPreview=false;
   // all valid NPC coordinates, IDs, stats and progress remain unchanged.
   const correctedNpcSpots=spots.slice(0,CASTLE_COUNT);
   for(const t of S.tribes){
-    const match=String(t.id||'').match(/^t(\\d+)$/),idx=match?Number(match[1]):-1;
+    const match=String(t.id||'').match(/^t(\d+)$/),idx=match?Number(match[1]):-1;
     const pos=correctedNpcSpots[idx];
     if(pos){t.x=pos.x;t.y=pos.y;}
   }
