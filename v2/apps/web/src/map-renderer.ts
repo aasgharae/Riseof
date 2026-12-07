@@ -47,8 +47,8 @@ export async function renderPixiMap(host:HTMLElement,tiles:readonly MapTile[],ce
  const isWorldOverview=tiles.length>30;let overviewFit=1;
  if(isWorldOverview){
   const worldW=800,worldH=560;
-  const fit=Math.min((w-24)/worldW,(h-100)/worldH);
-  zoom=fit;
+  overviewFit=Math.min((w-24)/worldW,(h-100)/worldH);
+  zoom=overviewFit;
   camera={x:0,y:0};
   world.position.set((w-worldW*zoom)/2,Math.max(58,(h-worldH*zoom)/2));
   world.scale.set(zoom);
