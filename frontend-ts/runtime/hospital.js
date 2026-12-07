@@ -5,14 +5,14 @@ export function createHospitalRules(config) {
     const hospitalRoom = (state) => Math.max(0, config.hospitalCap(hospitalLevel(state)) - woundedCount(state) - healingCount(state));
     function addWounded(state, losses, ratioBonus = 0) {
         let room = hospitalRoom(state), wounded = 0, dead = 0;
-        state.wounded = state.wounded || {};
+        const woundedState = state.wounded || (state.wounded = {});
         const ratio = Math.min(0.95, config.woundedRatio + ratioBonus);
         for (const troopId in losses) {
             const count = losses[troopId] || 0;
             let injured = Math.floor(count * ratio);
             injured = Math.min(injured, room);
             room -= injured;
-            if (injured > 0) state.wounded[troopId] = (state.wounded[troopId] || 0) + injured;
+            if (injured > 0) woundedState[troopId] = (woundedState[troopId] || 0) + injured;
             wounded += injured;
             dead += count - injured;
         }
