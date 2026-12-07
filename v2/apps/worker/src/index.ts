@@ -664,6 +664,20 @@ export default {async fetch(request:Request,env:Env):Promise<Response>{
    if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
    const rows=await sql`SELECT * FROM start_troop_training(${memberships[0].id}::uuid,${body.code},${body.count},${body.idempotencyKey})`;return json(rows[0]??null,201);
   }
+  if(request.method==="POST"&&url.pathname==="/api/v2/training/speed-up"){
+   const input:unknown=await request.json();
+   if(!isRecord(input)||!isNonEmptyString(input.queueId,64)||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.queueId)
+    ||!isNonEmptyString(input.reference,128)||!/^[a-zA-Z0-9:_-]{8,128}$/.test(input.reference)||![5,15,30,60].includes(Number(input.minutes)))
+    return json({error:"invalid_speedup_request"},400);
+   const memberships=await sql`SELECT sm.id FROM season_memberships sm
+    JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
+    WHERE sm.account_id=${actor.accountId}::uuid AND w.slug='main' AND s.status='active'
+     AND s.starts_at<=now() AND s.ends_at>now() LIMIT 1`;
+   if(!memberships[0]?.id)return json({error:"active_membership_required"},409);
+   const rows=await sql`SELECT speed_up_training(${memberships[0].id}::uuid,${input.queueId}::uuid,
+    ${Number(input.minutes)},${input.reference}) AS result`;
+   return json(rows[0]?.result??null);
+  }
   if(request.method==="GET"&&url.pathname==="/api/v2/commanders"){
    const rows=await sql`SELECT d.code,d.display_name,d.asset_path,d.definition,d.enabled,c.level,p.tokens,p.emblems
     FROM season_memberships sm JOIN seasons s ON s.id=sm.season_id JOIN worlds w ON w.id=sm.world_id
