@@ -183,8 +183,8 @@ BEGIN
     IF v_name IS NULL THEN RAISE EXCEPTION 'account_not_found'; END IF;
 
     FOR v_attempt IN 1..100 LOOP
-      v_x := 20 + floor(random()*4056)::integer;
-      v_y := 20 + floor(random()*4056)::integer;
+      v_x := 20 + floor(random()*760)::integer;
+      v_y := 20 + floor(random()*520)::integer;
       EXIT WHEN NOT EXISTS (
         SELECT 1 FROM season_map_occupancy
         WHERE season_map_occupancy.season_id=v_season
