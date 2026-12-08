@@ -80,6 +80,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4.50.0 deploy --config v2-next/wrangler.toml
 
+      - name: Bundle the complete V2 browser module graph
+        working-directory: .
+        run: |
+          npx --yes esbuild@0.25.0 app.js --bundle --format=esm --platform=browser --target=es2022 --outfile=app.bundle.js
+          node --check app.bundle.js
+          test -s app.bundle.js
+
       - name: Create isolated V2 preview Pages project if missing
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -98,14 +105,17 @@ jobs:
           git archive HEAD | tar -x -C "$site_dir" --exclude='.github' --exclude='v2-next' --exclude='online'
           test -s "$site_dir/index.html"
           test -s "$site_dir/app.js"
+          test -s app.bundle.js
+          cp app.bundle.js "$site_dir/app.bundle.js"
+          test -s "$site_dir/app.bundle.js"
           npx --yes wrangler@4.50.0 pages deploy "$site_dir" --project-name rise-v2-preview-web --branch unified-v2-canvas
 
       - name: Verify the preview web app is published
         run: |
           page="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS https://rise-v2-preview-web.pages.dev/)"
           echo "$page" | grep -q 'RISE_V2_API_BASE'
-          curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -o /dev/null "https://rise-v2-preview-web.pages.dev/app.js?v=preview-publish-check"
-          echo "Preview frontend and app.js are reachable."
+          curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -o /dev/null "https://rise-v2-preview-web.pages.dev/app.bundle.js?v=preview-publish-check"
+          echo "Preview frontend and bundled app module are reachable."
 
       - name: Add the V2 entry button to the test bot only
         env:
