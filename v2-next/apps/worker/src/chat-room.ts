@@ -9,7 +9,7 @@ type ChatMessage = {
   expiresAt: number;
 };
 
-const RETENTION_MS = 48 * 60 * 60 * 1000;
+const RETENTION_MS = 5 * 24 * 60 * 60 * 1000;
 const MAX_MESSAGES_PER_ROOM = 1000;
 const MAX_MESSAGE_LENGTH = 500;
 
@@ -43,6 +43,32 @@ export class ChatRoom {
     if (nextExpiry === null) await this.state.storage.deleteAlarm();
     else await this.state.storage.setAlarm(nextExpiry);
     return nextExpiry;
+  }
+
+  private async flushArchiveQueue(): Promise<void> {
+    const chatId = this.env.TELEGRAM_CHAT_ARCHIVE_ID?.trim();
+    const token = this.env.BOT_TOKEN;
+    if (!chatId || !token) return;
+
+    const pending = await this.state.storage.list<ChatMessage>({ prefix: "archive:" });
+    for (const [key, message] of pending) {
+      try {
+        const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: `گفتگوی رایز\n${message.senderName}:\n${message.body}\n\n${message.created_at}`
+          })
+        });
+        const result = await response.json() as { ok?: boolean };
+        if (!response.ok || result.ok !== true) break;
+        await this.state.storage.delete(key);
+      } catch {
+        // Keep the durable queue entry; the next request or alarm retries it.
+        break;
+      }
+    }
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -91,6 +117,10 @@ export class ChatRoom {
         expiresAt: now + RETENTION_MS
       };
       await this.state.storage.put("message:" + String(now).padStart(13, "0") + ":" + message.id, message);
+      if (this.env.TELEGRAM_CHAT_ARCHIVE_ID?.trim() && this.env.BOT_TOKEN) {
+        await this.state.storage.put("archive:" + String(now).padStart(13, "0") + ":" + message.id, message);
+        await this.flushArchiveQueue();
+      }
       await this.prune(now);
       const { expiresAt: _expiresAt, ...publicMessage } = message;
       return Response.json({ message: publicMessage }, { status: 201 });
@@ -101,5 +131,6 @@ export class ChatRoom {
 
   async alarm(): Promise<void> {
     await this.prune(Date.now());
+    await this.flushArchiveQueue();
   }
 }
