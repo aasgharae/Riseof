@@ -15,7 +15,10 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.season_memberships sm
     LEFT JOIN public.map_spawn_cells c ON c.x=sm.x AND c.y=sm.y
-    WHERE sm.is_npc=false AND c.slot IS NULL
+    WHERE sm.is_npc=false
+      AND sm.season_id=(SELECT s.id FROM public.seasons s JOIN public.worlds w ON w.id=s.world_id
+        WHERE w.slug='main' AND s.status='active')
+      AND c.slot IS NULL
   ) THEN
     RAISE EXCEPTION 'an existing player castle is not on a seeded land cell';
   END IF;
@@ -23,7 +26,9 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.npc_settlements ns
     LEFT JOIN public.map_spawn_cells c ON c.x=ns.x AND c.y=ns.y
-    WHERE c.slot IS NULL
+    WHERE ns.season_id=(SELECT s.id FROM public.seasons s JOIN public.worlds w ON w.id=s.world_id
+      WHERE w.slug='main' AND s.status='active')
+      AND c.slot IS NULL
   ) THEN
     RAISE EXCEPTION 'an existing NPC settlement is not on a seeded land cell';
   END IF;
