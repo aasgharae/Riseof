@@ -82,8 +82,8 @@ jobs:
 
       - name: Create isolated V2 preview Pages project if missing
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if ! npx --yes wrangler@4.50.0 pages project list | grep -Fq 'rise-v2-preview-web'; then
             npx --yes wrangler@4.50.0 pages project create rise-v2-preview-web --production-branch unified-v2-canvas
@@ -91,8 +91,8 @@ jobs:
 
       - name: Publish the existing Canvas 2D V2 frontend to isolated Pages
         env:
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           site_dir="$(mktemp -d)"
           git archive HEAD | tar -x -C "$site_dir" --exclude='.github' --exclude='v2-next' --exclude='online'
@@ -108,10 +108,10 @@ jobs:
 
       - name: Add the V2 entry button to the test bot only
         env:
-          BOT_TOKEN: \${{ secrets.V2_PREVIEW_BOT_TOKEN }}
+          BOT_TOKEN: ${{ secrets.V2_PREVIEW_BOT_TOKEN }}
         run: |
           test -n "$BOT_TOKEN"
-          response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot\${BOT_TOKEN}/setChatMenuButton" \
+          response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
             --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE V2","web_app":{"url":"https://rise-v2-preview-web.pages.dev/"}}')"
           echo "$response" | grep -q '"ok":true'
           echo "V2 entry menu button configured on the test bot."
