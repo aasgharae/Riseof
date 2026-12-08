@@ -55,7 +55,7 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0017_account_daily_streak.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0024_preview_gameplay_compat.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $$
           BEGIN
             IF to_regclass('public.account_streaks') IS NULL
               OR to_regclass('public.account_streak_claims') IS NULL
@@ -66,7 +66,7 @@ jobs:
             THEN
               RAISE EXCEPTION 'preview_gameplay_schema_contract_failed';
             END IF;
-          END $;
+          END $$;
           SQL
 
       - name: Install V2 dependencies and verify
