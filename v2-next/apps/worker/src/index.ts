@@ -385,7 +385,9 @@ export default {
         const meRows = await sql`SELECT display_name FROM season_memberships WHERE id=${membershipId}::uuid`;
         const myName = String(meRows[0]?.display_name || actor.firstName);
         let roomName = "";
-        let senderId = membershipId;
+        let roomType: "clan" | "direct" = "direct";
+        let recipientId = "";
+        let recipientName = "";
         if (request.method === "POST") {
           let body: unknown;
           try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
@@ -398,12 +400,19 @@ export default {
               WHERE cm.clan_id=${clanId}::uuid AND cm.membership_id=${membershipId}::uuid
               AND c.season_id=${seasonId}::uuid LIMIT 1`;
             if (!member.length) return json({ error: "not_a_clan_member" }, 403);
+            const clan = await sql`SELECT name FROM clans WHERE id=${clanId}::uuid AND season_id=${seasonId}::uuid LIMIT 1`;
+            roomType = "clan";
+            recipientId = clanId;
+            recipientName = String(clan[0]?.name || "قبیله");
             roomName = "season:"+seasonId+":clan:"+clanId;
           } else {
             const peerId = String(body.peerId || "");
             if (!/^[0-9a-f-]{36}$/i.test(peerId) || peerId === membershipId) return json({ error: "invalid_recipient" }, 400);
-            const peer = await sql`SELECT 1 FROM season_memberships WHERE id=${peerId}::uuid AND season_id=${seasonId}::uuid AND is_npc=false LIMIT 1`;
+            const peer = await sql`SELECT display_name FROM season_memberships WHERE id=${peerId}::uuid AND season_id=${seasonId}::uuid AND is_npc=false LIMIT 1`;
             if (!peer.length) return json({ error: "invalid_recipient" }, 404);
+            roomType = "direct";
+            recipientId = peerId;
+            recipientName = String(peer[0]?.display_name || "بازیکن");
             roomName = "season:"+seasonId+":dm:"+[membershipId,peerId].sort().join(":");
           }
           const id = env.CHAT_ROOMS.idFromName(roomName);
@@ -411,7 +420,15 @@ export default {
           const response = await stub.fetch("https://chat.internal/messages", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ senderId: membershipId, senderName: myName, body: message, archive: roomName.includes(":clan:") })
+            body: JSON.stringify({
+              senderId: membershipId,
+              senderName: myName,
+              body: message,
+              archive: true,
+              roomType,
+              recipientId,
+              recipientName
+            })
           });
           return new Response(await response.text(), { status: response.status, headers: { ...headers } });
         }
