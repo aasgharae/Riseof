@@ -94,6 +94,11 @@ SELECT sm.id,bc.code,
 FROM public.season_memberships sm
 CROSS JOIN public.building_catalog bc
 WHERE sm.is_npc=false AND bc.enabled=true
-ON CONFLICT (membership_id,building_code) DO NOTHING;
+  AND NOT EXISTS (
+    SELECT 1
+    FROM public.seasonal_buildings existing
+    WHERE existing.membership_id=sm.id
+      AND existing.building_code=bc.code
+  );
 
 COMMIT;
