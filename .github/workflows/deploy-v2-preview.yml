@@ -74,6 +74,26 @@ jobs:
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='attacker_membership_id')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='defender_membership_id')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='report')
+              OR to_regprocedure('public.queue_building_upgrade(uuid,text,text)') IS NULL
+              OR to_regprocedure('public.join_active_season(uuid,text)') IS NULL
+              OR (SELECT count(*) FROM public.map_spawn_cells) < 1100
+              OR EXISTS (
+                SELECT 1 FROM public.season_memberships sm
+                LEFT JOIN public.map_spawn_cells c ON c.x=sm.x AND c.y=sm.y
+                WHERE sm.is_npc=false AND c.slot IS NULL
+              )
+              OR EXISTS (
+                SELECT 1 FROM public.npc_settlements ns
+                LEFT JOIN public.map_spawn_cells c ON c.x=ns.x AND c.y=ns.y
+                WHERE c.slot IS NULL
+              )
+              OR EXISTS (
+                SELECT 1 FROM public.season_memberships sm
+                CROSS JOIN public.building_catalog bc
+                LEFT JOIN public.seasonal_buildings sb
+                  ON sb.membership_id=sm.id AND sb.building_code=bc.code
+                WHERE sm.is_npc=false AND bc.enabled=true AND sb.membership_id IS NULL
+              )
             THEN
               RAISE EXCEPTION 'preview_gameplay_schema_contract_failed';
             END IF;
