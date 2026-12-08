@@ -15,7 +15,7 @@ on:
       - ".github/workflows/deploy-v2-production.yml"
       - "v2-next/wrangler.production.toml"
   pull_request:
-    branches: [classic-canvas-high-detail, classic-gameplay-integration]
+    branches: [unified-v2-canvas, classic-canvas-high-detail, classic-gameplay-integration]
     paths:
       - "v2-next/**"
       - "app.js"
