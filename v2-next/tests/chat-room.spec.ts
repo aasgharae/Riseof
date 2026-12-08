@@ -57,29 +57,41 @@ describe("season-scoped ephemeral chat room", () => {
     expect(storage.alarm).toBeNull();
   });
 
-  it("archives clan messages only and never forwards private messages", async () => {
+  it("archives private and clan messages with conversation metadata", async () => {
     const telegramFetch = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
     vi.stubGlobal("fetch", telegramFetch);
     const { chat, storage } = room({ TELEGRAM_CHAT_ARCHIVE_ID: "-1001234567890", BOT_TOKEN: "test-token" });
 
     const privateMessage = await chat.fetch(new Request("https://chat.internal/messages", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ senderId: "m1", senderName: "A", body: "private", archive: false })
+      body: JSON.stringify({
+        senderId: "m1", senderName: "Alice", body: "private message", archive: true,
+        roomType: "direct", recipientId: "m2", recipientName: "Bob"
+      })
     }));
     expect(privateMessage.status).toBe(201);
-    expect([...storage.values.keys()].some(key => key.startsWith("archive:"))).toBe(false);
-    expect(telegramFetch).not.toHaveBeenCalled();
+    expect(telegramFetch).toHaveBeenCalledTimes(1);
+    const [privateUrl, privateInit] = telegramFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(privateUrl).toContain("/bottest-token/sendMessage");
+    expect(JSON.parse(String(privateInit.body)).chat_id).toBe("-1001234567890");
+    expect(JSON.parse(String(privateInit.body)).text).toContain("گفتگوی خصوصی");
+    expect(JSON.parse(String(privateInit.body)).text).toContain("Alice");
+    expect(JSON.parse(String(privateInit.body)).text).toContain("Bob");
+    expect(JSON.parse(String(privateInit.body)).text).toContain("private message");
 
     const clanMessage = await chat.fetch(new Request("https://chat.internal/messages", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ senderId: "m1", senderName: "A", body: "clan message", archive: true })
+      body: JSON.stringify({
+        senderId: "m1", senderName: "Alice", body: "clan message", archive: true,
+        roomType: "clan", recipientId: "c1", recipientName: "Wolves"
+      })
     }));
     expect(clanMessage.status).toBe(201);
-    expect(telegramFetch).toHaveBeenCalledTimes(1);
-    const [url, init] = telegramFetch.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain("/bot test-token/sendMessage".replace(" ", ""));
-    expect(JSON.parse(String(init.body)).chat_id).toBe("-1001234567890");
-    expect(JSON.parse(String(init.body)).text).toContain("clan message");
+    expect(telegramFetch).toHaveBeenCalledTimes(2);
+    const [, clanInit] = telegramFetch.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(clanInit.body)).text).toContain("گفتگوی قبیله‌ای");
+    expect(JSON.parse(String(clanInit.body)).text).toContain("Wolves");
+    expect(JSON.parse(String(clanInit.body)).text).toContain("clan message");
     expect([...storage.values.keys()].some(key => key.startsWith("archive:"))).toBe(false);
   });
 
