@@ -12,15 +12,15 @@ class MemoryStorage {
   async setAlarm(at: number) { this.alarm = at; }
   async deleteAlarm() { this.alarm = null; }
 }
-function room() {
+function room(envInput: Record<string, string> = {}) {
   const storage = new MemoryStorage();
   const state = { storage } as unknown as DurableObjectState;
-  const env = {} as never;
+  const env = envInput as never;
   return { chat: new ChatRoom(state, env), storage };
 }
 
 describe("season-scoped ephemeral chat room", () => {
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   it("accepts messages and returns them without persisting to the game database", async () => {
     const { chat, storage } = room();
@@ -55,6 +55,32 @@ describe("season-scoped ephemeral chat room", () => {
     expect(data.messages).toHaveLength(0);
     expect(storage.values.size).toBe(0);
     expect(storage.alarm).toBeNull();
+  });
+
+  it("archives clan messages only and never forwards private messages", async () => {
+    const telegramFetch = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+    vi.stubGlobal("fetch", telegramFetch);
+    const { chat, storage } = room({ TELEGRAM_CHAT_ARCHIVE_ID: "-1001234567890", BOT_TOKEN: "test-token" });
+
+    const privateMessage = await chat.fetch(new Request("https://chat.internal/messages", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ senderId: "m1", senderName: "A", body: "private", archive: false })
+    }));
+    expect(privateMessage.status).toBe(201);
+    expect([...storage.values.keys()].some(key => key.startsWith("archive:"))).toBe(false);
+    expect(telegramFetch).not.toHaveBeenCalled();
+
+    const clanMessage = await chat.fetch(new Request("https://chat.internal/messages", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ senderId: "m1", senderName: "A", body: "clan message", archive: true })
+    }));
+    expect(clanMessage.status).toBe(201);
+    expect(telegramFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = telegramFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toContain("/bot test-token/sendMessage".replace(" ", ""));
+    expect(JSON.parse(String(init.body)).chat_id).toBe("-1001234567890");
+    expect(JSON.parse(String(init.body)).text).toContain("clan message");
+    expect([...storage.values.keys()].some(key => key.startsWith("archive:"))).toBe(false);
   });
 
   it("rejects empty and oversized messages", async () => {
