@@ -114,7 +114,8 @@ jobs:
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='commander_catalog' AND column_name='energy_bonus')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='seasonal_resources' AND column_name='food_remainder')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='battle_report_id')
-              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='loot')\n              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='captured_by')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='loot')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='captured_by')
             THEN
               RAISE EXCEPTION 'v2_preview_schema_contract_failed';
             END IF;
