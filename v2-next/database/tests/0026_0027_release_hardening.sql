@@ -32,10 +32,11 @@ BEGIN
     RAISE EXCEPTION 'pirate_roster_snapshot_not_created';
   END IF;
 
-  UPDATE public.seasons
-  SET starts_at=clock_timestamp()-interval '46 days',
-      ends_at=clock_timestamp()-interval '1 day'
-  WHERE id=v_season;
+  UPDATE public.seasons s
+  SET ends_at=t.expired_end,
+      starts_at=t.expired_end-interval '45 days'
+  FROM (SELECT clock_timestamp()-interval '1 day' AS expired_end) t
+  WHERE s.id=v_season;
 
   PERFORM public.rollover_due_seasons(1);
 
