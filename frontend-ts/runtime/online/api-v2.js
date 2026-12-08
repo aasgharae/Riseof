@@ -32,7 +32,10 @@ export function createRiseV2Api(baseUrl) {
       const trace = payload && typeof payload === "object" && typeof payload.traceId === "string"
         ? " (شناسه پیگیری: " + payload.traceId + ")"
         : "";
-      throw Object.assign(new Error(message + trace), { payload, status: response.status });
+      const detail = payload && typeof payload === "object" && typeof payload.debugDetail === "string"
+        ? " — جزئیات پیش‌نمایش: " + payload.debugDetail
+        : "";
+      throw Object.assign(new Error(message + trace + detail), { payload, status: response.status });
     }
     return payload;
   }
