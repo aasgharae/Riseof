@@ -103,6 +103,8 @@ function hydrateOnlinePlayerState(local,remote){
   const buildingLayout=new Map(defaultBuildings.map(b=>[b.id,b]));
   const buildingLayoutByType=new Map();
   for(const building of defaultBuildings)if(!buildingLayoutByType.has(building.type))buildingLayoutByType.set(building.type,building);
+  // The V2 catalog includes a hospital that was not in the legacy starter layout.
+  buildingLayoutByType.set('hospital',{id:'hospital-1',type:'hospital',x:22,y:11,level:1});
   const hydratedBuildings=(remote.buildings||[]).map(b=>{const layout=buildingLayout.get(b.id)||buildingLayoutByType.get(b.type)||{};return{...layout,...b,x:Number.isFinite(Number(b.x))?Number(b.x):layout.x,y:Number.isFinite(Number(b.y))?Number(b.y):layout.y};});
   const state={...local,...remote,...preserve,...seasonReset,buildings:hydratedBuildings,
     resources:{...(local.resources||{}),...(remote.resources||{}),gold:Number(local.resources?.gold)||0},
