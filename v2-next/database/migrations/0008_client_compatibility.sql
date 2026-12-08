@@ -1,6 +1,10 @@
 -- V2 client compatibility state and account-safe commands.
 BEGIN;
 
+-- Older preview databases may predate the NPC discriminator on memberships.
+ALTER TABLE season_memberships
+  ADD COLUMN IF NOT EXISTS is_npc boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS seasonal_player_state (
   membership_id uuid PRIMARY KEY REFERENCES season_memberships(id) ON DELETE CASCADE,
   data jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(data)='object'),
