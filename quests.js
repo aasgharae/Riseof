@@ -113,10 +113,30 @@ export function claimAch(S,id){
   const rw={gold:ACH_GOLD[Math.min(tier,ACH_GOLD.length-1)],food:700*(tier+1),iron:250*(tier+1)};
   S.quests.ach[id]=tier+1;pay(S,rw);return rw;}
 export function countClaimable(S){
-  if(!S.quests)return 0;let n=0;
-  for(const l of['daily','weekly'])for(const q of S.quests[l])if(!q.claimed&&progress(S,q)>=q.goal)n++;
-  for(const a of ACH){const t=S.quests.ach[a.id]||0;if(a.goals[t]!=null&&getStat(S,a.key)>=a.goals[t])n++;}
-  return n;}
+  // Badge rendering must never take down the whole game if a partially hydrated
+  // player snapshot (or one of its counters) is unavailable during startup.
+  if(!S||typeof S!=='object')return 0;
+  const quests=S.quests;
+  if(!quests||typeof quests!=='object')return 0;
+  const safeStat=key=>{try{return Number(getStat(S,key))||0;}catch(_){return 0;}};
+  let n=0;
+  for(const list of['daily','weekly']){
+    const items=Array.isArray(quests[list])?quests[list]:[];
+    for(const q of items){
+      if(!q||q.claimed)continue;
+      const goal=Number(q.goal)||0;
+      const current=safeStat(q.key);
+      const base=Number(q.base)||0;
+      if(goal>0&&Math.max(0,Math.min(goal,current-base))>=goal)n++;
+    }
+  }
+  const achievements=quests.ach&&typeof quests.ach==='object'?quests.ach:{};
+  for(const a of ACH){
+    const tier=Number(achievements[a.id])||0;
+    if(a.goals[tier]!=null&&safeStat(a.key)>=a.goals[tier])n++;
+  }
+  return n;
+}
 
 // ---- HTML ----
 const rwStr=(rw,fmt)=>'🪙'+fmt(rw.gold)+' 🌾'+fmt(rw.food)+(rw.wood?' 🪵'+fmt(rw.wood):'')+(rw.iron?' ⛓️'+fmt(rw.iron):'');
