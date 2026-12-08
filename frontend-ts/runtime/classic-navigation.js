@@ -19,6 +19,10 @@ export function attachClassicNavigation(elements) {
                 elements.openOwnProfile();
                 return;
             }
+            if (id === "admin") {
+                elements.openAdmin?.();
+                return;
+            }
             if (id === "quests")
                 elements.setQuestTab();
             const sheet = sheetForDrawerItem(id);
