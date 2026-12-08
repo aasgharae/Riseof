@@ -1,4 +1,4 @@
-import { createRiseV2Api } from "./api-v2.js";
+import { createRiseV2Api } from "./api-v2.js?v=boot-timeout-20261208";
 
 function status(message, isError = false) {
   const gate = document.getElementById("onlineGate");
