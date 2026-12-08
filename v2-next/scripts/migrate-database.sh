@@ -57,6 +57,44 @@ SQL
   fi
 fi
 
+# Recover safely if the process created the history table but stopped before
+# recording the already-existing V2 baseline.
+tracking_rows="$("${psql_cmd[@]}" -A -t -c "SELECT count(*) FROM public.schema_migrations")"
+accounts_exists="$("${psql_cmd[@]}" -A -t -c "SELECT to_regclass('public.accounts') IS NOT NULL")"
+if [ "$tracking_rows" = "0" ] && [ "$accounts_exists" = "t" ]; then
+  echo "Empty migration ledger with existing accounts: validating and adopting known V2 baseline."
+  "${psql_cmd[@]}" <<'SQL'
+DO $baseline$
+BEGIN
+  IF to_regclass('public.seasons') IS NULL
+    OR to_regclass('public.season_memberships') IS NULL
+    OR to_regclass('public.seasonal_resources') IS NULL
+    OR to_regclass('public.npc_settlements') IS NULL
+    OR to_regclass('public.marches') IS NULL
+    OR to_regclass('public.season_map_occupancy') IS NULL
+    OR to_regclass('public.map_spawn_cells') IS NULL
+    OR to_regclass('public.pirate_invasions') IS NULL
+    OR to_regclass('public.pirate_attack_marches') IS NULL
+    OR to_regclass('public.pirate_clan_scores') IS NULL
+    OR to_regprocedure('public.join_active_season(uuid,text)') IS NULL
+    OR to_regprocedure('public.dispatch_march(uuid,uuid,uuid,jsonb,text,text)') IS NULL
+    OR to_regprocedure('public.ensure_pirate_invasion(uuid)') IS NULL
+    OR to_regprocedure('public.finalize_due_pirate_invasions(integer)') IS NULL
+    OR (SELECT count(*) FROM public.map_spawn_cells) < 1100
+  THEN
+    RAISE EXCEPTION 'empty_migration_ledger_but_schema_is_not_complete_v2_baseline';
+  END IF;
+END
+$baseline$;
+SQL
+  for migration in "$MIGRATIONS_DIR"/0*.sql; do
+    version="$(basename "$migration" .sql)"
+    [[ "$version" > "0025" ]] && continue
+    checksum="$(sha256sum "$migration" | awk '{print $1}')"
+    "${psql_cmd[@]}" -c "INSERT INTO public.schema_migrations(version,checksum) VALUES ('$version','$checksum') ON CONFLICT(version) DO NOTHING"
+  done
+fi
+
 for migration in "$MIGRATIONS_DIR"/*.sql; do
   version="$(basename "$migration" .sql)"
   checksum="$(sha256sum "$migration" | awk '{print $1}')"
