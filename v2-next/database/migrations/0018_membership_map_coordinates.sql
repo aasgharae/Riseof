@@ -22,15 +22,15 @@ available_cells AS (
   WHERE NOT EXISTS (
     SELECT 1 FROM npc_settlements npc
     WHERE npc.season_id = s.id
-      AND npc.x = 3 + ((cell.n - 1) % GREATEST(w.map_width - 6, 1))
-      AND npc.y = 3 + ((cell.n - 1) / GREATEST(w.map_width - 6, 1))
+      AND npc.x = 3 + ((cell.n - 1) % 794)
+      AND npc.y = 3 + ((cell.n - 1) / 794)
   )
     AND NOT EXISTS (
       SELECT 1 FROM season_memberships occupied
       WHERE occupied.season_id = s.id
         AND occupied.x IS NOT NULL AND occupied.y IS NOT NULL
-        AND occupied.x = 3 + ((cell.n - 1) % GREATEST(w.map_width - 6, 1))
-        AND occupied.y = 3 + ((cell.n - 1) / GREATEST(w.map_width - 6, 1))
+        AND occupied.x = 3 + ((cell.n - 1) % 794)
+        AND occupied.y = 3 + ((cell.n - 1) / 794)
     )
 ),
 ranked_cells AS (
