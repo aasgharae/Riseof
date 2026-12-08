@@ -193,8 +193,8 @@ export default {
           LIMIT 1`;
         const target = targetRows[0];
         if (!target) return json({ error: "player_not_found" }, 404);
-        if (String(target.telegram_id) === ownerTelegramId) return json({ error: "owner_protected" }, 403);
         if (action === "ban_player" || action === "unban_player") {
+          if (String(target.telegram_id) === ownerTelegramId) return json({ error: "owner_protected" }, 403);
           await sql`UPDATE accounts SET is_banned=${action === "ban_player"},updated_at=now()
             WHERE id=${target.account_id}::uuid`;
           await audit(String(target.membership_id), { telegramId: String(target.telegram_id) });
