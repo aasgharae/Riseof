@@ -29,7 +29,10 @@ export function createRiseV2Api(baseUrl) {
       const message = payload && typeof payload === "object" && "error" in payload
         ? String(payload.error || "درخواست به سرور ناموفق بود.")
         : "درخواست به سرور ناموفق بود.";
-      throw Object.assign(new Error(message), { payload, status: response.status });
+      const trace = payload && typeof payload === "object" && typeof payload.traceId === "string"
+        ? " (شناسه پیگیری: " + payload.traceId + ")"
+        : "";
+      throw Object.assign(new Error(message + trace), { payload, status: response.status });
     }
     return payload;
   }
