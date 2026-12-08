@@ -128,6 +128,8 @@ export function ensureDefaults(S) {
     S.tribes = Array.isArray(S.tribes) ? S.tribes : [];
     S.log = Array.isArray(S.log) ? S.log : [];
     S.factionKills = S.factionKills && typeof S.factionKills === 'object' ? S.factionKills : {};
+    // Normalize conquest counters before any UI, leaderboard, or online-sync code reads them.
+    S.conquered = Math.max(0, Math.floor(Number(S.conquered) || 0));
     // Preserve live world data across reloads. These values were previously reset
     // unconditionally, which erased NPC marches and re-granted the first-day shield.
     S.wounded = S.wounded && typeof S.wounded === 'object' ? S.wounded : {};
