@@ -62,10 +62,10 @@ jobs:
       - name: Unit tests
         working-directory: v2-next
         run: npm test
-      - name: Apply clean foundation
+      - name: Apply versioned migrations on clean PostgreSQL
         env:
-          PGPASSWORD: rise_ci_password
-        run: for migration in v2-next/database/migrations/*.sql; do echo "Applying $migration"; psql -h 127.0.0.1 -U rise -d rise_rewrite_ci -v ON_ERROR_STOP=1 -f "$migration"; done
+          DATABASE_URL: postgresql://rise:rise_ci_password@127.0.0.1:5432/rise_rewrite_ci
+        run: bash v2-next/scripts/migrate-database.sh
       - name: Verify foundation invariants
         env:
           PGPASSWORD: rise_ci_password
