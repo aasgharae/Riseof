@@ -36,8 +36,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  -- Block concurrent membership writes while the eligible roster is captured.
-  LOCK TABLE public.clan_members IN SHARE MODE;
+  -- The locked invasion row serializes this snapshot against all roster-change triggers.
   INSERT INTO public.pirate_clan_roster(
     season_id,membership_id,clan_id,clan_name,clan_tag,clan_emblem,clan_color,snapshot_at
   )
