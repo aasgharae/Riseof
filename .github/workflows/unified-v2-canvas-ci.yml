@@ -1,7 +1,7 @@
 name: RISE Unified Canvas V2 CI
 on:
   push:
-    branches: [unified-v2-canvas]
+    branches: [unified-v2-canvas, fix/v2-release-hardening]
     paths:
       - "v2-next/**"
       - "app.js"
@@ -12,6 +12,8 @@ on:
       - "js/**"
       - "tests/**"
       - ".github/workflows/unified-v2-canvas-ci.yml"
+      - ".github/workflows/deploy-v2-production.yml"
+      - "v2-next/wrangler.production.toml"
   pull_request:
     branches: [classic-canvas-high-detail, classic-gameplay-integration]
     paths:
@@ -49,6 +51,10 @@ jobs:
       - name: Install dependencies
         working-directory: v2-next
         run: npm install
+      - name: Validate production deployment workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-v2-production.yml"); puts "Production workflow YAML parses."'
+      - name: Check migration runner shell syntax
+        run: bash -n v2-next/scripts/migrate-database.sh
       - name: Check integrated browser JavaScript syntax
         run: |
           node --check app.js
@@ -60,10 +66,10 @@ jobs:
       - name: Unit tests
         working-directory: v2-next
         run: npm test
-      - name: Apply clean foundation
+      - name: Apply versioned migrations on clean PostgreSQL
         env:
-          PGPASSWORD: rise_ci_password
-        run: for migration in v2-next/database/migrations/*.sql; do echo "Applying $migration"; psql -h 127.0.0.1 -U rise -d rise_rewrite_ci -v ON_ERROR_STOP=1 -f "$migration"; done
+          DATABASE_URL: postgresql://rise:rise_ci_password@127.0.0.1:5432/rise_rewrite_ci
+        run: bash v2-next/scripts/migrate-database.sh
       - name: Verify foundation invariants
         env:
           PGPASSWORD: rise_ci_password

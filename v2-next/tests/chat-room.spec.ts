@@ -39,7 +39,7 @@ describe("season-scoped ephemeral chat room", () => {
     expect(JSON.stringify(data)).not.toContain("expiresAt");
   });
 
-  it("removes messages at the 48-hour expiry and clears the alarm", async () => {
+  it("removes messages at the five-day expiry and clears the alarm", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-07T12:00:00.000Z"));
     const { chat, storage } = room();
@@ -48,8 +48,8 @@ describe("season-scoped ephemeral chat room", () => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ senderId: "m1", senderName: "A", body: "temporary" })
     }));
-    expect(storage.alarm).toBe(Date.now() + 48 * 60 * 60 * 1000);
-    vi.setSystemTime(new Date("2026-12-09T12:00:01.000Z"));
+    expect(storage.alarm).toBe(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    vi.setSystemTime(new Date("2026-12-12T12:00:01.000Z"));
     const listed = await chat.fetch(new Request("https://chat.internal/messages"));
     const data = await listed.json() as { messages: unknown[] };
     expect(data.messages).toHaveLength(0);
