@@ -1524,10 +1524,10 @@ END $$;
 
 CREATE TEMP TABLE rise_land_spawn_assignment ON COMMIT DROP AS
 WITH player_rows AS (
-  SELECT sm.season_id,sm.id,row_number() OVER(PARTITION BY sm.season_id ORDER BY sm.joined_at,sm.id)::integer AS slot
+  SELECT sm.season_id,sm.id,row_number() OVER(PARTITION BY sm.season_id ORDER BY sm.id)::integer AS slot
   FROM public.season_memberships sm WHERE sm.is_npc=false
 ), npc_rows AS (
-  SELECT ns.season_id,ns.id,(500+row_number() OVER(PARTITION BY ns.season_id ORDER BY ns.created_at,ns.id))::integer AS slot
+  SELECT ns.season_id,ns.id,(500+row_number() OVER(PARTITION BY ns.season_id ORDER BY ns.id))::integer AS slot
   FROM public.npc_settlements ns
 )
 SELECT p.season_id,'player'::text AS entity_kind,p.id AS entity_id,c.x,c.y
