@@ -24,3 +24,8 @@ test('profile and achievement-derived profile statistics survive defaults',()=>{
   assert.equal(getStat(s,'goldStock'),456);
   assert.equal(getStat(s,'hideoutLevel'),7);
 });
+
+test('quest stats tolerate a missing player snapshot during startup',()=>{
+  assert.equal(getStat(undefined,'conquered'),0);
+  assert.equal(getStat(null,'kills'),0);
+});
