@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 class MemoryStorage{#m=new Map();getItem(k){return this.#m.has(k)?this.#m.get(k):null;}setItem(k,v){this.#m.set(k,String(v));}removeItem(k){this.#m.delete(k);}}
 globalThis.localStorage=new MemoryStorage();
-const {requestClan,approveClanRequest,rejectClanRequest,leaveClan,joinClan,kickClan,shieldLeft,shieldActive,breakShield,buyItem,buyShield,SHOP}=await import('../clans.js');
+const {requestClan,approveClanRequest,rejectClanRequest,leaveClan,joinClan,kickClan,shieldLeft,shieldActive,breakShield,buyItem,buyShield,SHOP,CLAN_MAX_CASTLES}=await import('../clans.js');
 const base=()=>({resources:{gold:10000},clans:[{id:'c1',name:'Test',owner:'me',members:['me']}],myClan:'c1',players:[{id:'me',name:'Me',clanId:'c1',clanRole:'owner'},{id:'p1',name:'Player'}],sysMsgs:[],clanRequests:[],shield:null});
 test('clan request waits for owner approval',()=>{const s=base();const req=requestClan(s,'c1','p1');assert.equal(req.ok,true);assert.equal(s.clans[0].members.includes('p1'),false);const id=s.clanRequests[0].id;assert.equal(approveClanRequest(s,id,'me').ok,true);assert.equal(s.clans[0].members.includes('p1'),true);});
 test('only clan owner can approve and rejection records status',()=>{const s=base();requestClan(s,'c1','p1');const id=s.clanRequests[0].id;assert.equal(approveClanRequest(s,id,'p1').ok,false);assert.equal(rejectClanRequest(s,id,'me').ok,true);assert.equal(s.clanRequests[0].status,'rejected');});
@@ -36,4 +36,14 @@ test('kick notice uses a safe fallback when a member profile is missing',()=>{
   const messages=JSON.stringify(s.sysMsgs);
   assert.match(messages,/ghost/);
   assert.doesNotMatch(messages,/undefined/);
+});
+
+test('syndicates are capped at seven members including the founder',()=>{
+  const s=base();s.clans[0].members=['me','p1','p2','p3','p4','p5','p6'];
+  s.players.push({id:'p2',name:'P2'},{id:'p3',name:'P3'},{id:'p4',name:'P4'},{id:'p5',name:'P5'},{id:'p6',name:'P6'},{id:'p7',name:'P7'});
+  globalThis.alert=()=>{};
+  assert.equal(CLAN_MAX_CASTLES,7);
+  assert.equal(requestClan(s,'c1','p7').ok,false);
+  assert.equal(joinClan(s,'c1','p7'),false);
+  assert.equal(s.clans[0].members.length,7);
 });
