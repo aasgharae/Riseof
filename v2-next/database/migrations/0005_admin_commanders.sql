@@ -1,13 +1,14 @@
 -- V2 owner/admin authority. Chat content is intentionally NOT stored in PostgreSQL.
+-- Safe to re-run when preview databases already contain some V2 objects.
 BEGIN;
 
-CREATE TABLE game_admins (
+CREATE TABLE IF NOT EXISTS game_admins (
   telegram_id text PRIMARY KEY CHECK (telegram_id ~ '^[0-9]{5,20}$'),
   added_by text NOT NULL CHECK (added_by ~ '^[0-9]{5,20}$'),
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE admin_audit_log (
+CREATE TABLE IF NOT EXISTS admin_audit_log (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   actor_telegram_id text NOT NULL,
   action text NOT NULL CHECK (length(action) BETWEEN 2 AND 64),
@@ -15,9 +16,9 @@ CREATE TABLE admin_audit_log (
   details jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX admin_audit_recent_idx ON admin_audit_log(created_at DESC);
+CREATE INDEX IF NOT EXISTS admin_audit_recent_idx ON admin_audit_log(created_at DESC);
 
-CREATE TABLE seasonal_profiles (
+CREATE TABLE IF NOT EXISTS seasonal_profiles (
   membership_id uuid PRIMARY KEY REFERENCES season_memberships(id) ON DELETE CASCADE,
   avatar_id text NOT NULL DEFAULT 'base-warrior-f',
   castle_skin_id text NOT NULL DEFAULT 'castle-royal',
@@ -25,7 +26,7 @@ CREATE TABLE seasonal_profiles (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE commander_catalog (
+CREATE TABLE IF NOT EXISTS commander_catalog (
   code text PRIMARY KEY,
   name text NOT NULL,
   attack_bonus numeric NOT NULL DEFAULT 0 CHECK (attack_bonus BETWEEN -0.5 AND 2),
@@ -36,7 +37,7 @@ CREATE TABLE commander_catalog (
   enabled boolean NOT NULL DEFAULT true
 );
 
-CREATE TABLE seasonal_commanders (
+CREATE TABLE IF NOT EXISTS seasonal_commanders (
   membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
   commander_code text NOT NULL REFERENCES commander_catalog(code),
   level integer NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 30),
@@ -45,7 +46,7 @@ CREATE TABLE seasonal_commanders (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(membership_id,commander_code)
 );
-CREATE UNIQUE INDEX seasonal_one_active_commander
+CREATE UNIQUE INDEX IF NOT EXISTS seasonal_one_active_commander
   ON seasonal_commanders(membership_id) WHERE is_active=true;
 
 INSERT INTO commander_catalog(code,name,attack_bonus,defense_bonus,speed_bonus,wall_ignore,loss_multiplier) VALUES
@@ -74,7 +75,6 @@ SELECT sm.id,cc.code,1,
 FROM season_memberships sm CROSS JOIN commander_catalog cc
 ON CONFLICT(membership_id,commander_code) DO NOTHING;
 
-
 CREATE OR REPLACE FUNCTION seed_membership_progression() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -87,6 +87,7 @@ BEGIN
     ON CONFLICT(membership_id,commander_code) DO NOTHING;
   RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS season_membership_progression_seed ON season_memberships;
 CREATE TRIGGER season_membership_progression_seed
 AFTER INSERT ON season_memberships FOR EACH ROW
 EXECUTE FUNCTION seed_membership_progression();
