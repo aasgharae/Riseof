@@ -1066,7 +1066,10 @@ export default {
     } catch (error) {
       const traceId = crypto.randomUUID();
       console.error("RISE V2 request failed", { traceId, path: new URL(request.url).pathname, error });
-      return json({ error: "server_internal_error", traceId }, 500);
+      const debugDetail = env.APP_ENV === "preview"
+        ? String(error instanceof Error ? (error.name + ": " + error.message) : error).slice(0, 400)
+        : undefined;
+      return json({ error: "server_internal_error", traceId, ...(debugDetail ? { debugDetail } : {}) }, 500);
     }
   }
 };
