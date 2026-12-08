@@ -13,7 +13,7 @@ async function openAdmin(){
   body.innerHTML='<p class="q">در حال بررسی دسترسی و دریافت اطلاعات از سرور…</p>';
   try{
     const data=await window.__RISE_ONLINE_API__?.adminOverview?.();
-    if(!data?.owner&&!data?.ok)throw new Error('admin_required');
+    if(!data?.owner)throw new Error('admin_required');
     adminData=data;admTab='players';render();
   }catch(error){
     body.innerHTML='<p class="q">⛔ ورود به پنل مدیریت تأیید نشد: '+esc(error?.message||'خطای ارتباط با سرور')+'</p>';
