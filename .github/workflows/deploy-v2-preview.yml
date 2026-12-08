@@ -71,7 +71,8 @@ jobs:
             v2-next/database/migrations/0017_account_daily_streak.sql \
             v2-next/database/migrations/0018_membership_map_coordinates.sql \
             v2-next/database/migrations/0019_coordinate_aware_season_join.sql \
-            v2-next/database/migrations/0020_account_wallet_gold_compat.sql; do
+            v2-next/database/migrations/0020_account_wallet_gold_compat.sql \
+            v2-next/database/migrations/0021_troop_catalog_compat.sql; do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
@@ -86,6 +87,7 @@ jobs:
               OR to_regprocedure('public.claim_daily_streak(uuid)') IS NULL
               OR to_regprocedure('public.ensure_pirate_invasion(uuid)') IS NULL
               OR to_regprocedure('public.finalize_due_pirate_invasions(integer)') IS NULL
+              OR to_regclass('public.troop_catalog') IS NULL
               OR to_regclass('public.clans') IS NULL
               OR to_regclass('public.clan_members') IS NULL
               OR to_regclass('public.clan_requests') IS NULL
