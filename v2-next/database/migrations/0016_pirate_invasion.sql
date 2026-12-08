@@ -4,7 +4,7 @@
 -- Event window: day 42 through the end of day 44; day 45 is winner registration.
 BEGIN;
 
-CREATE TABLE pirate_invasions (
+CREATE TABLE IF NOT EXISTS pirate_invasions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   season_id uuid NOT NULL UNIQUE REFERENCES seasons(id) ON DELETE CASCADE,
   landing_x integer NOT NULL DEFAULT 400 CHECK (landing_x BETWEEN 0 AND 799),
@@ -17,9 +17,9 @@ CREATE TABLE pirate_invasions (
   created_at timestamptz NOT NULL DEFAULT now(),
   CHECK (retreats_at > arrives_at)
 );
-CREATE INDEX pirate_invasions_due_idx ON pirate_invasions(status,retreats_at);
+CREATE INDEX IF NOT EXISTS pirate_invasions_due_idx ON pirate_invasions(status,retreats_at);
 
-CREATE TABLE pirate_attack_marches (
+CREATE TABLE IF NOT EXISTS pirate_attack_marches (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   invasion_id uuid NOT NULL REFERENCES pirate_invasions(id) ON DELETE CASCADE,
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
@@ -36,12 +36,12 @@ CREATE TABLE pirate_attack_marches (
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(owner_membership_id,request_id)
 );
-CREATE INDEX pirate_attack_marches_due_idx
+CREATE INDEX IF NOT EXISTS pirate_attack_marches_due_idx
   ON pirate_attack_marches(arrives_at,id) WHERE status='marching';
-CREATE INDEX pirate_attack_marches_owner_idx
+CREATE INDEX IF NOT EXISTS pirate_attack_marches_owner_idx
   ON pirate_attack_marches(owner_membership_id,created_at DESC);
 
-CREATE TABLE pirate_battle_reports (
+CREATE TABLE IF NOT EXISTS pirate_battle_reports (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   march_id uuid NOT NULL UNIQUE REFERENCES pirate_attack_marches(id) ON DELETE CASCADE,
   invasion_id uuid NOT NULL REFERENCES pirate_invasions(id) ON DELETE CASCADE,
@@ -57,10 +57,10 @@ CREATE TABLE pirate_battle_reports (
   survivor_manifest jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX pirate_battle_reports_player_idx
+CREATE INDEX IF NOT EXISTS pirate_battle_reports_player_idx
   ON pirate_battle_reports(season_id,attacker_membership_id,created_at DESC);
 
-CREATE TABLE pirate_player_scores (
+CREATE TABLE IF NOT EXISTS pirate_player_scores (
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
   membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
   pirates_killed bigint NOT NULL DEFAULT 0 CHECK (pirates_killed >= 0),
@@ -70,10 +70,10 @@ CREATE TABLE pirate_player_scores (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(season_id,membership_id)
 );
-CREATE INDEX pirate_player_scores_rank_idx
+CREATE INDEX IF NOT EXISTS pirate_player_scores_rank_idx
   ON pirate_player_scores(season_id,pirates_killed DESC,damage_score DESC);
 
-CREATE TABLE pirate_clan_scores (
+CREATE TABLE IF NOT EXISTS pirate_clan_scores (
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
   clan_id uuid NOT NULL,
   clan_name text NOT NULL,
@@ -86,10 +86,10 @@ CREATE TABLE pirate_clan_scores (
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(season_id,clan_id)
 );
-CREATE INDEX pirate_clan_scores_rank_idx
+CREATE INDEX IF NOT EXISTS pirate_clan_scores_rank_idx
   ON pirate_clan_scores(season_id,pirates_killed DESC,damage_score DESC);
 
-CREATE TABLE pirate_event_winners (
+CREATE TABLE IF NOT EXISTS pirate_event_winners (
   season_id uuid NOT NULL REFERENCES seasons(id) ON DELETE CASCADE,
   winner_kind text NOT NULL CHECK (winner_kind IN ('player','clan')),
   rank integer NOT NULL CHECK (rank BETWEEN 1 AND 100),
