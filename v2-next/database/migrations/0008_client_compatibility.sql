@@ -1,7 +1,7 @@
 -- V2 client compatibility state and account-safe commands.
 BEGIN;
 
-CREATE TABLE seasonal_player_state (
+CREATE TABLE IF NOT EXISTS seasonal_player_state (
   membership_id uuid PRIMARY KEY REFERENCES season_memberships(id) ON DELETE CASCADE,
   data jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(data)='object'),
   state_version bigint NOT NULL DEFAULT 0 CHECK (state_version>=0),
