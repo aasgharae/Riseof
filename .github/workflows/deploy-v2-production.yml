@@ -1,0 +1,132 @@
+name: Deploy RISE V2 Production (isolated)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rise-v2-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-latest
+    environment: v2-production
+    steps:
+      - name: Checkout V2 release branch only
+        uses: actions/checkout@v4
+        with:
+          ref: unified-v2-canvas
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate production secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.V2_PRODUCTION_DATABASE_URL }}
+          BOT_TOKEN: ${{ secrets.RISE_MAIN_BOT_TOKEN }}
+          SESSION_SECRET: ${{ secrets.V2_PRODUCTION_SESSION_SECRET }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN in v2-production environment" && exit 1)
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID in v2-production environment" && exit 1)
+          test -n "$DATABASE_URL" || (echo "Missing V2_PRODUCTION_DATABASE_URL in v2-production environment" && exit 1)
+          test -n "$BOT_TOKEN" || (echo "Missing RISE_MAIN_BOT_TOKEN in v2-production environment" && exit 1)
+          test -n "$SESSION_SECRET" || (echo "Missing V2_PRODUCTION_SESSION_SECRET in v2-production environment" && exit 1)
+          if [ "$SESSION_SECRET" = "change-me" ] || [ "${#SESSION_SECRET}" -lt 32 ]; then
+            echo "V2_PRODUCTION_SESSION_SECRET must be a unique random secret of at least 32 characters"
+            exit 1
+          fi
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Install V2 dependencies and run tests
+        working-directory: v2-next
+        run: |
+          npm install --no-audit --no-fund
+          npm run typecheck
+          npm test
+
+      - name: Apply versioned migrations to the isolated production database
+        env:
+          DATABASE_URL: ${{ secrets.V2_PRODUCTION_DATABASE_URL }}
+        run: bash v2-next/scripts/migrate-database.sh
+
+      - name: Configure production Worker secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE_URL: ${{ secrets.V2_PRODUCTION_DATABASE_URL }}
+          BOT_TOKEN: ${{ secrets.RISE_MAIN_BOT_TOKEN }}
+          SESSION_SECRET: ${{ secrets.V2_PRODUCTION_SESSION_SECRET }}
+          CHAT_ARCHIVE_GROUP_ID: ${{ secrets.V2_PRODUCTION_CHAT_ARCHIVE_GROUP_ID }}
+        run: |
+          printf '%s' "$DATABASE_URL" | npx --yes wrangler@4.50.0 secret put DATABASE_URL --config v2-next/wrangler.production.toml
+          printf '%s' "$BOT_TOKEN" | npx --yes wrangler@4.50.0 secret put BOT_TOKEN --config v2-next/wrangler.production.toml
+          printf '%s' "$SESSION_SECRET" | npx --yes wrangler@4.50.0 secret put SESSION_SECRET --config v2-next/wrangler.production.toml
+          if [ -n "$CHAT_ARCHIVE_GROUP_ID" ]; then
+            printf '%s' "$CHAT_ARCHIVE_GROUP_ID" | npx --yes wrangler@4.50.0 secret put TELEGRAM_CHAT_ARCHIVE_ID --config v2-next/wrangler.production.toml
+          fi
+
+      - name: Deploy isolated production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.50.0 deploy --config v2-next/wrangler.production.toml
+
+      - name: Bundle V2 browser modules
+        run: |
+          npx --yes esbuild@0.25.0 app.js --bundle --format=esm --platform=browser --target=es2022 --outfile=app.bundle.js
+          node --check app.bundle.js
+          test -s app.bundle.js
+
+      - name: Create isolated production Pages project if missing
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if ! npx --yes wrangler@4.50.0 pages project list | grep -Fq 'rise-v2-production-web'; then
+            npx --yes wrangler@4.50.0 pages project create rise-v2-production-web --production-branch main
+          fi
+
+      - name: Publish production V2 frontend pointed at production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          site_dir="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$site_dir" --exclude='.github' --exclude='v2-next' --exclude='online'
+          test -s "$site_dir/index.html"
+          sed -i 's#https://rise-online-api-v2-preview.aasgharae.workers.dev#https://rise-online-api-v2-prod.aasgharae.workers.dev#g' "$site_dir/index.html"
+          cp app.bundle.js "$site_dir/app.bundle.js"
+          grep -q 'rise-online-api-v2-prod.aasgharae.workers.dev' "$site_dir/index.html"
+          test -s "$site_dir/app.bundle.js"
+          npx --yes wrangler@4.50.0 pages deploy "$site_dir" --project-name rise-v2-production-web --branch main
+
+      - name: Verify production Worker health and schema
+        run: |
+          response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS https://rise-online-api-v2-prod.aasgharae.workers.dev/health)"
+          echo "$response"
+          echo "$response" | grep -q '"ok":true'
+          echo "$response" | grep -q '"database":"connected"'
+          echo "$response" | grep -q '"schema":"ready"'
+
+      - name: Point the main bot menu button to production V2
+        env:
+          BOT_TOKEN: ${{ secrets.RISE_MAIN_BOT_TOKEN }}
+        run: |
+          response="$(curl --connect-timeout 15 --max-time 60 --retry 3 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
+            --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE","web_app":{"url":"https://rise-v2-production-web.pages.dev/"}}')"
+          echo "$response" | grep -q '"ok":true'
+          echo "Main bot menu button now points to the isolated production V2 frontend."
+
+      - name: Confirm webhook remains untouched
+        run: echo "No setWebhook/deleteWebhook call was made. Existing main-bot webhook remains unchanged."
