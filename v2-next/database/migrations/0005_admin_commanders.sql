@@ -26,6 +26,13 @@ CREATE TABLE IF NOT EXISTS seasonal_profiles (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Bring forward partially-created preview profile tables without dropping player cosmetics.
+ALTER TABLE seasonal_profiles
+  ADD COLUMN IF NOT EXISTS avatar_id text NOT NULL DEFAULT 'base-warrior-f',
+  ADD COLUMN IF NOT EXISTS castle_skin_id text NOT NULL DEFAULT 'castle-royal',
+  ADD COLUMN IF NOT EXISTS profile_frame_id text NOT NULL DEFAULT 'frame-default',
+  ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
 CREATE TABLE IF NOT EXISTS commander_catalog (
   code text PRIMARY KEY,
   name text NOT NULL,
@@ -36,6 +43,16 @@ CREATE TABLE IF NOT EXISTS commander_catalog (
   loss_multiplier numeric NOT NULL DEFAULT 1 CHECK (loss_multiplier BETWEEN 0.1 AND 2),
   enabled boolean NOT NULL DEFAULT true
 );
+
+-- Existing preview catalog tables may have been created by an older partial schema.
+ALTER TABLE commander_catalog
+  ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'فرمانده',
+  ADD COLUMN IF NOT EXISTS attack_bonus numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS defense_bonus numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS speed_bonus numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS wall_ignore numeric NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS loss_multiplier numeric NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS enabled boolean NOT NULL DEFAULT true;
 
 CREATE TABLE IF NOT EXISTS seasonal_commanders (
   membership_id uuid NOT NULL REFERENCES season_memberships(id) ON DELETE CASCADE,
