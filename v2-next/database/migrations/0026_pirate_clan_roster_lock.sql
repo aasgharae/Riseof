@@ -31,7 +31,7 @@ BEGIN
   WHERE season_id=p_season_id
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'pirate_event_not_found'; END IF;
-  IF now()<v_arrives_at THEN RETURN false; END IF;
+  IF clock_timestamp()<v_arrives_at THEN RETURN false; END IF;
   IF EXISTS (SELECT 1 FROM public.pirate_clan_roster_snapshots WHERE season_id=p_season_id) THEN
     RETURN false;
   END IF;
@@ -53,6 +53,32 @@ BEGIN
   ON CONFLICT(season_id) DO NOTHING;
   RETURN true;
 END $$;
+
+CREATE OR REPLACE FUNCTION public.freeze_pirate_clan_roster_before_membership_change()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  v_season_id uuid;
+BEGIN
+  IF TG_OP<>'INSERT' THEN
+    SELECT season_id INTO v_season_id FROM public.clans WHERE id=OLD.clan_id;
+    IF v_season_id IS NOT NULL THEN
+      PERFORM public.snapshot_pirate_clan_roster(v_season_id);
+    END IF;
+  END IF;
+  IF TG_OP<>'DELETE' THEN
+    SELECT season_id INTO v_season_id FROM public.clans WHERE id=NEW.clan_id;
+    IF v_season_id IS NOT NULL THEN
+      PERFORM public.snapshot_pirate_clan_roster(v_season_id);
+    END IF;
+  END IF;
+  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS clan_members_pirate_roster_snapshot ON public.clan_members;
+CREATE TRIGGER clan_members_pirate_roster_snapshot
+BEFORE INSERT OR UPDATE OR DELETE ON public.clan_members
+FOR EACH ROW EXECUTE FUNCTION public.freeze_pirate_clan_roster_before_membership_change();
 
 CREATE OR REPLACE FUNCTION ensure_pirate_invasion(p_season_id uuid)
 RETURNS jsonb LANGUAGE plpgsql AS $$
