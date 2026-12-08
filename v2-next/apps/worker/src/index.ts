@@ -359,7 +359,7 @@ export default {
             const target = await sql`SELECT id FROM season_memberships WHERE id=${targetId}::uuid
               AND season_id=(SELECT season_id FROM clans WHERE id=${clanId}::uuid) AND is_npc=false`;
             if (!target.length) return json({ error: "clan_member_not_found" }, 404);
-            if ((await sql`SELECT count(*)::int AS n FROM clan_members WHERE clan_id=${clanId}::uuid`)[0]?.n >= 15) return json({ error: "clan_full" }, 409);
+            if ((await sql`SELECT count(*)::int AS n FROM clan_members WHERE clan_id=${clanId}::uuid`)[0]?.n >= 7) return json({ error: "clan_full" }, 409);
             await sql`INSERT INTO clan_members(clan_id,membership_id,role) VALUES(${clanId}::uuid,${targetId}::uuid,'member')`;
             return json({ ok: true });
           }

@@ -60,6 +60,8 @@ jobs:
           node --check app.js
           node --check frontend-ts/runtime/online/bootstrap-v2.js
           node --check frontend-ts/runtime/cosmetics.js
+      - name: Run player syndicate capacity regression tests
+        run: node --test tests/clans.test.js
       - name: Typecheck
         working-directory: v2-next
         run: npm run typecheck
