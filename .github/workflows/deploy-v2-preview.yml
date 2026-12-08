@@ -53,13 +53,13 @@ jobs:
           DATABASE_URL: ${{ secrets.V2_PREVIEW_DATABASE_URL }}
         run: |
           set -euo pipefail
-          has_accounts="$(psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.accounts') IS NOT NULL")"
-          if [ "$has_accounts" = "f" ]; then
-            echo "Empty database detected; applying V2 foundation and world bootstrap."
+          public_object_count="$(psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','S','f')")"
+          if [ "$public_object_count" = "0" ]; then
+            echo "Empty public schema detected; applying V2 foundation and world bootstrap."
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0001_foundation.sql
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0002_world_bootstrap.sql
           else
-            echo "Existing database detected; verifying it is a V2 database before any further migrations."
+            echo "Existing public schema detected; verifying it is a V2 database before any further migrations."
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $baseline$
           BEGIN
