@@ -3,18 +3,18 @@ import{save}from'./state.js';
 import{addSys,playerById}from'./social.js';
 
 export const CLAN_COST=0;        // هزینه‌ی ساخت قبیله با سکه
-export const CLAN_MAX_CASTLES=15;     // سقف اعضای هر قبیله
+export const CLAN_MAX_CASTLES=7;      // سقف اعضای هر سندیکا، شامل بنیان‌گذار
 export const PROT_DAY1_MS=24*3600*1000; // جادوی روز اول
 
 // ---------- قبیله ----------
 export function createClan(S,name){
-  name=(name||'').trim();if(!name)return toastErr('نام قبیله را بنویس');
+  name=(name||'').trim();if(!name)return toastErr('نام سندیکا را بنویس');
   if(S.clans.some(c=>c.name===name))return toastErr('این نام قبلاً گرفته شده');
   if(S.myClan)return toastErr('قبلاً در قبیله‌ای هستی');
   const c={id:'cl'+Date.now(),name,owner:'me',members:['me'],created:Date.now()};
   S.clans.push(c);S.myClan=c.id;
   const me=playerById(S,'me');me.clanId=c.id;me.clanRole='owner';
-  addSys(S,'🏳 قبیله «'+name+'» تاسیس شد');
+  addSys(S,'🏴 سندیکای «'+name+'» تأسیس شد');
   save(S);return true;}
 function toastErr(m){if(typeof toast==='function')toast(m);alert(m);return false;}
 
@@ -26,18 +26,18 @@ export function castleCount(S,c){return c.members.length;} // هر عضو = یک
 // عضویت: حداکثر ۱۵ قلعه؛ بعد از عضویت با همه‌ی اعضا متحد است
 export function joinClan(S,clanId,who='me'){
   const c=clanById(S,clanId);if(!c)return false;
-  if(c.members.length>=CLAN_MAX_CASTLES){toastErr('قبیله ظرفیت ۱۵ قلعه را دارد');return false;}
+  if(c.members.length>=CLAN_MAX_CASTLES){toastErr('ظرفیت سندیکا ۷ نفر است');return false;}
   if(c.members.includes(who))return false;
   if(S.clans.some(x=>x!==c&&x.members.includes(who))){toastErr('ابتدا باید از قبیله فعلی خارج شوی');return false;}
   c.members.push(who);
   const p=playerById(S,who);if(p){p.clanId=clanId;}
   if(who==='me')S.myClan=clanId;
-  addSys(S,'🏳 '+(p?.name||who)+' به قبیله «'+c.name+'» پیوست');
+  addSys(S,'🏴 '+(p?.name||who)+' به سندیکای «'+c.name+'» پیوست');
   save(S);return true;}
 // درخواست عضویت: تا زمان تأیید مدیر، بازیکن عضو قبیله نمی‌شود.
 export function requestClan(S,clanId,who='me'){
   const c=clanById(S,clanId);if(!c)return{ok:false,msg:'قبیله پیدا نشد'};
-  if(c.members.length>=CLAN_MAX_CASTLES)return{ok:false,msg:'ظرفیت قبیله پر است'};
+  if(c.members.length>=CLAN_MAX_CASTLES)return{ok:false,msg:'ظرفیت سندیکا پر است (۷ نفر)'};
   if(c.members.includes(who))return{ok:false,msg:'عضو این قبیله هستی'};
   if(S.clans.some(x=>x.members.includes(who)))return{ok:false,msg:'ابتدا باید از قبیله فعلی خارج شوی'};
   S.clanRequests=Array.isArray(S.clanRequests)?S.clanRequests:[];
@@ -48,10 +48,10 @@ export function requestClan(S,clanId,who='me'){
 export function approveClanRequest(S,requestId,approver='me'){
   const r=(S.clanRequests||[]).find(x=>x.id===requestId&&x.status==='pending');if(!r)return{ok:false,msg:'درخواست معتبر نیست'};
   const c=clanById(S,r.clanId);if(!c||c.owner!==approver)return{ok:false,msg:'فقط بنیان‌گذار می‌تواند تأیید کند'};
-  if(c.members.length>=CLAN_MAX_CASTLES)return{ok:false,msg:'ظرفیت قبیله پر است'};
+  if(c.members.length>=CLAN_MAX_CASTLES)return{ok:false,msg:'ظرفیت سندیکا پر است (۷ نفر)'};
   const p=playerById(S,r.playerId);if(!p||S.clans.some(x=>x.members.includes(r.playerId)))return{ok:false,msg:'بازیکن دیگر قابل عضویت نیست'};
   c.members.push(r.playerId);p.clanId=c.id;p.clanRole='member';r.status='approved';r.reviewed=Date.now();
-  addSys(S,'🏳 '+p.name+' با تأیید مدیر به قبیله «'+c.name+'» پیوست');save(S);return{ok:true};
+  addSys(S,'🏴 '+p.name+' با تأیید مدیر به سندیکای «'+c.name+'» پیوست');save(S);return{ok:true};
 }
 export function rejectClanRequest(S,requestId,approver='me'){
   const r=(S.clanRequests||[]).find(x=>x.id===requestId&&x.status==='pending');if(!r)return{ok:false,msg:'درخواست معتبر نیست'};
@@ -66,14 +66,14 @@ export function leaveClan(S,who='me'){
   if(!c.members.length)S.clans=S.clans.filter(x=>x!==c);
   else if(c.owner===who){
     c.owner=c.members[0];const np=playerById(S,c.owner);if(np)np.clanRole='owner';}
-  addSys(S,'🏳 '+(p?.name||who)+' قبیله «'+c.name+'» را ترک کرد');
+  addSys(S,'🏴 '+(p?.name||who)+' سندیکای «'+c.name+'» را ترک کرد');
   save(S);}
 export function kickClan(S,who){
   const c=myClan(S);if(!c||c.owner!=='me')return toastErr('فقط بنیان‌گذار می‌تواند اخراج کند');
   if(who===c.owner||!c.members.includes(who))return;
   c.members=c.members.filter(m=>m!==who);
   const p=playerById(S,who);if(p){p.clanId=null;p.clanRole=null;}
-  addSys(S,'🏳 '+(p?.name||who)+' از قبیله اخراج شد');save(S);}
+  addSys(S,'🏴 '+(p?.name||who)+' از سندیکا اخراج شد');save(S);}
 
 // اتحاد: حمله به هم‌قبیله‌ای‌ها ممنوع
 export function allied(S,tribeId){
