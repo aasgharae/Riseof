@@ -28,7 +28,11 @@ BEGIN
   RETURN jsonb_build_object('tokens',v_tokens,'granted',v_granted,'added',v_new);
 END $$;
 
-CREATE OR REPLACE FUNCTION unlock_seasonal_commander(p_membership uuid,p_code text)
+-- The legacy preview database may contain this signature with a non-JSON return type.
+-- PostgreSQL cannot replace a function while changing its return type.
+DROP FUNCTION IF EXISTS unlock_seasonal_commander(uuid,text);
+
+CREATE FUNCTION unlock_seasonal_commander(p_membership uuid,p_code text)
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_tokens integer; v_count integer; v_level integer;
 BEGIN
