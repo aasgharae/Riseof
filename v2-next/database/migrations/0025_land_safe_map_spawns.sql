@@ -1643,15 +1643,15 @@ BEGIN
     RETURNING id INTO v_membership;
 
     INSERT INTO public.seasonal_resources(membership_id) VALUES(v_membership)
-    ON CONFLICT(membership_id) DO NOTHING;
+    ON CONFLICT ON CONSTRAINT seasonal_resources_pkey DO NOTHING;
     INSERT INTO public.seasonal_buildings(membership_id,building_code,level)
     SELECT v_membership,bc.code,
       CASE WHEN bc.code IN ('keep','farm','lumber','quarry','ironmine','barracks','hideout','wall','muster','hospital') THEN 1 ELSE 0 END
     FROM public.building_catalog bc WHERE bc.enabled
-    ON CONFLICT(membership_id,building_code) DO NOTHING;
+    ON CONFLICT ON CONSTRAINT seasonal_buildings_pkey DO NOTHING;
     INSERT INTO public.seasonal_troops(membership_id,troop_code,quantity)
     SELECT v_membership,tc.code,0 FROM public.troop_catalog tc WHERE tc.enabled
-    ON CONFLICT(membership_id,troop_code) DO NOTHING;
+    ON CONFLICT ON CONSTRAINT seasonal_troops_pkey DO NOTHING;
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM public.season_start_gold_grants g WHERE g.account_id=p_account_id AND g.season_id=v_season) THEN
@@ -1665,7 +1665,7 @@ BEGIN
     END IF;
     INSERT INTO public.season_start_gold_grants(account_id,season_id,credited,balance_after)
     VALUES(p_account_id,v_season,v_credit,v_balance)
-    ON CONFLICT(account_id,season_id) DO NOTHING;
+    ON CONFLICT ON CONSTRAINT season_start_gold_grants_pkey DO NOTHING;
   END IF;
 
   SELECT aw.gold INTO v_balance FROM public.account_wallets aw WHERE aw.account_id=p_account_id;
