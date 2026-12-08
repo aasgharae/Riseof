@@ -21,6 +21,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END $$;
+DROP TRIGGER IF EXISTS seasonal_player_state_seed ON season_memberships;
 CREATE TRIGGER seasonal_player_state_seed
 AFTER INSERT ON season_memberships FOR EACH ROW
 EXECUTE FUNCTION seed_seasonal_player_state();
