@@ -99,8 +99,11 @@ function hydrateOnlinePlayerState(local,remote){
     const finish=Date.parse(q.finishAt),start=Date.parse(q.startedAt),total=Number(q.total)||Math.max(1,(finish-start)/1000);
     return {...q,total,left:Number.isFinite(finish)?(i===0?Math.max(0,(finish-now)/1000):total):Math.max(0,Number(q.left)||0)};
   });
-  const buildingLayout=new Map(freshState().buildings.map(b=>[b.id,b]));
-  const hydratedBuildings=(remote.buildings||[]).map(b=>{const layout=buildingLayout.get(b.id)||{};return{...layout,...b,x:Number.isFinite(Number(b.x))?Number(b.x):layout.x,y:Number.isFinite(Number(b.y))?Number(b.y):layout.y};});
+  const defaultBuildings=freshState().buildings;
+  const buildingLayout=new Map(defaultBuildings.map(b=>[b.id,b]));
+  const buildingLayoutByType=new Map();
+  for(const building of defaultBuildings)if(!buildingLayoutByType.has(building.type))buildingLayoutByType.set(building.type,building);
+  const hydratedBuildings=(remote.buildings||[]).map(b=>{const layout=buildingLayout.get(b.id)||buildingLayoutByType.get(b.type)||{};return{...layout,...b,x:Number.isFinite(Number(b.x))?Number(b.x):layout.x,y:Number.isFinite(Number(b.y))?Number(b.y):layout.y};});
   const state={...local,...remote,...preserve,...seasonReset,buildings:hydratedBuildings,
     resources:{...(local.resources||{}),...(remote.resources||{}),gold:Number(local.resources?.gold)||0},
     upgrades,training,marches:[],camps:[],
