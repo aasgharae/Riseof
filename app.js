@@ -37,6 +37,7 @@ try {
   throw error;
 }
 window.__RISE_PLAYER_ID__ = ONLINE.player.id;
+window.__RISE_ONLINE_API__ = ONLINE.api;
 ONLINE.api.adminOverview().then(data=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=!data?.owner;}).catch(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=true;});
 setPlayerStorageId(ONLINE.player.id);
 let S=load();const $=id=>document.getElementById(id);
@@ -98,7 +99,9 @@ function hydrateOnlinePlayerState(local,remote){
     const finish=Date.parse(q.finishAt),start=Date.parse(q.startedAt),total=Number(q.total)||Math.max(1,(finish-start)/1000);
     return {...q,total,left:Number.isFinite(finish)?(i===0?Math.max(0,(finish-now)/1000):total):Math.max(0,Number(q.left)||0)};
   });
-  const state={...local,...remote,...preserve,...seasonReset,
+  const buildingLayout=new Map(freshState().buildings.map(b=>[b.id,b]));
+  const hydratedBuildings=(remote.buildings||[]).map(b=>{const layout=buildingLayout.get(b.id)||{};return{...layout,...b,x:Number.isFinite(Number(b.x))?Number(b.x):layout.x,y:Number.isFinite(Number(b.y))?Number(b.y):layout.y};});
+  const state={...local,...remote,...preserve,...seasonReset,buildings:hydratedBuildings,
     resources:{...(local.resources||{}),...(remote.resources||{}),gold:Number(local.resources?.gold)||0},
     upgrades,training,marches:[],camps:[],
     lastTickAt:Date.parse(remote.lastTickAt)||now};
@@ -194,29 +197,17 @@ R.worldMapPreview=false;
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}
   for(const t of S.tribes)if(t.spies==null)t.spies=Math.floor(t.level*6*0.8);
   for(const x of S.sites){if(x.spies==null)x.spies=Math.floor(x.level*5*0.8);if(x.item==null)x.item=Math.random()<0.13;}
-  const onlinePlayers=ONLINE.map.players.slice().sort((a,b)=>Number(a.map_slot)-Number(b.map_slot));
+  const onlinePlayers=ONLINE.map.players.slice();
   const ownOnline=onlinePlayers.find(p=>p.player_id===ONLINE.player.id);
-  const savedHome=S.homePos||ownOnline?.state?.homePos;
-  const assignedPositions=new Map(),takenPositions=[];
+  const assignedPositions=new Map();
   const validHome=pos=>pos&&Number.isFinite(Number(pos.x))&&Number.isFinite(Number(pos.y))&&Number(pos.x)>=3&&Number(pos.x)<=WORLD_W-3&&Number(pos.y)>=3&&Number(pos.y)<=WORLD_H-3;
-  const isFree=pos=>validHome(pos)&&takenPositions.every(other=>Math.hypot(other.x-Number(pos.x),other.y-Number(pos.y))>=8);
+  // Coordinates returned by V2 are authoritative; never replace them with local map slots.
   for(const p of onlinePlayers){
-    const slot=Number(p.map_slot),slotSpot=Number.isInteger(slot)&&spots[CASTLE_COUNT+slot]?spots[CASTLE_COUNT+slot]:null;
-    const st=p.state&&typeof p.state==='object'?p.state:{};
-    const saved=st.homePos;
-    const savedPosition=p.player_id===ONLINE.player.id?(savedHome||saved):saved;
-    let chosen=validHome(savedPosition)&&isFree(savedPosition)?{x:Number(savedPosition.x),y:Number(savedPosition.y)}:slotSpot;
-    if(!isFree(chosen)){
-      chosen=spots.slice(CASTLE_COUNT+onlinePlayers.length).find(candidate=>isFree(candidate))||null;
-    }
-    if(chosen){const point={x:Number(chosen.x),y:Number(chosen.y)};assignedPositions.set(p.player_id,point);takenPositions.push(point);}
+    const pos={x:Number(p.x??p.state?.homePos?.x),y:Number(p.y??p.state?.homePos?.y)};
+    if(validHome(pos))assignedPositions.set(p.player_id,pos);
   }
-  const ownSpot=assignedPositions.get(ONLINE.player.id)||home;
-  S.homePos={x:ownSpot.x,y:ownSpot.y};
-  const ownSaved=ownOnline?.state?.homePos;
-  if(ONLINE.api?.setCastlePosition&&(!validHome(ownSaved)||Math.hypot(Number(ownSaved.x)-ownSpot.x,Number(ownSaved.y)-ownSpot.y)>=0.01)){
-    ONLINE.api.setCastlePosition(ownSpot.x,ownSpot.y).catch(error=>console.warn('Could not persist allocated castle position:',error?.message||error));
-  }
+  const ownSpot=assignedPositions.get(ONLINE.player.id)||ownOnline?.state?.homePos||home;
+  S.homePos={x:Number(ownSpot.x),y:Number(ownSpot.y)};
   const ownClan=ownOnline?.clan_id?{id:ownOnline.clan_id,emblem:ownOnline.clan_emblem||'🏳️',color:ownOnline.clan_color||'#d4af37'}:null;
   R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
@@ -1875,25 +1866,16 @@ async function refreshOnlineMap(){
       if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();
       serverNpcSyncAt=Date.now();
     }catch(npcError){console.warn('online_npc_refresh_failed',npcError?.message||npcError);}
-    const spots=window.__RISE_PLAYER_SPOTS__||[];
-    const rows=(map.players||[]).slice().sort((a,b)=>Number(a.map_slot)-Number(b.map_slot));
-    const allocated=new Map(),occupied=[];
+    const rows=(map.players||[]).slice();
+    const allocated=new Map();
     const validPosition=pos=>pos&&Number.isFinite(Number(pos.x))&&Number.isFinite(Number(pos.y))&&Number(pos.x)>=3&&Number(pos.x)<=WORLD_W-3&&Number(pos.y)>=3&&Number(pos.y)<=WORLD_H-3;
-    const available=pos=>validPosition(pos)&&occupied.every(q=>Math.hypot(q.x-Number(pos.x),q.y-Number(pos.y))>=8);
+    // Preserve exact server coordinates on every refresh; no client-side reallocation.
     for(const p of rows){
-      const slot=Number(p.map_slot),fallback=Number.isInteger(slot)?spots[CASTLE_COUNT+slot]:null;
-      const st=p.state&&typeof p.state==='object'?p.state:{},saved=st.homePos;
-      let pos=validPosition(saved)&&available(saved)?{x:Number(saved.x),y:Number(saved.y)}:fallback;
-      if(!available(pos))pos=spots.slice(CASTLE_COUNT+rows.length).find(available)||null;
-      if(pos){const point={x:Number(pos.x),y:Number(pos.y)};allocated.set(p.player_id,point);occupied.push(point);}
+      const pos={x:Number(p.x??p.state?.homePos?.x),y:Number(p.y??p.state?.homePos?.y)};
+      if(validPosition(pos))allocated.set(p.player_id,pos);
     }
     const ownPosition=allocated.get(ONLINE.player.id);
-    if(ownPosition){
-      S.homePos={x:ownPosition.x,y:ownPosition.y};
-      const ownRow=rows.find(p=>p.player_id===ONLINE.player.id),saved=ownRow?.state?.homePos;
-      if(ONLINE.api?.setCastlePosition&&(!validPosition(saved)||Math.hypot(Number(saved.x)-ownPosition.x,Number(saved.y)-ownPosition.y)>=0.01))
-        ONLINE.api.setCastlePosition(ownPosition.x,ownPosition.y).catch(error=>console.warn('Could not persist refreshed castle position:',error?.message||error));
-    }
+    if(ownPosition)S.homePos={x:ownPosition.x,y:ownPosition.y};
     R.otherPlayers=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
       const pos=allocated.get(p.player_id),st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};
       return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
