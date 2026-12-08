@@ -52,7 +52,9 @@ BEGIN
   RETURN jsonb_build_object('ok',true,'commanderCode',p_code,'level',v_level,'tokens',v_tokens);
 END $$;
 
-CREATE OR REPLACE FUNCTION upgrade_seasonal_commander(p_membership uuid,p_code text)
+-- Legacy preview functions may have incompatible return types; replace their signatures explicitly.
+DROP FUNCTION IF EXISTS upgrade_seasonal_commander(uuid,text);
+CREATE FUNCTION upgrade_seasonal_commander(p_membership uuid,p_code text)
 RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_level integer; v_cost integer; v_emblems integer;
 BEGIN
