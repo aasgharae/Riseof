@@ -59,6 +59,9 @@ export const ACH=[
 const ACH_GOLD=[150,400,1000,2500,6000];
 
 export function getStat(S,key){
+  // Quest rendering can be invoked during partial startup; never let a missing
+  // player snapshot crash the whole game while reading conquest counters.
+  S=S&&typeof S==='object'?S:{};
   if(key==='kills')return S.kills||0;
   if(key==='conquered')return S.conquered||0;
   if(key==='keepLevel')return S.buildings.find(b=>b.type==='keep')?.level||1;
