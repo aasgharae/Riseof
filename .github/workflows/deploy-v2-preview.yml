@@ -68,7 +68,8 @@ jobs:
             v2-next/database/migrations/0014_resource_production_remainders.sql \
             v2-next/database/migrations/0015_building_production_boundary.sql \
             v2-next/database/migrations/0016_pirate_invasion.sql \
-            v2-next/database/migrations/0017_account_daily_streak.sql; do
+            v2-next/database/migrations/0017_account_daily_streak.sql \
+            v2-next/database/migrations/0018_membership_map_coordinates.sql; do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
@@ -99,6 +100,8 @@ jobs:
               OR to_regclass('public.account_streak_claims') IS NULL
               OR to_regclass('public.account_streak_rewards') IS NULL
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='is_npc')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='x')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='y')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='accounts' AND column_name='is_banned')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='seasonal_profiles' AND column_name='commander_tokens')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='commander_catalog' AND column_name='energy_bonus')
