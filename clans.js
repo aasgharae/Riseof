@@ -10,7 +10,7 @@ export const PROT_DAY1_MS=24*3600*1000; // جادوی روز اول
 export function createClan(S,name){
   name=(name||'').trim();if(!name)return toastErr('نام سندیکا را بنویس');
   if(S.clans.some(c=>c.name===name))return toastErr('این نام قبلاً گرفته شده');
-  if(S.myClan)return toastErr('قبلاً در قبیله‌ای هستی');
+  if(S.myClan)return toastErr('قبلاً عضو یک سندیکا هستی');
   const c={id:'cl'+Date.now(),name,owner:'me',members:['me'],created:Date.now()};
   S.clans.push(c);S.myClan=c.id;
   const me=playerById(S,'me');me.clanId=c.id;me.clanRole='owner';
@@ -28,7 +28,7 @@ export function joinClan(S,clanId,who='me'){
   const c=clanById(S,clanId);if(!c)return false;
   if(c.members.length>=CLAN_MAX_CASTLES){toastErr('ظرفیت سندیکا ۷ نفر است');return false;}
   if(c.members.includes(who))return false;
-  if(S.clans.some(x=>x!==c&&x.members.includes(who))){toastErr('ابتدا باید از قبیله فعلی خارج شوی');return false;}
+  if(S.clans.some(x=>x!==c&&x.members.includes(who))){toastErr('ابتدا باید از سندیکای فعلی خارج شوی');return false;}
   c.members.push(who);
   const p=playerById(S,who);if(p){p.clanId=clanId;}
   if(who==='me')S.myClan=clanId;
@@ -36,10 +36,10 @@ export function joinClan(S,clanId,who='me'){
   save(S);return true;}
 // درخواست عضویت: تا زمان تأیید مدیر، بازیکن عضو قبیله نمی‌شود.
 export function requestClan(S,clanId,who='me'){
-  const c=clanById(S,clanId);if(!c)return{ok:false,msg:'قبیله پیدا نشد'};
+  const c=clanById(S,clanId);if(!c)return{ok:false,msg:'سندیکا پیدا نشد'};
   if(c.members.length>=CLAN_MAX_CASTLES)return{ok:false,msg:'ظرفیت سندیکا پر است (۷ نفر)'};
-  if(c.members.includes(who))return{ok:false,msg:'عضو این قبیله هستی'};
-  if(S.clans.some(x=>x.members.includes(who)))return{ok:false,msg:'ابتدا باید از قبیله فعلی خارج شوی'};
+  if(c.members.includes(who))return{ok:false,msg:'عضو این سندیکا هستی'};
+  if(S.clans.some(x=>x.members.includes(who)))return{ok:false,msg:'ابتدا باید از سندیکای فعلی خارج شوی'};
   S.clanRequests=Array.isArray(S.clanRequests)?S.clanRequests:[];
   if(S.clanRequests.some(r=>r.clanId===clanId&&r.playerId===who&&r.status==='pending'))return{ok:false,msg:'درخواست قبلاً ارسال شده'};
   S.clanRequests.push({id:'cr'+Date.now()+Math.random().toString(36).slice(2,6),clanId,playerId:who,created:Date.now(),status:'pending'});save(S);
