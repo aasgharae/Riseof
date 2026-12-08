@@ -13,7 +13,8 @@ BEGIN
   SELECT s.id,s.world_id,s.season_number
     INTO v_season,v_world,v_number
   FROM public.seasons s
-  WHERE s.status='active'
+  JOIN public.worlds w ON w.id=s.world_id
+  WHERE s.status='active' AND w.slug='main'
   ORDER BY s.season_number DESC
   LIMIT 1
   FOR UPDATE;
