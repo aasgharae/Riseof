@@ -54,13 +54,20 @@ jobs:
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0017_account_daily_streak.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0024_preview_gameplay_compat.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT
-            to_regclass('public.account_streaks') IS NOT NULL
-            AND to_regclass('public.account_streak_claims') IS NOT NULL
-            AND to_regclass('public.account_streak_rewards') IS NOT NULL
-            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='attacker_membership_id')
-            AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='defender_membership_id')
-            AND to_regclass('public.seasonal_buildings') IS NOT NULL AS preview_gameplay_schema_ready"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+            IF to_regclass('public.account_streaks') IS NULL
+              OR to_regclass('public.account_streak_claims') IS NULL
+              OR to_regclass('public.account_streak_rewards') IS NULL
+              OR to_regclass('public.seasonal_buildings') IS NULL
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='attacker_membership_id')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='defender_membership_id')
+            THEN
+              RAISE EXCEPTION 'preview_gameplay_schema_contract_failed';
+            END IF;
+          END $;
+          SQL
 
       - name: Install V2 dependencies and verify
         working-directory: v2-next
