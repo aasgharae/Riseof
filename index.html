@@ -47,12 +47,27 @@
     const gate=document.getElementById('onlineGate');
     if(gate)gate.classList.add('has-error');
   }
+  // Capture module/import resource failures too; these errors often have no e.message.
   window.addEventListener('error',function(e){
+    const target=e&&e.target;
+    if(target&&target!==window&&target.tagName){
+      const resource=target.src||target.href||target.tagName;
+      showBootError('بارگذاری فایل بازی ناموفق بود: '+resource);
+      return;
+    }
     if(e&&e.message) showBootError(e.message);
-  });
+  },true);
   window.addEventListener('unhandledrejection',function(e){
     const reason=e&&e.reason;
     showBootError(reason&&reason.message?reason.message:String(reason||'خطای ناشناخته'));
   });
+  // Never leave a silent splash if module startup stalls before app.js runs.
+  window.setTimeout(function(){
+    const gate=document.getElementById('onlineGate');
+    const node=document.querySelector('[data-online-message]');
+    if(gate&&!gate.classList.contains('is-hidden')&&node&&node.hidden){
+      showBootError('راه‌اندازی بازی بیش از ۲۵ ثانیه طول کشید؛ احتمالاً بارگذاری فایل‌های بازی یا پاسخ سرور متوقف شده است. صفحه را تازه‌سازی کن و اگر تکرار شد از صفحه عکس بفرست.');
+    }
+  },25000);
 })();
 </script><script type="module" src="app.js?v=boot-error-visible-20261206e"></script></body></html>
