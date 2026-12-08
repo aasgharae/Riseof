@@ -727,7 +727,7 @@ function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
     +'<button class="map-action" '+(isAlly?'disabled':'')+' onclick="openDetail(\''+t.id+'\')">🚩<br>حمله</button>'
     +'<button class="map-action" onclick="quickSpy(\''+t.id+'\')">🕵️<br>جاسوسی</button>'
     +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="openThreadByTribe(\''+t.id+'\')">✉️<br>پیام</button>'
-    +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="inviteClan(\''+t.id+'\')">🏳️<br>دعوت به قبیله</button>'
+    +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="inviteClan(\''+t.id+'\')">🏳️<br>دعوت به سندیکا</button>'
     +'<button class="map-action" onclick="openTargetProfile(\''+t.id+'\')">👤<br>پروفایل</button></div>'
     +'<div class="q" style="justify-content:center;margin-top:10px">'+(isAlly?'این قلعه متعلق به هم‌سندیکایی توست؛ حمله غیرفعال است':!isPlayer?'اطلاعات این قبیله و جنگجویانش را مشاهده کن':'یک عملیات انتخاب کن')+'</div>';}
 window.quickSpy=(id)=>{const t=getTarget(id);if(!t)return;spyN=Math.max(spyN,10);doSpy(id);};
