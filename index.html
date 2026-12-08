@@ -51,9 +51,8 @@
   window.addEventListener('error',function(e){
     const target=e&&e.target;
     if(target&&target!==window&&target.tagName){
-      const resource=target.src||target.href||target.tagName;
-      showBootError('بارگذاری فایل بازی ناموفق بود: '+resource);
-      return;
+      const resource=target.src||target.href;
+      if(resource){showBootError('بارگذاری فایل بازی ناموفق بود: '+resource);return;}
     }
     if(e&&e.message) showBootError(e.message);
   },true);
@@ -70,4 +69,10 @@
     }
   },25000);
 })();
-</script><script type="module" src="app.js?v=boot-diagnostics-20261208"></script></body></html>
+</script><script type="module">
+  import('./app.js?v=boot-diagnostics-20261208-dynamic-import').catch(function(error){
+    const detail=error&&error.message?error.message:String(error||'خطای ناشناخته');
+    showBootError('بارگذاری ماژول بازی یا یکی از فایل‌های وابسته ناموفق بود: '+detail);
+    console.error('RISE V2 module bootstrap failed:',error);
+  });
+</script></body></html>
