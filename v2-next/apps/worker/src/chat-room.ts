@@ -52,6 +52,10 @@ export class ChatRoom {
 
     const pending = await this.state.storage.list<ChatMessage>({ prefix: "archive:" });
     for (const [key, message] of pending) {
+      if (!message || message.expiresAt <= Date.now()) {
+        await this.state.storage.delete(key);
+        continue;
+      }
       try {
         const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
           method: "POST",
@@ -62,10 +66,14 @@ export class ChatRoom {
           })
         });
         const result = await response.json() as { ok?: boolean };
-        if (!response.ok || result.ok !== true) break;
+        if (!response.ok || result.ok !== true) {
+          await this.state.storage.setAlarm(Date.now() + 60_000);
+          break;
+        }
         await this.state.storage.delete(key);
       } catch {
-        // Keep the durable queue entry; the next request or alarm retries it.
+        // Keep the durable queue entry and retry it shortly.
+        await this.state.storage.setAlarm(Date.now() + 60_000);
         break;
       }
     }
@@ -119,9 +127,9 @@ export class ChatRoom {
       await this.state.storage.put("message:" + String(now).padStart(13, "0") + ":" + message.id, message);
       if (this.env.TELEGRAM_CHAT_ARCHIVE_ID?.trim() && this.env.BOT_TOKEN) {
         await this.state.storage.put("archive:" + String(now).padStart(13, "0") + ":" + message.id, message);
-        await this.flushArchiveQueue();
       }
       await this.prune(now);
+      await this.flushArchiveQueue();
       const { expiresAt: _expiresAt, ...publicMessage } = message;
       return Response.json({ message: publicMessage }, { status: 201 });
     }
