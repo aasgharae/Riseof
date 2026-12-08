@@ -735,7 +735,7 @@ window.openThreadByTribe=(id)=>{const t=getTarget(id);
   if(t&&t.playerId){msgsPeer=t.playerId;msgsTab='thread';markRead(S,t.playerId);openSheet('msgs');}
   else toast('این قبیله NPC است و پیام خصوصی ندارد');};
 window.inviteClan=async(id)=>{const t=getTarget(id);if(!t?.playerId)return toast('قبایل NPC قابل دعوت نیستند — فقط بازیکنان');
-  if(ONLINE){try{const d=window.__onlineClanData||await ONLINE.api.clans('main'),c=(d.clans||[]).find(x=>x.id===d.myClanId);if(!c)return toast('اول سندیکا تأسیس کن یا به یکی بپیوند');if(c.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(c.member_count>=CLAN_MAX_CASTLES)return toast('ظرفیت ۷ نفره سندیکا پر است');await ONLINE.api.clanAction(c.id,'invite',{playerId:t.playerId});toast('🏳 '+t.name+' به قبیله اضافه شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('دعوت ناموفق بود: '+e.message);}return;}
+  if(ONLINE){try{const d=window.__onlineClanData||await ONLINE.api.clans('main'),c=(d.clans||[]).find(x=>x.id===d.myClanId);if(!c)return toast('اول سندیکا تأسیس کن یا به یکی بپیوند');if(c.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(c.member_count>=CLAN_MAX_CASTLES)return toast('ظرفیت ۷ نفره سندیکا پر است');await ONLINE.api.clanAction(c.id,'invite',{playerId:t.playerId});toast('🏳 '+t.name+' به سندیکا اضافه شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('دعوت ناموفق بود: '+e.message);}return;}
   const c=myClan(S);if(!c)return toast('اول سندیکا تأسیس کن یا به یکی بپیوند (منوی 🏳️)');if(c.owner!=='me')return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(castleCount(S,c)>=CLAN_MAX_CASTLES)return toast('ظرفیت ۷ نفره سندیکا پر است');if(joinClan(S,c.id,t.playerId)){toast('🏳 '+t.name+' به قبیله پیوست');renderSheet();}};
 
 // ---------- قبیله ----------
@@ -754,7 +754,7 @@ async function renderOnlineClan(){
   const seq=++onlineClanRenderSeq;
   const B=$('sheetBody');
   if(!B||cur!=='clan'||$('sheet').hidden)return;
-  B.innerHTML='<div class="card">در حال دریافت قبیله‌های جهان…</div>';
+  B.innerHTML='<div class="card">در حال دریافت سندیکاهای جهان…</div>';
   try{
     const data=await waitOnlineSocial(ONLINE.api.clans('main'));
     if(seq!==onlineClanRenderSeq||cur!=='clan'||$('sheet').hidden)return;
@@ -763,10 +763,10 @@ async function renderOnlineClan(){
     let h='';
     if(!mine){
       h+='<div class="card hero"><div class="bhead">🏳 <b>تأسیس سندیکا</b><span class="lvl">رایگان</span></div><div class="q">حداکثر ۷ عضو، با احتساب بنیان‌گذار • پیمان همکاری و چت اختصاصی</div><div class="row"><input id="onlineClanName" class="sinput" maxlength="24" placeholder="نام سندیکا"><button id="onlineClanCreateBtn" class="btn" onclick="onlineClanCreate()">تأسیس</button></div></div>';
-      h+='<div class="bhead">🏰 قبیله‌های جهان ('+(data.clans||[]).length+')</div>';
+      h+='<div class="bhead">🏴 سندیکاهای جهان ('+(data.clans||[]).length+')</div>';
       h+=(data.clans||[]).length?(data.clans||[]).map(x=>'<div class="res"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(x.color||'#d4af37')+';border-radius:7px;padding:5px 8px">'+escSocial(x.emblem||'🏳️')+'</span><div><b>'+escSocial(x.name)+'</b><br><span style="color:var(--dim);font-size:11px">👑 '+escSocial(x.owner_name||'—')+' • '+x.member_count+'/7 عضو</span></div><div class="meta">'+(x.is_member?'<span class="chip">عضو</span>':x.member_count>=7?'<span class="chip">تکمیل</span>':'<button class="btn sm" onclick="onlineClanRequest(\''+x.id+'\')">درخواست عضویت</button>')+'</div></div>').join(''):'<div class="card">هنوز سندیکایی ساخته نشده؛ اولین سندیکا را تو تأسیس کن.</div>';
     }else{
-      h+='<div class="card hero"><div class="bhead"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(mine.color||'#d4af37')+';border-radius:8px;padding:5px 9px">'+escSocial(mine.emblem||'🏳️')+'</span><b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/7 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده سندیکا</button>'+(mine.owner_player_id===data.playerId?'<button class="btn wide ghost" onclick="onlineClanDisband()">🗑 انحلال قبیله</button>':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از قبیله</button>')+'</div>';
+      h+='<div class="card hero"><div class="bhead"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(mine.color||'#d4af37')+';border-radius:8px;padding:5px 9px">'+escSocial(mine.emblem||'🏳️')+'</span><b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/7 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده سندیکا</button>'+(mine.owner_player_id===data.playerId?'<button class="btn wide ghost" onclick="onlineClanDisband()">🗑 انحلال سندیکا</button>':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از سندیکا</button>')+'</div>';
       if(mine.owner_player_id===data.playerId){
         h+='<div class="card"><b>🎨 هویت اختصاصی سندیکا</b><div class="q">نام، نماد و رنگ پرچم برای تمام قلعه‌های اعضا روی نقشه جهان نمایش داده می‌شود.</div><label class="q">نام سندیکا</label><input id="onlineClanEditName" class="sinput" maxlength="24" value="'+escSocial(mine.name)+'"><label class="q">ایموجی پرچم</label><input id="onlineClanEditEmblem" class="sinput" maxlength="8" value="'+escSocial(mine.emblem||'🏳️')+'" placeholder="مثلاً 🐉"><label class="q">رنگ پرچم</label><input id="onlineClanEditColor" type="color" value="'+escSocial(mine.color||'#d4af37')+'" style="width:100%;height:44px;border:0;background:transparent"><button class="btn wide" onclick="onlineClanCustomize()">💾 ذخیره نشان سندیکا</button></div>';
       }
@@ -782,20 +782,20 @@ async function renderOnlineClan(){
       B.innerHTML='<div class="card">خطا در دریافت سندیکاها: '+escSocial(e.message)+'</div>';
   }
 }
-window.onlineClanCreate=async()=>{if(window.__onlineClanCreating)return;const input=$('onlineClanName'),btn=$('onlineClanCreateBtn'),name=input?.value.trim();if(!name)return toast('نام قبیله را وارد کن');const body=$('sheetBody'),card=$('sheetCard'),bodyTop=body?.scrollTop||0,cardTop=card?.scrollTop||0;window.__onlineClanCreating=true;if(btn){btn.disabled=true;btn.textContent='در حال ساخت…';}input?.blur();try{await ONLINE.api.createClan(name);toast('سندیکا تأسیس شد');await renderOnlineClan();refreshOnlineMap();}catch(e){if(String(e.message).includes('already_in_clan')){toast('عضویت قبلی سندیکا بازیابی شد');await renderOnlineClan();refreshOnlineMap();}else{toast('خطا: '+e.message+(e.stage?' • مرحله: '+e.stage:''));}}finally{window.__onlineClanCreating=false;const nextBtn=$('onlineClanCreateBtn');if(nextBtn){nextBtn.disabled=false;nextBtn.textContent='تأسیس';}requestAnimationFrame(()=>{if(body)body.scrollTop=bodyTop;if(card)card.scrollTop=cardTop;});}};
+window.onlineClanCreate=async()=>{if(window.__onlineClanCreating)return;const input=$('onlineClanName'),btn=$('onlineClanCreateBtn'),name=input?.value.trim();if(!name)return toast('نام سندیکا را وارد کن');const body=$('sheetBody'),card=$('sheetCard'),bodyTop=body?.scrollTop||0,cardTop=card?.scrollTop||0;window.__onlineClanCreating=true;if(btn){btn.disabled=true;btn.textContent='در حال ساخت…';}input?.blur();try{await ONLINE.api.createClan(name);toast('سندیکا تأسیس شد');await renderOnlineClan();refreshOnlineMap();}catch(e){if(String(e.message).includes('already_in_clan')){toast('عضویت قبلی سندیکا بازیابی شد');await renderOnlineClan();refreshOnlineMap();}else{toast('خطا: '+e.message+(e.stage?' • مرحله: '+e.stage:''));}}finally{window.__onlineClanCreating=false;const nextBtn=$('onlineClanCreateBtn');if(nextBtn){nextBtn.disabled=false;nextBtn.textContent='تأسیس';}requestAnimationFrame(()=>{if(body)body.scrollTop=bodyTop;if(card)card.scrollTop=cardTop;});}};
 window.onlineClanCustomize=async()=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m||m.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند نشان سندیکا را تغییر دهد');const name=$('onlineClanEditName')?.value.trim(),emblem=$('onlineClanEditEmblem')?.value.trim(),color=$('onlineClanEditColor')?.value;if(!name||!emblem||!color)return toast('نام، نماد و رنگ را کامل کن');try{await ONLINE.api.clanAction(m.id,'customize',{name,emblem,color});toast('🎨 نشان سندیکا ذخیره شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('ذخیره نشان ناموفق بود: '+e.message);}};
 window.onlineClanRequest=async id=>{try{await ONLINE.api.clanAction(id,'request');toast('درخواست عضویت ثبت شد');renderOnlineClan();}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanReview=async(id,action)=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m)return;try{await ONLINE.api.clanAction(m.id,action,{requestId:id});renderOnlineClan();toast(action==='approve'?'عضویت تأیید شد':'درخواست رد شد');}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanLeave=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('از سندیکا خارج می‌شوی؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'leave');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanKick=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('این بازیکن از قبیله اخراج شود؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'kick',{playerId});renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
-window.onlineClanTransfer=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('رهبری سندیکا به این عضو منتقل شود؟ پس از انتقال، دیگر مالک نخواهی بود.'))return;try{await ONLINE.api.clanAction(d.myClanId,'transfer',{playerId});toast('مالکیت قبیله منتقل شد');await renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanTransfer=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('رهبری سندیکا به این عضو منتقل شود؟ پس از انتقال، دیگر مالک نخواهی بود.'))return;try{await ONLINE.api.clanAction(d.myClanId,'transfer',{playerId});toast('رهبری سندیکا منتقل شد');await renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanDisband=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('سندیکا و عضویت همه اعضا حذف شود؟ این کار برگشت‌پذیر نیست.'))return;try{await ONLINE.api.clanAction(d.myClanId,'disband');toast('سندیکا منحل شد');await renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
 function renderClan(){if(ONLINE){renderOnlineClan();return;}const B=$('sheetBody');const c=myClan(S);
   let h='';
   if(!c){
     h+='<div class="card hero"><div class="bhead">🏳 <b>تأسیس سندیکا</b><span class="lvl">رایگان</span></div>'
-      +'<div class="q">• هر قبیله حداکثر ۱۵ قلعه دارد<br>• اعضای قبیله متحدند و حمله به هم ممنوع<br>• چت گروهی مخصوص قبیله داری</div>'
-      +'<div class="row"><input id="clanName" class="sinput" style="flex:1" placeholder="نام قبیله…" maxlength="20"><button class="btn" onclick="doCreateClan()">🏳 تأسیس</button></div></div>';
+      +'<div class="q">• هر سندیکا حداکثر ۷ عضو دارد، با احتساب بنیان‌گذار<br>• اعضای سندیکا متحدند و حمله به هم ممنوع است<br>• گفتگوی اختصاصی سندیکا</div>'
+      +'<div class="row"><input id="clanName" class="sinput" style="flex:1" placeholder="نام سندیکا…" maxlength="20"><button class="btn" onclick="doCreateClan()">🏳 تأسیس</button></div></div>';
     const open=S.clans.filter(x=>x.members.length<CLAN_MAX_CASTLES&&x.owner!=='me');
     if(open.length)h+='<div class="q"><b>سندیکاهای موجود</b></div>'+open.map(x=>'<div class="res"><div><b>'+x.name+'</b><br><span style="color:var(--dim);font-size:11.5px">'+x.members.length+'/'+CLAN_MAX_CASTLES+' عضو</span></div><div class="meta"><button class="btn sm" onclick="doJoinClan(\''+x.id+'\')">درخواست عضویت</button></div></div>').join('');
     B.innerHTML=h;return;}
@@ -811,9 +811,9 @@ function renderClan(){if(ONLINE){renderOnlineClan();return;}const B=$('sheetBody
   h+='<div class="q"><b>اعضا (همه با هم متحدند)</b></div>';
   h+=members.map(p=>'<div class="res"><span class="fdot" style="background:'+p.color+'"></span><div><b>'+p.name+'</b>'+(p.id===c.owner?' 👑':'')+'<br><span style="color:var(--dim);font-size:11.5px">⚔'+fmt(p.power||0)+'</span></div>'
     +(c.owner==='me'&&p.id!=='me'?'<div class="meta"><button class="btn sm ghost" onclick="doKickClan(\''+p.id+'\')">اخراج</button></div>':'')+'</div>').join('');
-  h+='<button '+(!ONLINE?.snapshot?.resourceAuthority?'disabled ':'')+'class="btn wide ghost" onclick="doLeaveClan()">🚪 خروج از قبیله</button>';
+  h+='<button '+(!ONLINE?.snapshot?.resourceAuthority?'disabled ':'')+'class="btn wide ghost" onclick="doLeaveClan()">🚪 خروج از سندیکا</button>';
   B.innerHTML=h;}
-window.doCreateClan=()=>{const n=$('clanName')?.value.trim();if(!n)return toast('نام قبیله را بنویس');
+window.doCreateClan=()=>{const n=$('clanName')?.value.trim();if(!n)return toast('نام سندیکا را بنویس');
   if(createClan(S,n)){updTop();renderSheet();toast('🏳 سندیکای «'+n+'» تأسیس شد!');}};
 window.doJoinClan=id=>{const r=requestClan(S,id,'me');if(!r.ok)return toast(r.msg);renderSheet();toast('درخواست عضویت برای مدیر قبیله ارسال شد');};
 window.approveClanJoin=id=>{const r=approveClanRequest(S,id,'me');if(!r.ok)return toast(r.msg);updTop();renderSheet();toast('درخواست عضویت تأیید شد');};
@@ -987,7 +987,7 @@ function renderReportDetail(e){const d=e.d||{};
   return h;}
 // ---------- چت گروهی قبیله ----------
 async function renderOnlineClanChat(){
-  const input=$('clanChatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length;const wasFocused=input===document.activeElement;const B=$('sheetBody');B.innerHTML='<div class="card">در حال بارگذاری گفتگوی قبیله…</div>';
+  const input=$('clanChatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length;const wasFocused=input===document.activeElement;const B=$('sheetBody');B.innerHTML='<div class="card">در حال بارگذاری گفتگوی سندیکا…</div>';
   try{
     const d=await waitOnlineSocial(ONLINE.api.clans('main'));if(!d.myClanId){B.innerHTML='<div class="card">ابتدا عضو یک سندیکا شو.</div>';return;}
     window.__onlineClanData=d;const mine=(d.clans||[]).find(x=>x.id===d.myClanId);
@@ -998,7 +998,7 @@ async function renderOnlineClanChat(){
   }catch(e){B.innerHTML='<div class="card">خطا در چت قبیله: '+escSocial(e.message)+'</div>';}
 }
 function renderClanChat(){if(ONLINE){renderOnlineClanChat();return;}const B=$('sheetBody');const c=myClan(S);
-  if(!c){B.innerHTML='<div class="card">برای استفاده از گفتگوی قبیله ابتدا عضو یک سندیکا شو.</div>';return;}
+  if(!c){B.innerHTML='<div class="card">برای استفاده از گفتگوی سندیکا ابتدا عضو یک سندیکا شو.</div>';return;}
   const L=clanChatOf(S,c.id);
   let h='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به سندیکا</button><div class="chatwrap"><div class="chatlog">'
     +(L.length?L.map(m=>'<div class="msg'+(m.me?' me':'')+'">'+(m.me?'':'<div class="who">'+m.from+'</div>')+m.text+'<div class="who time">'+new Date(m.t).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join('')
@@ -1676,7 +1676,7 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   el.innerHTML=head('⚔'+fmt(r.atk)+' در برابر '+fmt(r.def)+' '+(cnt>cap?'⚠️ بیش از ظرفیت':ok?'✅ شانس پیروزی':'⚠️ کافی نیست'),ok?'var(--green)':'var(--red)')
    +'<div class="q">🎯 ضریب تقابل: شما ×'+r.atkMul.toFixed(2)+' • دشمن ×'+r.defMul.toFixed(2)+' • 📉 تلفات تخمینی: '+Math.round(r.aLoss*100)+'٪ • '+en+'</div>';}
 function openSheet(k){cur=k;if(k==='mapmenu')mapMenuTarget=mapMenuTarget;msgsPeer=msgsPeer;$('sheet').hidden=false;
-  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'سندیکا',clanchat:'گفتگوی قبیله',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',settings:'⚙️ تنظیمات بازی',admin:'🛡 پنل مدیریت',help:'📖 راهنمای بازی'}[k]||'';
+  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'سندیکا',clanchat:'گفتگوی سندیکا',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',settings:'⚙️ تنظیمات بازی',admin:'🛡 پنل مدیریت',help:'📖 راهنمای بازی'}[k]||'';
   renderSheet();}
 function closeDrawer(){const d=$('sideDrawer');if(d)d.hidden=true;}
 function openDrawer(){const d=$('sideDrawer');if(d)d.hidden=false;}
