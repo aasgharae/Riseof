@@ -48,6 +48,37 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client
 
+      - name: Apply the V2 foundation only to a genuinely empty preview database
+        env:
+          DATABASE_URL: ${{ secrets.V2_PREVIEW_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          has_accounts="$(psql "$DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.accounts') IS NOT NULL")"
+          if [ "$has_accounts" = "f" ]; then
+            echo "Empty database detected; applying V2 foundation and world bootstrap."
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0001_foundation.sql
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0002_world_bootstrap.sql
+          else
+            echo "Existing database detected; verifying it is a V2 database before any further migrations."
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $baseline$
+          BEGIN
+            IF to_regclass('public.accounts') IS NULL
+              OR to_regclass('public.season_memberships') IS NULL
+              OR to_regclass('public.marches') IS NULL
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='owner_membership_id')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='target_membership_id')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='troop_manifest')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='origin_x')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='target_x')
+            THEN
+              RAISE EXCEPTION 'v2_preview_database_baseline_mismatch: V2 foundation is missing or legacy tables are present; point V2_PREVIEW_DATABASE_URL to a fresh, isolated Neon database. No legacy table will be dropped or rewritten automatically.';
+            END IF;
+          END
+          $baseline$;
+          SQL
+          fi
+
       - name: Apply the complete V2 game-engine migration chain to the isolated preview database
         env:
           DATABASE_URL: ${{ secrets.V2_PREVIEW_DATABASE_URL }}
