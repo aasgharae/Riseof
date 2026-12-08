@@ -9,7 +9,21 @@ export function createRiseV2Api(baseUrl) {
     const headers = new Headers(options.headers || {});
     if (options.body) headers.set("content-type", "application/json");
     if (token) headers.set("authorization", "Bearer " + token);
-    const response = await fetch(base + path, { ...options, headers, cache: "no-store" });
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    let response;
+    try {
+      response = await fetch(base + path, {
+        ...options, headers, cache: "no-store", signal: controller.signal
+      });
+    } catch (error) {
+      if (error?.name === "AbortError") {
+        throw new Error("پاسخ سرور در مهلت ۲۰ ثانیه نرسید (" + path + "). اتصال اینترنت یا API نسخهٔ پیش‌نمایش را بررسی کن.");
+      }
+      throw new Error("ارتباط با سرور برقرار نشد (" + path + "): " + (error?.message || "خطای شبکه"));
+    } finally {
+      clearTimeout(timeout);
+    }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = payload && typeof payload === "object" && "error" in payload
