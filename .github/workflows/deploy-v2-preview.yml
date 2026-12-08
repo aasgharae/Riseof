@@ -72,12 +72,46 @@ jobs:
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT
-            to_regprocedure('public.settle_member_resources(uuid)') IS NOT NULL AS resource_settlement_ready,
-            to_regprocedure('public.grant_seasonal_commander_tokens(uuid,integer)') IS NOT NULL AS commander_progression_ready,
-            to_regprocedure('public.settle_due_queues(uuid,integer)') IS NOT NULL AS queue_settlement_ready,
-            to_regclass('public.pirate_invasions') IS NOT NULL AS pirate_event_schema_ready,
-            to_regclass('public.account_streak_rewards') IS NOT NULL AS streak_schema_ready"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $schema_check$
+          BEGIN
+            IF to_regprocedure('public.settle_member_resources(uuid)') IS NULL
+              OR to_regprocedure('public.grant_seasonal_commander_tokens(uuid,integer)') IS NULL
+              OR to_regprocedure('public.settle_due_queues(uuid,integer)') IS NULL
+              OR to_regprocedure('public.dispatch_march(uuid,uuid,uuid,jsonb,text,text)') IS NULL
+              OR to_regprocedure('public.perform_seasonal_scout(uuid,uuid,uuid,integer,text)') IS NULL
+              OR to_regprocedure('public.claim_daily_streak(uuid)') IS NULL
+              OR to_regprocedure('public.ensure_pirate_invasion(uuid)') IS NULL
+              OR to_regprocedure('public.finalize_due_pirate_invasions(integer)') IS NULL
+              OR to_regclass('public.clans') IS NULL
+              OR to_regclass('public.clan_members') IS NULL
+              OR to_regclass('public.clan_requests') IS NULL
+              OR to_regclass('public.seasonal_player_state') IS NULL
+              OR to_regclass('public.seasonal_energy') IS NULL
+              OR to_regclass('public.scout_reports') IS NULL
+              OR to_regclass('public.pirate_invasions') IS NULL
+              OR to_regclass('public.pirate_attack_marches') IS NULL
+              OR to_regclass('public.pirate_battle_reports') IS NULL
+              OR to_regclass('public.pirate_player_scores') IS NULL
+              OR to_regclass('public.pirate_clan_scores') IS NULL
+              OR to_regclass('public.pirate_event_winners') IS NULL
+              OR to_regclass('public.account_streaks') IS NULL
+              OR to_regclass('public.account_streak_claims') IS NULL
+              OR to_regclass('public.account_streak_rewards') IS NULL
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='is_npc')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='accounts' AND column_name='is_banned')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='seasonal_profiles' AND column_name='commander_tokens')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='commander_catalog' AND column_name='energy_bonus')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='seasonal_resources' AND column_name='food_remainder')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marches' AND column_name='battle_report_id')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='loot')
+            THEN
+              RAISE EXCEPTION 'v2_preview_schema_contract_failed';
+            END IF;
+          END
+          $schema_check$;
+          SELECT 'V2 preview migration chain and schema contract verified' AS result;
+          SQL
 
       - name: Install V2 dependencies and verify
         working-directory: v2-next
