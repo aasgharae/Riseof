@@ -68,6 +68,7 @@ export default {
     })());
   },
   async fetch(request: Request, env: Env): Promise<Response> {
+    try {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     if (request.method === "GET" && url.pathname === "/health") {
@@ -1062,5 +1063,10 @@ export default {
 
     if (request.method === "GET" && env.ASSETS) return env.ASSETS.fetch(request);
     return json({ error: "not_found" }, 404);
+    } catch (error) {
+      const traceId = crypto.randomUUID();
+      console.error("RISE V2 request failed", { traceId, path: new URL(request.url).pathname, error });
+      return json({ error: "server_internal_error", traceId }, 500);
+    }
   }
 };
