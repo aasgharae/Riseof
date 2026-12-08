@@ -53,7 +53,14 @@ jobs:
           DATABASE_URL: ${{ secrets.V2_PREVIEW_DATABASE_URL }}
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0017_account_daily_streak.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0018_membership_map_coordinates.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0020_account_wallet_gold_compat.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0021_troop_catalog_compat.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0022_npc_capture_owner_compat.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0023_npc_garrison_compat.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0024_preview_gameplay_compat.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0019_coordinate_aware_season_join.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0025_land_safe_map_spawns.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
@@ -61,8 +68,12 @@ jobs:
               OR to_regclass('public.account_streak_claims') IS NULL
               OR to_regclass('public.account_streak_rewards') IS NULL
               OR to_regclass('public.seasonal_buildings') IS NULL
+              OR to_regclass('public.map_spawn_cells') IS NULL
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='x')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='y')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='attacker_membership_id')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='defender_membership_id')
+              OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='battle_reports' AND column_name='report')
             THEN
               RAISE EXCEPTION 'preview_gameplay_schema_contract_failed';
             END IF;
