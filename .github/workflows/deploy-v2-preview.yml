@@ -102,9 +102,10 @@ jobs:
 
       - name: Verify the preview web app is published
         run: |
-          page="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS https://unified-v2-canvas.rise-v2-preview-web.pages.dev/)"
+          page="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS https://rise-v2-preview-web.pages.dev/)"
           echo "$page" | grep -q 'RISE_V2_API_BASE'
-          echo "Preview frontend is reachable."
+          curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -o /dev/null "https://rise-v2-preview-web.pages.dev/app.js?v=preview-publish-check"
+          echo "Preview frontend and app.js are reachable."
 
       - name: Add the V2 entry button to the test bot only
         env:
@@ -112,7 +113,7 @@ jobs:
         run: |
           test -n "$BOT_TOKEN"
           response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
-            --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE V2","web_app":{"url":"https://unified-v2-canvas.rise-v2-preview-web.pages.dev/"}}')"
+            --data-urlencode 'menu_button={"type":"web_app","text":"ورود به RISE V2","web_app":{"url":"https://rise-v2-preview-web.pages.dev/"}}')"
           echo "$response" | grep -q '"ok":true'
           echo "V2 entry menu button configured on the test bot."
 
