@@ -1682,6 +1682,7 @@ attachClassicNavigation({
   closeDrawer,
   openSheet,
   openOwnProfile:()=>window.openOwnProfile(),
+  openAdmin:()=>window.__admin?.open?.(),
   setQuestTab:()=>{qTab='ach';}
 });
 $('sheetClose').onclick=()=>$('sheet').hidden=true;
