@@ -65,6 +65,7 @@ export default {
       await sql`SELECT ensure_pirate_invasion(id) FROM seasons WHERE status='active'`;
       await sql`SELECT settle_due_pirate_attacks(500)`;
       await sql`SELECT finalize_due_pirate_invasions(500)`;
+      await sql`SELECT rollover_due_seasons(10)`;
     })());
   },
   async fetch(request: Request, env: Env): Promise<Response> {
