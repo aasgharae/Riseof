@@ -804,7 +804,8 @@ export default {
           JOIN season_memberships owner ON owner.id=m.owner_membership_id
           LEFT JOIN season_memberships target ON target.id=m.target_membership_id
           LEFT JOIN npc_settlements npc ON npc.id=m.target_npc_id
-          WHERE m.owner_membership_id=${membershipId}::uuid OR m.target_membership_id=${membershipId}::uuid
+          WHERE m.status IN ('marching','returning')
+            AND (m.owner_membership_id=${membershipId}::uuid OR m.target_membership_id=${membershipId}::uuid)
           ORDER BY m.created_at DESC LIMIT 100`;
         return json({ marches: rows });
       }
