@@ -47,6 +47,7 @@
     const gate=document.getElementById('onlineGate');
     if(gate)gate.classList.add('has-error');
   }
+  window.showBootError=showBootError;
   // Capture module/import resource failures too; these errors often have no e.message.
   window.addEventListener('error',function(e){
     const target=e&&e.target;
