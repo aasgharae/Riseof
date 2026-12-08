@@ -75,8 +75,20 @@ export default {
     if (request.method === "GET" && url.pathname === "/health") {
       if (!env.DATABASE_URL) return json({ ok: false, service: "rise-v2-unified", error: "database_not_configured" }, 503);
       try {
-        await neon(env.DATABASE_URL)`SELECT 1`;
-        return json({ ok: true, service: "rise-v2-unified", environment: env.APP_ENV, database: "connected" });
+        const checks = await neon(env.DATABASE_URL)`
+          SELECT
+            to_regclass('public.accounts') IS NOT NULL AS accounts,
+            to_regclass('public.season_memberships') IS NOT NULL AS memberships,
+            to_regclass('public.map_spawn_cells') IS NOT NULL AS spawn_cells,
+            to_regclass('public.pirate_clan_roster') IS NOT NULL AS pirate_roster,
+            to_regprocedure('public.rollover_due_seasons(integer)') IS NOT NULL AS season_rollover,
+            to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot
+        `;
+        const schema = checks[0];
+        if (!schema || Object.values(schema).some(value => value !== true)) {
+          return json({ ok: false, service: "rise-v2-unified", error: "database_schema_incomplete", schema }, 503);
+        }
+        return json({ ok: true, service: "rise-v2-unified", environment: env.APP_ENV, database: "connected", schema: "ready" });
       } catch {
         return json({ ok: false, service: "rise-v2-unified", error: "database_unavailable" }, 503);
       }
