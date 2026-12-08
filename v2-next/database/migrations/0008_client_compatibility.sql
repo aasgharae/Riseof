@@ -5,6 +5,10 @@ BEGIN;
 ALTER TABLE season_memberships
   ADD COLUMN IF NOT EXISTS is_npc boolean NOT NULL DEFAULT false;
 
+-- Preserve compatibility with accounts created before the ban flag existed.
+ALTER TABLE accounts
+  ADD COLUMN IF NOT EXISTS is_banned boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS seasonal_player_state (
   membership_id uuid PRIMARY KEY REFERENCES season_memberships(id) ON DELETE CASCADE,
   data jsonb NOT NULL DEFAULT '{}'::jsonb CHECK (jsonb_typeof(data)='object'),
