@@ -69,7 +69,8 @@ jobs:
             v2-next/database/migrations/0015_building_production_boundary.sql \
             v2-next/database/migrations/0016_pirate_invasion.sql \
             v2-next/database/migrations/0017_account_daily_streak.sql \
-            v2-next/database/migrations/0018_membership_map_coordinates.sql; do
+            v2-next/database/migrations/0018_membership_map_coordinates.sql \\
+            v2-next/database/migrations/0019_coordinate_aware_season_join.sql; do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
