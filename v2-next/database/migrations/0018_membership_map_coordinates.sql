@@ -15,14 +15,10 @@ WITH missing AS (
 ),
 available_cells AS (
   SELECT s.id AS season_id,
-         3 + ((cell.n - 1) % GREATEST(w.map_width - 6, 1)) AS x,
-         3 + ((cell.n - 1) / GREATEST(w.map_width - 6, 1)) AS y
+         3 + ((cell.n - 1) % 794) AS x,
+         3 + ((cell.n - 1) / 794) AS y
   FROM seasons s
-  JOIN worlds w ON w.id = s.world_id
-  CROSS JOIN LATERAL generate_series(
-    1,
-    GREATEST(w.map_width - 6, 1) * GREATEST(w.map_height - 6, 1)
-  ) AS cell(n)
+  CROSS JOIN LATERAL generate_series(1, 794 * 554) AS cell(n)
   WHERE NOT EXISTS (
     SELECT 1 FROM npc_settlements npc
     WHERE npc.season_id = s.id
@@ -48,6 +44,14 @@ FROM missing m
 JOIN ranked_cells cells
   ON cells.season_id = m.season_id AND cells.rn = m.rn
 WHERE sm.id = m.id;
+
+DO $check_coordinates$
+BEGIN
+  IF EXISTS (SELECT 1 FROM season_memberships WHERE x IS NULL OR y IS NULL) THEN
+    RAISE EXCEPTION 'v2_map_coordinate_backfill_exhausted';
+  END IF;
+END
+$check_coordinates$;
 
 ALTER TABLE season_memberships
   ALTER COLUMN x SET NOT NULL,
