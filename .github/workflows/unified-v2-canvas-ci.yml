@@ -12,6 +12,8 @@ on:
       - "js/**"
       - "tests/**"
       - ".github/workflows/unified-v2-canvas-ci.yml"
+      - ".github/workflows/deploy-v2-production.yml"
+      - "v2-next/wrangler.production.toml"
   pull_request:
     branches: [classic-canvas-high-detail, classic-gameplay-integration]
     paths:
@@ -49,6 +51,8 @@ jobs:
       - name: Install dependencies
         working-directory: v2-next
         run: npm install
+      - name: Validate production deployment workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-v2-production.yml"); puts "Production workflow YAML parses."'
       - name: Check migration runner shell syntax
         run: bash -n v2-next/scripts/migrate-database.sh
       - name: Check integrated browser JavaScript syntax
