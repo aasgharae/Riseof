@@ -18,7 +18,7 @@ jobs:
       - name: Checkout V2 release branch only
         uses: actions/checkout@v4
         with:
-          ref: fix/v2-release-hardening
+          ref: unified-v2-canvas
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
