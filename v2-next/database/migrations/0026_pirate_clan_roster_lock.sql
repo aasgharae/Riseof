@@ -95,11 +95,11 @@ BEGIN
   UPDATE pirate_invasions pi SET
     status=CASE
       WHEN pi.status='settled' THEN 'settled'
-      WHEN now()>=pi.retreats_at THEN 'retreated'
-      WHEN now()>=pi.arrives_at THEN 'active'
+      WHEN clock_timestamp()>=pi.retreats_at THEN 'retreated'
+      WHEN clock_timestamp()>=pi.arrives_at THEN 'active'
       ELSE 'scheduled'
     END,
-    retreated_at=CASE WHEN now()>=pi.retreats_at THEN COALESCE(pi.retreated_at,pi.retreats_at) ELSE pi.retreated_at END
+    retreated_at=CASE WHEN clock_timestamp()>=pi.retreats_at THEN COALESCE(pi.retreated_at,pi.retreats_at) ELSE pi.retreated_at END
   WHERE pi.season_id=p_season_id;
 
   PERFORM snapshot_pirate_clan_roster(p_season_id);
