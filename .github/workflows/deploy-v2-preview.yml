@@ -74,7 +74,9 @@ jobs:
             v2-next/database/migrations/0020_account_wallet_gold_compat.sql \
             v2-next/database/migrations/0021_troop_catalog_compat.sql \
             v2-next/database/migrations/0022_npc_capture_owner_compat.sql \
-            v2-next/database/migrations/0023_npc_garrison_compat.sql \\\n            v2-next/database/migrations/0024_preview_gameplay_compat.sql; do
+            v2-next/database/migrations/0023_npc_garrison_compat.sql \
+            v2-next/database/migrations/0024_preview_gameplay_compat.sql \
+            v2-next/database/migrations/0025_land_safe_map_spawns.sql; do
             echo "Applying $migration"
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
@@ -105,6 +107,11 @@ jobs:
               OR to_regclass('public.account_streaks') IS NULL
               OR to_regclass('public.account_streak_claims') IS NULL
               OR to_regclass('public.account_streak_rewards') IS NULL
+              OR to_regclass('public.seasonal_buildings') IS NULL
+              OR to_regclass('public.map_spawn_cells') IS NULL
+              OR to_regprocedure('public.queue_building_upgrade(uuid,text,text)') IS NULL
+              OR to_regprocedure('public.join_active_season(uuid,text)') IS NULL
+              OR (SELECT count(*) FROM public.map_spawn_cells) < 1100
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='is_npc')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='x')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='season_memberships' AND column_name='y')
@@ -122,6 +129,23 @@ jobs:
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='loot')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='garrison')
               OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='npc_settlements' AND column_name='captured_by')
+              OR EXISTS (
+                SELECT 1 FROM public.season_memberships sm
+                LEFT JOIN public.map_spawn_cells c ON c.x=sm.x AND c.y=sm.y
+                WHERE sm.is_npc=false AND c.slot IS NULL
+              )
+              OR EXISTS (
+                SELECT 1 FROM public.npc_settlements ns
+                LEFT JOIN public.map_spawn_cells c ON c.x=ns.x AND c.y=ns.y
+                WHERE c.slot IS NULL
+              )
+              OR EXISTS (
+                SELECT 1 FROM public.season_memberships sm
+                CROSS JOIN public.building_catalog bc
+                LEFT JOIN public.seasonal_buildings sb
+                  ON sb.membership_id=sm.id AND sb.building_code=bc.code
+                WHERE sm.is_npc=false AND bc.enabled=true AND sb.membership_id IS NULL
+              )
             THEN
               RAISE EXCEPTION 'v2_preview_schema_contract_failed';
             END IF;
