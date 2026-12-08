@@ -40,14 +40,21 @@ CREATE OR REPLACE FUNCTION review_season_clan_request(
 DECLARE
   v_request clan_requests%ROWTYPE;
   v_leader uuid;
+  v_clan uuid;
 BEGIN
+  -- Lock the clan first, matching request/invite lock order and avoiding deadlocks.
+  SELECT clan_id INTO v_clan
+  FROM clan_requests
+  WHERE id=p_request AND status='pending';
+  IF v_clan IS NULL THEN RAISE EXCEPTION 'clan_request_not_found'; END IF;
+  SELECT leader_membership_id INTO v_leader
+  FROM clans WHERE id=v_clan FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'clan_not_found'; END IF;
   SELECT * INTO v_request
   FROM clan_requests
   WHERE id=p_request AND status='pending'
   FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'clan_request_not_found'; END IF;
-  SELECT leader_membership_id INTO v_leader
-  FROM clans WHERE id=v_request.clan_id FOR UPDATE;
   IF v_leader IS DISTINCT FROM p_actor THEN RAISE EXCEPTION 'clan_owner_only'; END IF;
   IF p_approve THEN
     IF EXISTS(
