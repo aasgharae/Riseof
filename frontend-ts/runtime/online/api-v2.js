@@ -35,7 +35,7 @@ export function createRiseV2Api(baseUrl) {
       const detail = payload && typeof payload === "object" && typeof payload.debugDetail === "string"
         ? " — جزئیات پیش‌نمایش: " + payload.debugDetail
         : "";
-      throw Object.assign(new Error(message + trace + detail), { payload, status: response.status });
+      throw Object.assign(new Error(message + trace + detail), { payload, status: response.status, channelUrl: payload?.channelUrl || null });
     }
     return payload;
   }
