@@ -51,7 +51,7 @@ async function runAction(action,payload){
   }catch(error){if(B)B.insertAdjacentHTML('afterbegin','<p class="q">❌ عملیات انجام نشد: '+esc(error?.message||'خطای سرور')+'</p>');}
   finally{busy=false;}
 }
-window.__admBan=(playerId,ban)=>runAction(ban==='true'?'ban_player':'unban_player',{playerId});
+window.__admBan=(playerId,ban)=>runAction(ban?'ban_player':'unban_player',{playerId});
 window.__admGift=(playerId,resource)=>{
   const amount=Number($('adm-amount-'+playerId)?.value||0);
   if(!Number.isSafeInteger(amount)||amount<1){$('adm-amount-'+playerId)?.focus();return;}
