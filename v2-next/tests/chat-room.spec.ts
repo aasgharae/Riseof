@@ -49,7 +49,7 @@ describe("season-scoped ephemeral chat room", () => {
       body: JSON.stringify({ senderId: "m1", senderName: "A", body: "temporary" })
     }));
     expect(storage.alarm).toBe(Date.now() + 5 * 24 * 60 * 60 * 1000);
-    vi.setSystemTime(new Date("2026-12-14T12:00:01.000Z"));
+    vi.setSystemTime(new Date("2026-12-12T12:00:01.000Z"));
     const listed = await chat.fetch(new Request("https://chat.internal/messages"));
     const data = await listed.json() as { messages: unknown[] };
     expect(data.messages).toHaveLength(0);
