@@ -55,11 +55,11 @@
       const resource=target.src||target.href;
       if(resource){showBootError('بارگذاری فایل بازی ناموفق بود: '+resource);return;}
     }
-    if(e&&e.message) showBootError(e.message);
+    if(e){const detail=e.error&&e.error.stack?e.error.stack:[e.message||'خطای جاوااسکریپت',e.filename?('at '+e.filename+':'+e.lineno+':'+e.colno):''].filter(Boolean).join('\n');showBootError(detail);}
   },true);
   window.addEventListener('unhandledrejection',function(e){
     const reason=e&&e.reason;
-    showBootError(reason&&reason.message?reason.message:String(reason||'خطای ناشناخته'));
+    showBootError(reason&&reason.stack?reason.stack:(reason&&reason.message?reason.message:String(reason||'خطای ناشناخته')));
   });
   // Never leave a silent splash if module startup stalls before app.js runs.
   window.setTimeout(function(){
@@ -70,4 +70,4 @@
     }
   },25000);
 })();
-</script><script type="module" src="./app.bundle.js?v=preview-bundle-20261208"></script></body></html>
+</script><script type="module" src="./app.bundle.js?v=preview-bundle-20261208-461e997"></script></body></html>
