@@ -34,7 +34,7 @@ function render(){
     h+=players.map(p=>{
       const id=esc(p.player_id),name=esc(p.display_name||'بازیکن'),gold=Number(p.gold)||0;
       const res=p.resources||{};
-      return '<div class="admrow"><div class="trow"><b>'+name+'</b>'+(p.is_banned?'<span class="chip">⛔ مسدود</span>':'')+'<span class="tpow">🪙 '+gold.toLocaleString('en-US')+'</span></div><div class="q">شناسه تلگرام: '+esc(p.telegram_id||'—')+(p.username?' · @'+esc(p.username):'')+'</div><div class="q">🌾 '+(Number(res.food)||0).toLocaleString('en-US')+' · 🪵 '+(Number(res.wood)||0).toLocaleString('en-US')+' · 🪨 '+(Number(res.stone)||0).toLocaleString('en-US')+' · ⛓ '+(Number(res.iron)||0).toLocaleString('en-US')+'</div><div class="row"><button class="btn sm ghost" onclick="__admBan(\''+id+'\','+(p.is_banned?'false':'true')+')">'+(p.is_banned?'✅ رفع مسدودی':'⛔ مسدودکردن')+'</button><button class="btn sm gold" onclick="__admGift(\''+id+'\',\'gold\')">🎁 سکه</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'food\')">🌾 غذا</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'wood\')">🪵 چوب</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'stone\')">🪨 سنگ</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'iron\')">⛓ آهن</button></div></div>';
+      return '<div class="admrow"><div class="trow"><b>'+name+'</b>'+(p.is_banned?'<span class="chip">⛔ مسدود</span>':'')+'<span class="tpow">🪙 '+gold.toLocaleString('en-US')+'</span></div><div class="q">شناسه تلگرام: '+esc(p.telegram_id||'—')+(p.username?' · @'+esc(p.username):'')+'</div><div class="q">🌾 '+(Number(res.food)||0).toLocaleString('en-US')+' · 🪵 '+(Number(res.wood)||0).toLocaleString('en-US')+' · 🪨 '+(Number(res.stone)||0).toLocaleString('en-US')+' · ⛓ '+(Number(res.iron)||0).toLocaleString('en-US')+'</div><div class="row"><input id="adm-amount-'+id+'" class="qin" type="number" min="1" value="1000" aria-label="مقدار هدیه"><button class="btn sm ghost" onclick="__admBan(\''+id+'\','+(p.is_banned?'false':'true')+')">'+(p.is_banned?'✅ رفع مسدودی':'⛔ مسدودکردن')+'</button><button class="btn sm gold" onclick="__admGift(\''+id+'\',\'gold\')">🎁 سکه</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'food\')">🌾 غذا</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'wood\')">🪵 چوب</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'stone\')">🪨 سنگ</button><button class="btn sm ghost" onclick="__admGift(\''+id+'\',\'iron\')">⛓ آهن</button></div></div>';
     }).join('')||'<p class="q">بازیکنی برای نمایش وجود ندارد.</p>';
   }
   B.innerHTML=h;
@@ -53,7 +53,7 @@ async function runAction(action,payload){
 }
 window.__admBan=(playerId,ban)=>runAction(ban==='true'?'ban_player':'unban_player',{playerId});
 window.__admGift=(playerId,resource)=>{
-  const amount=Number(window.prompt('مقدار '+({gold:'سکه',food:'غذا',wood:'چوب',stone:'سنگ',iron:'آهن'}[resource]||resource)+' را وارد کن:',resource==='gold'?'1000':'10000'));
-  if(!Number.isSafeInteger(amount)||amount<1)return;
+  const amount=Number($('adm-amount-'+playerId)?.value||0);
+  if(!Number.isSafeInteger(amount)||amount<1){$('adm-amount-'+playerId)?.focus();return;}
   runAction(resource==='gold'?'grant_gold':'grant_resource',{playerId,resource,amount});
 };
