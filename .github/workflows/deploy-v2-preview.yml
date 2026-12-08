@@ -48,12 +48,36 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client
 
-      - name: Apply idempotent daily streak migration to isolated V2 preview database
+      - name: Apply the complete V2 game-engine migration chain to the isolated preview database
         env:
           DATABASE_URL: ${{ secrets.V2_PREVIEW_DATABASE_URL }}
         run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f v2-next/database/migrations/0017_account_daily_streak.sql
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT to_regclass('public.account_streaks') IS NOT NULL AND to_regclass('public.account_streak_claims') IS NOT NULL AND to_regclass('public.account_streak_rewards') IS NOT NULL AS streak_schema_ready"
+          set -euo pipefail
+          for migration in \
+            v2-next/database/migrations/0003_economy_and_queues.sql \
+            v2-next/database/migrations/0004_warfare.sql \
+            v2-next/database/migrations/0005_admin_commanders.sql \
+            v2-next/database/migrations/0006_gold_commands.sql \
+            v2-next/database/migrations/0007_clans.sql \
+            v2-next/database/migrations/0008_client_compatibility.sql \
+            v2-next/database/migrations/0009_commander_progression.sql \
+            v2-next/database/migrations/0010_hospital_queues.sql \
+            v2-next/database/migrations/0011_npc_loot.sql \
+            v2-next/database/migrations/0012_warfare_queue_hardening.sql \
+            v2-next/database/migrations/0013_server_scout_energy.sql \
+            v2-next/database/migrations/0014_resource_production_remainders.sql \
+            v2-next/database/migrations/0015_building_production_boundary.sql \
+            v2-next/database/migrations/0016_pirate_invasion.sql \
+            v2-next/database/migrations/0017_account_daily_streak.sql; do
+            echo "Applying $migration"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SELECT
+            to_regprocedure('public.settle_member_resources(uuid)') IS NOT NULL AS resource_settlement_ready,
+            to_regprocedure('public.grant_seasonal_commander_tokens(uuid,integer)') IS NOT NULL AS commander_progression_ready,
+            to_regprocedure('public.settle_due_queues(uuid,integer)') IS NOT NULL AS queue_settlement_ready,
+            to_regclass('public.pirate_invasions') IS NOT NULL AS pirate_event_schema_ready,
+            to_regclass('public.account_streak_rewards') IS NOT NULL AS streak_schema_ready"
 
       - name: Install V2 dependencies and verify
         working-directory: v2-next
