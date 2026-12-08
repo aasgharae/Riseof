@@ -60,7 +60,8 @@ if(ONLINE?.api?.seasonAchievements){
     S.accountAchievements=achievements;
   }).catch(()=>{});
 }
-function onlineLegacyStatePayload(state){
+function onlineLegacyStatePayload(state={}){
+  state=state&&typeof state==='object'?state:{};
   return{
     resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,camps:state.camps,
     troops:state.troops,cmd:state.cmd,wounded:state.wounded,healing:state.healing,
@@ -103,7 +104,8 @@ function hydrateOnlinePlayerState(local,remote){
     lastTickAt:Date.parse(remote.lastTickAt)||now};
   return state;
 }
-function hasPlayerProgress(state,server=false){
+function hasPlayerProgress(state={},server=false){
+  state=state&&typeof state==='object'?state:{};
   const keep=Math.max(1,...(state.buildings||[]).filter(b=>b.type==='keep').map(b=>Number(b.level)||1));
   const troops=Object.values({...state.leaderboard?.troops,...state.troops}).reduce((sum,n)=>sum+(Number(n)||0),0);
   const resources=state.resources||{};
