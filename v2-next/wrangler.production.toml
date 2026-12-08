@@ -14,6 +14,8 @@ new_sqlite_classes = ["ChatRoom"]
 [vars]
 APP_ENV = "production"
 OWNER_TELEGRAM_ID = "237446410"
+REQUIRED_CHANNEL_ID = "@rise_of_clans"
+REQUIRED_CHANNEL_URL = "https://t.me/rise_of_clans"
 
 [triggers]
 crons = ["* * * * *"]

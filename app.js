@@ -31,7 +31,23 @@ try {
   if (gate) {
     gate.hidden = false;
     const message = gate.querySelector('[data-online-message]');
-    if (message) { message.hidden = false; message.textContent = 'ورود به حساب آنلاین انجام نشد: ' + (error?.message || 'خطای اتصال'); }
+    if (message) {
+      message.hidden = false;
+      if (error?.payload?.error === 'channel_membership_required' && error?.channelUrl) {
+        message.textContent = '';
+        const title = document.createElement('p');
+        title.textContent = 'برای ورود به RISE ابتدا عضو کانال رسمی شو، سپس عضویتت را بررسی کن.';
+        const join = document.createElement('a');
+        join.href = error.channelUrl; join.target = '_blank'; join.rel = 'noopener noreferrer';
+        join.textContent = 'عضویت در کانال RISE';
+        const verify = document.createElement('button');
+        verify.type = 'button'; verify.textContent = 'عضو شدم؛ بررسی دوباره';
+        verify.addEventListener('click', () => window.location.reload());
+        message.append(title, join, verify);
+      } else {
+        message.textContent = 'ورود به حساب آنلاین انجام نشد: ' + (error?.message || 'خطای اتصال');
+      }
+    }
     gate?.classList.add('has-error');
   }
   throw error;
