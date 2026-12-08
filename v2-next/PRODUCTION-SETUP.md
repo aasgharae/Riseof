@@ -30,6 +30,14 @@ Create a GitHub Actions environment named `v2-production` and add these secrets:
 Optional:
 - `V2_PRODUCTION_CHAT_ARCHIVE_GROUP_ID`: Telegram group ID for the production chat archive. Leave unset to disable archive delivery.
 
+## Telegram access and chat operations
+
+- Production V2 checks membership in the required channel `@rise_of_clans` before creating an account or session. The main bot must be an administrator in that channel so Telegram's `getChatMember` method can verify membership.
+- A player who has not joined receives a channel link and a recheck action on the loading screen.
+- A first-time V2 account creation sends one best-effort notification to `OWNER_TELEGRAM_ID`. Repeat logins do not send another notification.
+- If `V2_PRODUCTION_CHAT_ARCHIVE_GROUP_ID` is configured, clan-room messages are forwarded to that Telegram group. Private direct messages are deliberately excluded from archiving.
+- Chat messages are retained for five days; expired messages and queued archive copies are pruned automatically.
+
 ## Deployment
 
 Run the manual GitHub Actions workflow **Deploy RISE V2 Production (isolated)** only after all secrets are configured and the release branch has passed CI.
