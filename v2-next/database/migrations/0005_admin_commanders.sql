@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS seasonal_commanders (
 
 -- Upgrade older preview tables in place; preserve existing commander progress.
 ALTER TABLE seasonal_commanders
+  ADD COLUMN IF NOT EXISTS level integer NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS is_unlocked boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 CREATE UNIQUE INDEX IF NOT EXISTS seasonal_one_active_commander
