@@ -125,7 +125,7 @@ export class ChatRoom {
         expiresAt: now + RETENTION_MS
       };
       await this.state.storage.put("message:" + String(now).padStart(13, "0") + ":" + message.id, message);
-      if (this.env.TELEGRAM_CHAT_ARCHIVE_ID?.trim() && this.env.BOT_TOKEN) {
+      if (body.archive === true && this.env.TELEGRAM_CHAT_ARCHIVE_ID?.trim() && this.env.BOT_TOKEN) {
         await this.state.storage.put("archive:" + String(now).padStart(13, "0") + ":" + message.id, message);
       }
       await this.prune(now);
