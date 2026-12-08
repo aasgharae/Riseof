@@ -68,7 +68,9 @@ BEGIN
   END IF;
   IF TG_OP<>'DELETE' THEN
     SELECT season_id INTO v_season_id FROM public.clans WHERE id=NEW.clan_id;
-    IF v_season_id IS NOT NULL THEN
+    IF v_season_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM public.pirate_invasions WHERE season_id=v_season_id
+    ) THEN
       PERFORM public.snapshot_pirate_clan_roster(v_season_id);
     END IF;
   END IF;
