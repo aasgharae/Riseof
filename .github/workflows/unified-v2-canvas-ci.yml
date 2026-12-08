@@ -1,7 +1,7 @@
 name: RISE Unified Canvas V2 CI
 on:
   push:
-    branches: [unified-v2-canvas]
+    branches: [unified-v2-canvas, fix/v2-release-hardening]
     paths:
       - "v2-next/**"
       - "app.js"
@@ -49,6 +49,8 @@ jobs:
       - name: Install dependencies
         working-directory: v2-next
         run: npm install
+      - name: Check migration runner shell syntax
+        run: bash -n v2-next/scripts/migrate-database.sh
       - name: Check integrated browser JavaScript syntax
         run: |
           node --check app.js
