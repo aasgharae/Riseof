@@ -350,7 +350,7 @@ async function applyOnlineGameCommand(request,successText){
     S=hydrateOnlinePlayerState(S,remote);S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
     window.__S=S;R.setState(S);save(S);updTop();renderSheet();if(successText)toast(successText);return true;
   }catch(error){const code=error?.payload?.error||error?.message||'game_command_failed';
-    const messages={insufficient_resources:'منابع کافی نیست',insufficient_gold:'سکه کافی نیست',training_queue_full:'صف سربازسازی پر است',
+    const messages={insufficient_resources:'منابع کافی نیست',insufficient_gold:'سکه کافی نیست',training_queue_full:'صف سربازسازی پر است',troop_locked:'برای آزادسازی این سرباز، لول همین سربازخانه کافی نیست',
       training_queue_empty:'صف سربازسازی خالی است',training_item_not_found:'این مورد در صف پیدا نشد',upgrade_not_found:'ارتقای موردنظر پیدا نشد',
       no_upgrades:'ارتقایی در جریان نیست',troop_locked:'این سرباز هنوز آزاد نشده',barracks_not_found:'سربازخانه پیدا نشد',
       invalid_train_count:'تعداد سرباز نامعتبر است',building_busy:'این ساختمان در حال ارتقاست',building_max_level:'ساختمان به بیشترین سطح رسیده'};

@@ -683,8 +683,9 @@ export default {
           }
           if (url.pathname.endsWith("/cancel-training")) {
             const queueIndex = Number(body.queueIndex);
-            if (!Number.isSafeInteger(queueIndex) || queueIndex < 0 || queueIndex > 19) return json({ error: "invalid_queue_index" }, 400);
-            const rows = await sql`SELECT cancel_training_queue(${membershipId}::uuid,${queueIndex},${requestId}) AS result`;
+            const barracksCode = typeof body.barracksCode === "string" ? body.barracksCode : "barracks_1";
+            if (!/^barracks_[123]$/.test(barracksCode) || !Number.isSafeInteger(queueIndex) || queueIndex < 0 || queueIndex > 19) return json({ error: "invalid_queue_index" }, 400);
+            const rows = await sql`SELECT cancel_training_queue(${membershipId}::uuid,${queueIndex},${barracksCode},${requestId}) AS result`;
             return json(rows[0]?.result ?? null);
           }
           if (url.pathname.endsWith("/heal")) {
@@ -884,7 +885,7 @@ export default {
           extract(epoch from starts_at)*1000 AS starts_at_ms,
           extract(epoch from completes_at)*1000 AS completes_at_ms
           FROM seasonal_queues WHERE membership_id=${membership.membershipId}::uuid AND status='running' ORDER BY completes_at`;
-        const training: Record<string, Array<Record<string, unknown>>> = { "bar-1": [] };
+        const training: Record<string, Array<Record<string, unknown>>> = { "bar-1": [], "bar-2": [], "bar-3": [] };
         const healing: Array<Record<string, unknown>> = [];
         const upgrades: Array<Record<string, unknown>> = [];
         for (const queue of queueRows) {
@@ -892,16 +893,24 @@ export default {
           const startedAt = new Date(Number(queue.starts_at_ms)).toISOString();
           const finishAt = new Date(Number(queue.completes_at_ms)).toISOString();
           const total = Math.max(1, Math.ceil((Number(queue.completes_at_ms)-Number(queue.starts_at_ms))/1000));
-          if (queue.queue_type === "training") training["bar-1"]!.push({
-            tid: String(payload.troopCode || ""), count: Number(payload.quantity || 0), startedAt, finishAt, total
-          });
+          if (queue.queue_type === "training") {
+            const code = String(payload.barracksCode || "barracks_1");
+            const slot = /^barracks_([123])$/.exec(code)?.[1] || "1";
+            training[`bar-${slot}`]!.push({
+              tid: String(payload.troopCode || ""), count: Number(payload.quantity || 0), startedAt, finishAt, total
+            });
+          }
           if (queue.queue_type === "healing") healing.push({
             tid: String(payload.troopCode || ""), count: Number(payload.quantity || 0), startedAt, finishAt, total
           });
-          if (queue.queue_type === "building") upgrades.push({
-            id: String(payload.buildingCode || "") + "-1", type: String(payload.buildingCode || ""),
-            level: Number(payload.targetLevel || 0), startedAt, finishAt, total
-          });
+          if (queue.queue_type === "building") {
+            const code = String(payload.buildingCode || "");
+            const slot = /^barracks_([123])$/.exec(code)?.[1];
+            upgrades.push({
+              id: slot ? `bar-${slot}` : code + "-1", type: slot ? "barracks" : code,
+              level: Number(payload.targetLevel || 0), startedAt, finishAt, total
+            });
+          }
         }
         await sql`INSERT INTO seasonal_energy(membership_id,energy,energy_day)
           VALUES(${membership.membershipId}::uuid,100,current_date)
@@ -939,7 +948,11 @@ export default {
           stateVersion: Number(savedStateRows[0]?.state_version || 0),
           version: 1,
           resources: { food: Number(resources.food), wood: Number(resources.wood), stone: Number(resources.stone), iron: Number(resources.iron) },
-          buildings: buildingRows.filter(row => Number(row.level) > 0).map(row => ({ id: String(row.building_code) + "-1", type: String(row.building_code), level: Number(row.level) })),
+          buildings: buildingRows.filter(row => Number(row.level) > 0 && row.building_code !== "barracks").map(row => {
+            const code = String(row.building_code);
+            const slot = /^barracks_([123])$/.exec(code)?.[1];
+            return { id: slot ? `bar-${slot}` : code + "-1", type: slot ? "barracks" : code, level: Number(row.level) };
+          }),
           troops,
           leaderboard: { troops, power: Number(powerRows[0]?.power || 0), kills: Math.max(0,Number(savedState.kills)||0) },
           cmd,
@@ -1012,20 +1025,21 @@ export default {
             return json(rows[0]?.result ?? null, 201);
           }
           const troopCode = typeof body.troopCode === "string" ? body.troopCode : "";
+          const barracksCode = typeof body.barracksCode === "string" ? body.barracksCode : "barracks_1";
           const quantity = Number(body.quantity);
-          if (!/^[a-z0-9_-]{2,40}$/.test(troopCode) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>5000) {
+          if (!/^[a-z0-9_-]{2,40}$/.test(troopCode) || !/^barracks_[123]$/.test(barracksCode) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>5000) {
             return json({ error: "invalid_training_request" }, 400);
           }
           const rows = body.instant === true
-            ? await sql`SELECT instant_train_troops(${membershipId}::uuid,${troopCode},${quantity},${requestId}) AS result`
-            : await sql`SELECT queue_troop_training(${membershipId}::uuid,${troopCode},${quantity},${requestId}) AS result`;
+            ? await sql`SELECT instant_train_troops(${membershipId}::uuid,${troopCode},${quantity},${barracksCode},${requestId}) AS result`
+            : await sql`SELECT queue_troop_training(${membershipId}::uuid,${troopCode},${quantity},${barracksCode},${requestId}) AS result`;
           return json(rows[0]?.result ?? null, 201);
         } catch (error) {
           const message = error instanceof Error ? error.message : "game_command_failed";
           const conflictErrors = new Set([
             "insufficient_resources","building_max_level","building_upgrade_already_running",
             "building_not_available","barracks_required","training_queue_full","idempotency_key_reused",
-            "invalid_training_quantity","troop_not_available"
+            "invalid_training_quantity","troop_not_available","troop_locked"
           ]);
           return json({ error: message }, conflictErrors.has(message) ? 409 : 400);
         }
@@ -1046,8 +1060,11 @@ export default {
             WHERE st.membership_id=sm.id AND st.quantity>st.wounded),'{}'::jsonb) AS troops,
           COALESCE((SELECT sum((st.quantity-st.wounded)*tc.attack) FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
             WHERE st.membership_id=sm.id),0) AS power,
-          COALESCE((SELECT jsonb_agg(jsonb_build_object('id',sb.building_code||'-1','type',sb.building_code,'level',sb.level))
-            FROM seasonal_buildings sb WHERE sb.membership_id=sm.id AND sb.level>0),'[]'::jsonb) AS buildings,
+          COALESCE((SELECT jsonb_agg(jsonb_build_object(
+            'id',CASE sb.building_code WHEN 'barracks_1' THEN 'bar-1' WHEN 'barracks_2' THEN 'bar-2' WHEN 'barracks_3' THEN 'bar-3' ELSE sb.building_code||'-1' END,
+            'type',CASE WHEN sb.building_code IN ('barracks_1','barracks_2','barracks_3') THEN 'barracks' ELSE sb.building_code END,
+            'level',sb.level))
+            FROM seasonal_buildings sb WHERE sb.membership_id=sm.id AND sb.level>0 AND sb.building_code<>'barracks'),'[]'::jsonb) AS buildings,
           COALESCE((SELECT data->'profile' FROM seasonal_player_state ps WHERE ps.membership_id=sm.id),'{}'::jsonb) AS profile
           FROM season_memberships sm
           LEFT JOIN clan_members cm ON cm.membership_id=sm.id

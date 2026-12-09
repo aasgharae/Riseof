@@ -4,6 +4,8 @@ export function createRiseV2Api(baseUrl) {
   const base = String(baseUrl || "").replace(/\/$/, "");
   if (!base) throw new Error("آدرس API نسخه جدید RISE تنظیم نشده است.");
 
+  const barracksCode = id => { const m = /^bar-([123])$/.exec(String(id || "bar-1")); return m ? "barracks_" + m[1] : "barracks_1"; };
+
   async function request(path, options = {}) {
     const token = sessionStorage.getItem(TOKEN_KEY);
     const headers = new Headers(options.headers || {});
@@ -105,21 +107,21 @@ export function createRiseV2Api(baseUrl) {
     collect: (world = "main") => post("/api/v2/game/resources/settle", { world }),
     upgrade: async (buildingId, world = "main") => {
       const queued = await post("/api/v2/game/commands/upgrade", {
-        world, buildingCode: String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
+        world, buildingCode: /^bar-[123]$/.test(String(buildingId)) ? barracksCode(buildingId) : String(buildingId).replace(/-\d+$/, ""), requestId: crypto.randomUUID()
       });
       const fresh = await get("/api/v2/game/snapshot?world=" + encodeURIComponent(world));
       return { ...queued, snapshot: fresh.snapshot };
     },
     train: (troopId, count, _barracksId = "bar-1", world = "main", instant = false) =>
       post("/api/v2/game/commands/train", {
-        world, troopCode: troopId, quantity: count, instant: !!instant, requestId: crypto.randomUUID()
+        world, troopCode: troopId, quantity: count, barracksCode: barracksCode(_barracksId), instant: !!instant, requestId: crypto.randomUUID()
       }),
     speedUpgrade: (buildingId, world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "building", buildingCode: String(buildingId).replace(/-\d+$/, ""),
       requestId: crypto.randomUUID()
     }),
     speedTraining: (_barracksId = "bar-1", world = "main") => post("/api/v2/game/commands/speed", {
-      world, queueKind: "training", requestId: crypto.randomUUID()
+      world, queueKind: "training", buildingCode: barracksCode(_barracksId), requestId: crypto.randomUUID()
     }),
     speedHealing: (world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "healing", requestId: crypto.randomUUID()
@@ -128,7 +130,7 @@ export function createRiseV2Api(baseUrl) {
       world, troopCode, quantity, requestId: crypto.randomUUID()
     }),
     cancelHealing: (queueIndex, world = "main") => post("/api/v2/game/commands/cancel-healing", {
-      world, queueIndex, requestId: crypto.randomUUID()
+      world, queueIndex, barracksCode: barracksCode(_barracksId), requestId: crypto.randomUUID()
     }),
     speedAll: (world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "building", requestId: crypto.randomUUID()
