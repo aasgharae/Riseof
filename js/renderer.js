@@ -378,11 +378,12 @@ export class Renderer{
         if(ppu*1.3>=14){drawCamp(c,px,py,sz,this.t,'#3f8bd6');
           if(this.zoom>=0.4)this._label2(c,(k.field?'🚩 موضع ':'⛺ کمپ ')+(k.cmdIcon||''),'👥'+this._fmt(Object.values(k.army).reduce((a,b)=>a+b,0)),px,py+sz*0.4,'#9bd0ff',ppu);}
         else{c.fillStyle='#3f8bd6';c.strokeStyle='#000';c.lineWidth=1.5;c.beginPath();c.moveTo(px,py-7);c.lineTo(px+7,py+5);c.lineTo(px-7,py+5);c.closePath();c.fill();c.stroke();}}
-      if(this.bossOn){const[px,py]=scr(BOSS_POS.x,BOSS_POS.y);
+      if(this.bossOn){const landing=this.S?.pirateEvent?.event?.landing,bossPos=landing&&Number.isFinite(Number(landing.x))&&Number.isFinite(Number(landing.y))?landing:BOSS_POS;const[px,py]=scr(bossPos.x,bossPos.y);
         if(px>-300&&px<W+300&&py>-300&&py<H+300){
-          if(ppu>=8){const sz=Math.max(40,ppu*2.2);drawGiant(c,px,py,sz,this.t);
-            if(this.zoom>=0.3)this._label2(c,'🗿 غول آخر فصل','نامیرا • ضربه بزن، امتیاز بگیر',px,py+sz*0.45,'#ff9d5c',ppu);}
-          else{c.fillStyle='#ff5a28';c.strokeStyle='#000';c.lineWidth=2;c.beginPath();c.arc(px,py,10,0,7);c.fill();c.stroke();c.font='bold 13px Vazirmatn';c.textAlign='center';c.fillStyle='#fff';c.fillText('☠',px,py+5);}}}
+          c.textAlign='center';c.textBaseline='middle';
+          if(ppu>=5){c.font='bold '+Math.max(28,Math.min(64,ppu*2.1))+'px sans-serif';c.fillText('🚢',px,py);
+            if(this.zoom>=0.3)this._label2(c,'🚢 ناوگان دزدان دریایی','جبهه ساحلی • برای حمله لمس کن',px,py+Math.max(22,ppu*1.1),'#ffbd70',ppu);}
+          else{c.fillStyle='#173b58';c.strokeStyle='#f0c27b';c.lineWidth=2;c.beginPath();c.moveTo(px-13,py-3);c.lineTo(px+13,py-3);c.lineTo(px+7,py+8);c.lineTo(px-8,py+8);c.closePath();c.fill();c.stroke();c.font='bold 12px sans-serif';c.fillStyle='#fff';c.fillText('⚓',px,py-13);}}}
     }
     // نام قلمروها وقتی دور هستیم
     if(this.zoom<0.55){
