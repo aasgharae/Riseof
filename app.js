@@ -161,6 +161,7 @@ if(Number(serverState?.stateVersion)>0){
 }else{
   window.__RISE_PENDING_SAVE_WARNING__=true;
 }
+S.pirateEvent=ONLINE.pirateEvent||S.pirateEvent||null;
 window.__S=S;
 S.resources.gold = Math.max(0, Number(ONLINE.snapshot.gold) || 0);
 S.profile = S.profile || {};
@@ -466,14 +467,14 @@ const errFa=e=>ERR_FA[e?.message]||e?.message||'خطای سرور';
 window.launch=async(targetId)=>{
   const isBoss=targetId==='boss',tr=isBoss?BOSS_T:getTarget(targetId);if(!tr)return;
   if(tr.isRealPlayer&&detailCamp)return toast('در نسخه آزمایشی، حمله به بازیکن فقط از قلعه اصلی انجام می‌شود.');
-  if(isBoss&&bossPhase(S)!=='active')return toast('غول هنوز ظاهر نشده');
+  if(isBoss&&ONLINE?.pirateEvent?.event?.phase!=='active')return toast('ناوگان هنوز به جبهه ساحلی نرسیده یا رویداد پایان یافته است.');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
   if(allied(S,targetId))return toast('🏳 حمله به هم‌سندیکایی ممنوع است');
   if(tr.serverManaged&&tr.ownerPlayerId===ONLINE?.player?.id)return toast('این قبیله همین حالا در اختیار توست؛ نمی‌توانی به خودت حمله کنی');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
   // Online player/NPC marches are validated by the Worker; local S.marches may be stale.
   const serverMarchTarget=!!tr.isRealPlayer||(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&!!ONLINE?.api?.attackNpc);
-  if(!serverMarchTarget&&ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
+  if(!isBoss&&!serverMarchTarget&&ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
   let army={},count=0,cmd=null;
   if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
@@ -1235,11 +1236,13 @@ if(cur==='detail'||cur==='campSetup'){
       +'<div class="q">حمله‌ی غافلگیرانه: سریع‌تر، +۲۰٪ قدرت و بخشی از دیوار نادیده گرفته می‌شود.</div>'
       +'<button class="btn wide" onclick="launch(\''+t.id+'\')">🚀 حمله‌ی غافلگیرانه به '+t.name+'</button></div>';
     B.innerHTML=h;return;}
-  // فرمانده ارشد
+  // فرمانده ارشد در حمله دریایی استفاده نمی‌شود.
+  if(!isBoss){
   h+='<div class="card"><div class="bhead">🎖 <b>فرمانده ارشد</b></div>'
     +(free.length?'<div class="seg">'+free.map(id=>'<button class="'+(selCmd===id?'on':'')+'" onclick="setSelCmd(\''+id+'\')">'+CMD[id].icon+' '+CMD[id].name+' Lv'+S.cmd.levels[id]+'</button>').join('')+'</div>'
       :'<div class="q">'+(S.cmd.unlocked.length?'همه‌ی فرمانده‌ها مشغول‌اند':'هنوز فرمانده‌ای باز نکرده‌ای — از دکمه‌ی 🎖 پایین انتخاب کن')+'</div>')
     +(selCmd?'<div class="q">'+fxChips(CMD[selCmd].fx,S.cmd.levels[selCmd]).join(' • ')+'</div>':'')+'</div>';
+  }
   const owned=Object.keys(TROOPS).filter(tid=>tid!=='spy'&&(S.troops[tid]||0)>0);
   if(!owned.length)h+='<div class="card">سربازی نداری! از منوی ⚔️ سرباز، نیرو بساز.</div>';
   else{
