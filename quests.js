@@ -96,6 +96,7 @@ function makeSet(S,pool,count,seed,mult){
 export function ensureQuests(S,now=Date.now()){
   S.stats=S.stats||{};
   const q=S.quests=S.quests||{day:'',week:'',daily:[],weekly:[],ach:{}};
+  if(q.serverAuthoritative)return q;
   if(q.day!==dayKey(now)){q.day=dayKey(now);q.daily=makeSet(S,DAILY,4,'d'+q.day,1);}
   if(q.week!==weekKey(now)){q.week=weekKey(now);q.weekly=makeSet(S,WEEKLY,4,'w'+q.week,6);}
   return q;}
@@ -147,7 +148,7 @@ export function questsHTML(S,tab,fmt,now=Date.now(),online=false){
   const card=(it,list,i)=>{const p=progress(S,it),done=p>=it.goal,pct=Math.floor(p/it.goal*100);
     return '<div class="card'+(it.claimed?' dim':'')+'"><div class="bhead">'+it.ic+' <b>'+it.label+'</b><span class="lvl">'+fmt(p)+'/'+fmt(it.goal)+'</span></div>'
      +'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="q">🎁 '+rwStr(it.reward,fmt)
-     +(it.claimed?' <span class="tag">✔ دریافت شد</span>':done?(online?' <span class="tag">تأیید آنلاین به‌زودی</span>':' <button class="btn sm gold" onclick="claimQ(\''+list+'\','+i+')">🎁 دریافت</button>'):'')+'</div></div>';};
+     +(it.claimed?' <span class="tag">✔ دریافت شد</span>':done?' <button class="btn sm gold" onclick="claimQ(\''+list+'\','+i+')">🎁 دریافت</button>':'')+'</div></div>';};
   if(tab==='ach'){
     return tabs+ACH.map(a=>{const t=q.ach[a.id]||0,goal=a.goals[t],max=goal==null;
       const cur=max?a.goals[a.goals.length-1]:achProgress(S,a,goal),pct=max?100:Math.floor(cur/goal*100);
@@ -155,7 +156,7 @@ export function questsHTML(S,tab,fmt,now=Date.now(),online=false){
       return '<div class="achievement-card"><div class="ach-head"><span class="ach-icon">'+a.ic+'</span><b>'+a.name+'</b><span class="ach-cat">'+(a.cat||'افتخار')+'</span><span class="lvl">مرحله '+Math.min(t+1,a.goals.length)+'/'+a.goals.length+'</span></div>'
        +(max?'<div class="q">🏅 همه مراحل کامل شد</div>':'<div class="q">'+a.t(fmt(goal))+' — '+fmt(cur)+'/'+fmt(goal)+'</div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="q">🎁 '+rwStr(rw,fmt)
         +(cur>=goal?' <button class="btn sm gold" onclick="claimA(\''+a.id+'\')">🎁 دریافت</button>':'')+'</div>')+'</div>';}).join('');}
-  const d=new Date(now);const midnight=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
-  const wk=new Date(weekKey(now).split('-')[0],weekKey(now).split('-')[1]-1,+weekKey(now).split('-')[2]+7).getTime();
+  const d=new Date(now);const midnight=q.serverAuthoritative?Date.UTC(...String(q.day).split('-').map((v,i)=>Number(v)-(i===1?1:0)))+86400000:new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
+  const wk=q.serverAuthoritative?Date.UTC(...String(q.week).split('-').map((v,i)=>Number(v)-(i===1?1:0)))+7*86400000:new Date(weekKey(now).split('-')[0],weekKey(now).split('-')[1]-1,+weekKey(now).split('-')[2]+7).getTime();
   const list=tab==='weekly'?q.weekly:q.daily;
   return tabs+'<div class="q">⏳ تا ریست: '+timeLeft((tab==='weekly'?wk:midnight)-now)+'</div>'+list.map((it,i)=>card(it,tab,i)).join('');}
