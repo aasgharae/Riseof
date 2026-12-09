@@ -108,6 +108,8 @@ export default {
             to_regclass('public.map_spawn_cells') IS NOT NULL AS spawn_cells,
             to_regclass('public.pirate_clan_roster') IS NOT NULL AS pirate_roster,
             to_regprocedure('public.get_seasonal_progress(uuid)') IS NOT NULL AS server_progress,
+            to_regprocedure('public.get_seasonal_achievement_tiers(uuid)') IS NOT NULL AS achievement_tiers,
+            to_regprocedure('public.claim_seasonal_achievement(uuid,text)') IS NOT NULL AS achievement_claims,
             to_regprocedure('public.rollover_due_seasons(integer)') IS NOT NULL AS season_rollover,
             to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot,
             to_regprocedure('public.settle_pirate_event_rewards(integer)') IS NOT NULL AS pirate_rewards,
@@ -457,6 +459,23 @@ export default {
         const stub = env.CHAT_ROOMS.get(id);
         const response = await stub.fetch("https://chat.internal/messages", { method: "GET" });
         return new Response(await response.text(), { status: response.status, headers: { ...headers } });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/v2/game/achievements/claim") {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body) || typeof body.achievementId !== "string" ||
+            !/^[A-Za-z][A-Za-z0-9]{1,40}$/.test(body.achievementId)) return json({ error: "invalid_achievement_payload" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        try {
+          const rows = await sql`SELECT claim_seasonal_achievement(${membershipId}::uuid,${body.achievementId}) AS result`;
+          return json(rows[0]?.result || { ok: true });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "achievement_claim_failed";
+          return json({ error: message }, message === "achievement_not_complete" ? 409 : 400);
+        }
       }
 
       if (request.method === "POST" && (
@@ -957,8 +976,10 @@ export default {
         const savedStateRows = await sql`SELECT data,state_version FROM seasonal_player_state
           WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
         const savedState = isRecord(savedStateRows[0]?.data) ? savedStateRows[0].data : {};
-        const progressRows = await sql`SELECT get_seasonal_progress(${membership.membershipId}::uuid) AS stats`;
+        const progressRows = await sql`SELECT get_seasonal_progress(${membership.membershipId}::uuid) AS stats,
+          get_seasonal_achievement_tiers(${membership.membershipId}::uuid) AS achievement_tiers`;
         const authoritativeStats = isRecord(progressRows[0]?.stats) ? progressRows[0].stats : {};
+        const authoritativeAchievementTiers = isRecord(progressRows[0]?.achievement_tiers) ? progressRows[0].achievement_tiers : {};
         const profileRows = await sql`SELECT avatar_id,castle_skin_id,profile_frame_id,
           commander_tokens,commander_emblems,commander_granted
           FROM seasonal_profiles WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
@@ -1010,7 +1031,7 @@ export default {
           healing,
           camps: [],
           stats: authoritativeStats,
-          quests: isRecord(savedState.quests) ? savedState.quests : {},
+          quests: { ...(isRecord(savedState.quests) ? savedState.quests : {}), ach: authoritativeAchievementTiers },
           kills: Math.max(0,Number(authoritativeStats.kills)||0),
           conquered: Math.max(0,Number(authoritativeStats.conquered)||0),
           factionKills: {},
