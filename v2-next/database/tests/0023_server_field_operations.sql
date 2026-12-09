@@ -29,13 +29,18 @@ BEGIN
   SELECT quantity INTO v_before FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman';
   v_result:=deploy_seasonal_field_camp(v_member,v_x,v_y,'{"swordsman":100}'::jsonb,NULL,'camp','field-ci-camp-0001');
   v_camp:=(v_result->>'campId')::uuid;
+  IF v_result->>'status'<>'deploying' THEN RAISE EXCEPTION 'camp_did_not_enter_deploying_state: %',v_result; END IF;
+  UPDATE seasonal_field_camps SET arrives_at=now()-interval '1 second' WHERE id=v_camp;
+  PERFORM settle_due_field_camp_returns(10);
   SELECT quantity INTO v_after FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman';
   IF v_before-v_after<>100 THEN RAISE EXCEPTION 'camp_did_not_reserve_troops'; END IF;
   v_stats:=get_seasonal_progress(v_member);
   IF (v_stats->>'campCount')::integer<>1 THEN RAISE EXCEPTION 'server_camp_progress_not_counted: %',v_stats; END IF;
 
   v_result:=recall_seasonal_field_camp(v_member,v_camp);
-  IF v_result->>'status'<>'recalled' THEN RAISE EXCEPTION 'camp_recall_failed: %',v_result; END IF;
+  IF v_result->>'status'<>'returning' THEN RAISE EXCEPTION 'camp_recall_failed: %',v_result; END IF;
+  UPDATE seasonal_field_camps SET returning_at=now()-interval '1 second' WHERE id=v_camp;
+  PERFORM settle_due_field_camp_returns(10);
   SELECT quantity INTO v_after FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman';
   IF v_after<>v_before THEN RAISE EXCEPTION 'camp_recall_did_not_restore_troops'; END IF;
 
