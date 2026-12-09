@@ -88,7 +88,12 @@ function onlineLegacyStatePayload(state={}){
 }
 function hydrateOnlinePlayerState(local,remote){
   if(!remote)return local;
-  if(Number(remote.stateVersion)<1)return {...local,
+  if(Number(remote.stateVersion||0)<1)return {...local,
+    stats:remote.stats&&typeof remote.stats==='object'?remote.stats:{},
+    quests:remote.quests&&typeof remote.quests==='object'?remote.quests:(local.quests||{}),
+    kills:Math.max(0,Number(remote.kills)||0),
+    conquered:Math.max(0,Number(remote.conquered)||0),
+    factionKills:{},
     ...(remote.energy?{energy:remote.energy}:{}),...(remote.intel?{intel:remote.intel}:{})};
   const seasonChanged=!!remote.seasonResetAt&&String(remote.seasonResetAt)!==String(local.seasonResetAt||'');
   const preserve={
