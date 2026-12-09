@@ -56,7 +56,7 @@ window.__RISE_PLAYER_ID__ = ONLINE.player.id;
 window.__RISE_ONLINE_API__ = ONLINE.api;
 ONLINE.api.adminOverview().then(data=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=!data?.owner;}).catch(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=true;});
 setPlayerStorageId(ONLINE.player.id);
-let S=load();const $=id=>document.getElementById(id);
+let S=load();S.pirateEvent=ONLINE.pirateEvent||S.pirateEvent||null;const $=id=>document.getElementById(id);
 if(ONLINE?.api?.seasonWinners){
   ONLINE.api.seasonWinners().then(({winners=[]}={})=>{
     const grouped=new Map();
@@ -247,7 +247,7 @@ R.worldMapPreview=false;
   });
   S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
   ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
-  R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=bossPhase(S)==='active';save(S);
+  R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=ONLINE?.pirateEvent?.event?.phase==='active';save(S);
 })();
 ensurePlayers(S);if(!S.profile)S.profile={name:playerById(S,'me')?.name||'فرمانروا',avatarId:DEFAULT_AVATAR_ID,flag:'🏰',title:'فرمانروای قلمرو',bio:'',unlockedHeroSkins:[],unlockedCastleSkins:[]};
 S.profile.avatarId=BASE_AVATARS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:(HERO_SKINS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:DEFAULT_AVATAR_ID);S.profile.unlockedHeroSkins=Array.isArray(S.profile.unlockedHeroSkins)?S.profile.unlockedHeroSkins:[];S.profile.unlockedCastleSkins=Array.isArray(S.profile.unlockedCastleSkins)?S.profile.unlockedCastleSkins:[];for(const id of ['castle-dragon','castle-ice','castle-gold'])if(!S.profile.unlockedCastleSkins.includes(id))S.profile.unlockedCastleSkins.push(id);ensureShield(S);initAdmin(S);R.setView('world'); // ورود: دوربین روی قلعه خودت، زوم نزدیک
@@ -452,7 +452,7 @@ window.selAll=()=>{const cap=armyCap(S,expeditionCap(S),selCmd);let room=cap;sel
 window.selClear=()=>{selTroops={};renderSheet();};
 window.openDetail=(id)=>{detailId=id;selTroops={};if(getTarget(id)?.isRealPlayer)detailCamp=null;openSheet('detail');};
 window.backToAttack=()=>{detailId=null;openSheet('attack');};
-const BOSS_T={id:'boss',name:'غول آخر فصل',x:BOSS_POS.x,y:BOSS_POS.y};
+const BOSS_T={id:'boss',name:'ناوگان دزدان دریایی',x:Number(ONLINE?.pirateEvent?.event?.landing?.x)||BOSS_POS.x,y:Number(ONLINE?.pirateEvent?.event?.landing?.y)||BOSS_POS.y};
 window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
 // اعزام: حمله عادی، حمله به غول، یا حمله‌ی غافلگیرانه از کمپ
 const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming&&(!m.serverManaged||m.status==='marching'||m.status==='returning')).length;
@@ -477,10 +477,31 @@ window.launch=async(targetId)=>{
   let army={},count=0,cmd=null;
   if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
-    cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;
+    cmd=isBoss?null:(selCmd&&freeCmds(S).includes(selCmd)?selCmd:null);
     for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
     if(!count)return toast('سربازی انتخاب نشده');
     const cap=armyCap(S,expeditionCap(S),cmd);if(count>cap)return toast('ظرفیت لشکر: '+fmt(cap)+' سرباز');
+  }
+  if(isBoss){
+    const event=ONLINE?.pirateEvent?.event||S.pirateEvent?.event;
+    if(event?.phase!=='active')return toast('ناوگان هنوز به جبهه ساحلی نرسیده یا رویداد پایان یافته است.');
+    if(camp)return toast('برای حمله به ناوگان باید نیرو را از قلعه اصلی اعزام کنی.');
+    if(!ONLINE?.api?.attackPirates)return toast('اتصال رویداد دریایی در دسترس نیست.');
+    try{
+      const result=await ONLINE.api.attackPirates(army);
+      if(!result?.marchId)return toast('حمله به ناوگان در سرور ثبت نشد.');
+      addLog(S,'info','🚢 لشکر برای نبرد با ناوگان مهاجم اعزام شد — '+formatDuration(result.durationSeconds||60));
+      save(S);selTroops={};openSheet('attack');
+      await refreshOnlineMap();
+      ONLINE.pirateEvent=await ONLINE.api.pirateEvent();
+      S.pirateEvent=ONLINE.pirateEvent;
+      BOSS_T.x=Number(ONLINE.pirateEvent?.event?.landing?.x)||BOSS_T.x;
+      BOSS_T.y=Number(ONLINE.pirateEvent?.event?.landing?.y)||BOSS_T.y;
+      R.bossOn=ONLINE.pirateEvent?.event?.phase==='active';
+      save(S);updTop();
+      toast('🚢 حمله ثبت شد؛ نتیجه و تلفات پس از رسیدن لشکر در سرور محاسبه می‌شود.');
+    }catch(error){toast('حمله به ناوگان ناموفق بود: '+errFa(error));}
+    return;
   }
   const o=origin(),path=tr.isRealPlayer?{ok:true,points:[{x:o.x,y:o.y},{x:tr.x,y:tr.y}]}:findPath(R.terr,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
   if(!path.ok)return toast('⛔ مسیر زمینی قابل عبور تا این قلعه پیدا نشد');
@@ -1142,7 +1163,7 @@ if(cur==='attack'){
   let h='<div class="card hero"><div class="bhead">🚩 <b>لشکر</b> <span class="lvl">ظرفیت '+fmt(cap)+' • '+S.marches.length+'/'+mm+' صف</span></div>'
     +'<div class="q">🛡 دفاع قلعه: ⚔'+fmt(armyPower(S.troops))+' • 🧱 دیوار Lv'+wl+' • 🩹 مجروح: '+fmt(woundedCount(S))+'</div></div>';
   h+='<div class="card"><div class="q">⚡ انرژی امروز: <b>'+S.energy.v+'/'+ENERGY.max+'</b> (هر حرکت لشکر '+ENERGY.move+'، جاسوسی '+ENERGY.spy+') • فردا دوباره ۱۰۰</div><div class="bar"><i style="width:'+S.energy.v+'%"></i></div></div>';
-  if(bossPhase(S)==='active')h+='<div class="card danger" onclick="openSheet(\'boss\')"><b>🗿 غول آخر فصل ظاهر شده!</b><div class="q">نامیرا — ضربه بزن و امتیاز بگیر ›</div></div>';
+  if(ONLINE?.pirateEvent?.event){const ev=ONLINE.pirateEvent.event;h+='<div class="card danger" onclick="openSheet(\\'boss\\')"><b>🚢 ناوگان دزدان دریایی</b><div class="q">'+(ev.phase==='active'?'تهاجم آغاز شده؛ به جبهه ساحلی حمله کن.':ev.phase==='upcoming'?'ورود ناوگان در روز ۴۲ فصل.':'رویداد این فصل پایان یافته.')+' ›</div></div>';}
   const campNow=detailCamp&&S.camps.find(k=>k.id===detailCamp);
   if(campNow)h+='<div class="card hero"><b>'+(campNow.field?'🚩 موضع میدانی ':'⛺ حمله‌ی غافلگیرانه از کمپ ')+campNow.cmdIcon+'</b><div class="q">👥 '+fmt(armyCount(campNow.army))+' • '+(campNow.field?'حمله عادی از موضع انتخابی':'سریع‌تر، +۲۰٪ قدرت، نادیده‌گرفتن بخشی از دیوار')+' <button class="btn sm ghost" onclick="homeMode()">حالت عادی</button></div></div>';
   h+='<div class="card"><div class="bhead">🚩 <b>مواضع و کمپ‌ها</b><span class="lvl">'+S.camps.filter(k=>!k.field).length+'/'+maxCamps(S)+' کمپ</span><button class="btn sm" onclick="startCamp()">+ برپایی کمپ</button></div>'
@@ -1184,10 +1205,13 @@ if(cur==='detail'||cur==='campSetup'){
       +'<div class="q">📍 '+Math.round(campDraft.x)+' ، '+Math.round(campDraft.y)+' • فاصله '+Math.round(d)+' • ⏱ '+Math.ceil(d/legSpeed(selCmd))+'ث • ⚡'+energyCost(S,selCmd)+' انرژی</div>'
       +'<div class="q">'+(campDraftMode==='camp'?'نیروها در این نقطه کمپ می‌سازند و قابلیت کمین و حمله‌ی غافلگیرانه خواهند داشت.':'نیروها تا نقطه‌ی انتخابی حرکت می‌کنند و آنجا موضع می‌گیرند؛ بدون مزایای کمین کمپ.')+'</div></div>';
   }else if(isBoss){
-    const w=weaknessAt(S,now);
-    h+='<div class="card hero"><div class="bhead">🗿 <b>غول آخر فصل</b><span class="lvl">نامیرا</span></div>'
-      +'<div class="q">🎯 نقطه‌ضعف الان: <b>'+CLS_NAME[w.weak]+'</b> (×1.6) • مقاوم: '+CLS_NAME[w.resist]+' (×0.7) • تغییر تا '+fmtDur(w.nextIn)+'</div>'
-      +'<div class="q">💥 امتیاز شما تا الان: <b>'+fmt(S.boss?.dmg||0)+'</b> در '+(S.boss?.hits||0)+' ضربه • غول تلفات سنگین می‌گیرد 🩹</div></div>';
+    const ev=ONLINE?.pirateEvent||S.pirateEvent||{},event=ev.event||{},score=ev.myScore||{},board=ev.leaderboards?.players||[],clans=ev.leaderboards?.clans||[];
+    h+='<div class="card hero"><div class="bhead">🚢 <b>تهاجم دریایی دزدان</b><span class="lvl">'+(event.phase==='active'?'فعال':event.phase==='upcoming'?'در راه':'پایان‌یافته')+'</span></div>'
+      +'<div class="q">📍 جبهه ساحلی: '+(event.landing?.x??'—')+' ، '+(event.landing?.y??'—')+' • ورود: روز ۴۲ • عقب‌نشینی: آغاز روز ۴۵</div>'
+      +'<div class="q">⚔️ امتیاز تو: <b>'+fmt(score.damage_score||0)+'</b> • ☠️ نابودی دزدان: '+fmt(score.pirates_killed||0)+' • حمله‌ها: '+fmt(score.attacks||0)+'</div>'
+      +(event.phase==='active'?'<div class="q">ناوگان مهاجم نیروی نامحدود دارد؛ با اعزام نیرو به جبهه ساحلی برای خودت و سندیکایت امتیاز جمع کن.</div>':'<div class="q">رویداد فقط در بازه پایانی فصل فعال می‌شود. نتیجه‌ها پس از پایان روز ۴۴ ثبت می‌شوند.</div>')+'</div>'
+      +(board.length?'<div class="card"><b>🏆 برترین مهاجمان</b>'+board.slice(0,10).map((p,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(p.display_name||'فرمانروا')+'</b><div class="meta">☠ '+fmt(p.pirates_killed||0)+' • 💥 '+fmt(p.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
+      +(clans.length?'<div class="card"><b>🏴 برترین سندیکاها</b>'+clans.slice(0,10).map((c,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(c.name||'سندیکا')+'</b><div class="meta">☠ '+fmt(c.pirates_killed||0)+' • 💥 '+fmt(c.damage_score||0)+'</div></div></div>').join('')+'</div>':'');
   }else{
     const def=t.power+(t.wall||0)*15;
     h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+(t.isRealPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
@@ -1945,7 +1969,7 @@ setInterval(()=>{
   for(const e of ensureSeason(S,now)){
     if(e.type==='spawn'){addLog(S,'win','🗿 غول آخر فصل در مرکز نقشه ظاهر شد! ۴۸ ساعت فرصت داری');toast('🗿 <b>غول آخر فصل ظاهر شد!</b>');}
     if(e.type==='end'){const r=e.res;addLog(S,'win','🏁 فصل '+r.season+' تمام شد — رتبه '+(r.rank||'—')+' از '+r.total+' • '+r.label+' • 🪙'+r.gold+(r.emblems?' • 🎖×'+r.emblems:''));toast('🏁 فصل تمام شد: '+r.label+(r.rank?' (#'+r.rank+')':'')+(r.cosmetics?' • اسکین شخصیت و قلعه ویژه دریافت شد!':''));}}
-  R.bossOn=bossPhase(S,now)==='active';
+  R.bossOn=ONLINE?.pirateEvent?.event?.phase==='active';
   const tk=ONLINE?.api?[]:grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');}
   if(!ONLINE?.api){
     if(tickN%5===0)npcTick(S,Math.random,25);
