@@ -481,7 +481,7 @@ window.launch=async(targetId)=>{
   const serverMarchTarget=!!tr.isRealPlayer||(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&!!ONLINE?.api?.attackNpc);
   if(!isBoss&&!serverMarchTarget&&ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
   let army={},count=0,cmd=null;
-  if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
+  if(camp){if(camp.status&&camp.status!=='active')return toast(camp.status==='deploying'?'⛺ نیروها هنوز در مسیر استقرارند.':'⛺ نیروها در حال بازگشت‌اند.');army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
     cmd=isBoss?null:(selCmd&&freeCmds(S).includes(selCmd)?selCmd:null);
     for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
@@ -584,18 +584,18 @@ window.startCamp=()=>{
 window.cancelCamp=()=>{R.campMode=false;$('modeBar').hidden=true;};
 window.deployCamp=async()=>{
   if(!campDraft)return;const err=campSpotError(S,R.terr,campDraft.x,campDraft.y);if(err)return toast(err);
-  if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر کمپ پر است');
+  if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field&&k.status!=='returning').length>=maxCamps(S))return toast('حداکثر کمپ پر است');
   if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
   const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(campDraftMode==='camp'&&!cmd)return toast('برای برپایی کمپ باید یک فرمانده ارشد انتخاب کنی');
   const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
   if(!count)return toast('سربازی انتخاب نشده');if(count>armyCap(S,expeditionCap(S),cmd))return toast('بیش از ظرفیت لشکر');
   if(ONLINE?.api){
     try{
-      await ONLINE.api.createCamp(campDraft.x,campDraft.y,army,cmd,campDraftMode==='camp'?'camp':'field');
+      const deployResult=await ONLINE.api.createCamp(campDraft.x,campDraft.y,army,cmd,campDraftMode==='camp'?'camp':'field');
       const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
       if(remote){S.troops=remote.troops||S.troops;S.wounded=remote.wounded||S.wounded;S.resources=remote.resources||S.resources;S.energy=remote.energy||S.energy;}
       campDraft=null;selTroops={};detailCamp=null;await refreshOnlineMap();save(S);updTop();openSheet('attack');
-      toast(campDraftMode==='camp'?'⛺ کمپ در سرور ثبت شد.':'🚩 موضع میدانی در سرور ثبت شد.');
+      toast((campDraftMode==='camp'?'⛺ نیروها برای استقرار کمپ حرکت کردند.':'🚩 نیروها برای استقرار موضع حرکت کردند.')+' • '+formatDuration(Number(deployResult?.durationSeconds)||20));
     }catch(error){toast('استقرار ناموفق بود: '+errFa(error));}
     return;
   }
@@ -607,7 +607,7 @@ window.deployCamp=async()=>{
   bump(S,'marches');addLog(S,'info',campDraftMode==='camp'?'⛺ لشکر برای برپایی کمپ حرکت کرد':'🚩 لشکر برای جابه‌جایی به نقطه‌ی انتخابی حرکت کرد');const mode=campDraftMode;campDraft=null;selTroops={};save(S);updTop();openSheet('attack');toast((mode==='camp'?'⛺ در راه برپایی کمپ':'🚩 لشکر در حال جابه‌جایی')+' — ⚡-'+cost);};
 window.useCamp=(id)=>{detailCamp=id;openSheet('attack');};
 window.homeMode=()=>{detailCamp=null;openSheet('attack');};
-window.recallCamp=async(id)=>{if(ONLINE?.api){try{await ONLINE.api.recallCamp(id);const fresh=await ONLINE.api.snapshot('main');if(fresh?.snapshot?.state){S.troops=fresh.snapshot.state.troops||S.troops;S.wounded=fresh.snapshot.state.wounded||S.wounded;}await refreshOnlineMap();save(S);renderSheet();toast('⛺ نیروهای کمپ به خزانه بازگشتند.');}catch(error){toast('فراخوان کمپ ناموفق بود: '+errFa(error));}return;}const k=S.camps.find(x=>x.id===id);
+window.recallCamp=async(id)=>{if(ONLINE?.api){try{const result=await ONLINE.api.recallCamp(id);await refreshOnlineMap();save(S);renderSheet();toast(result?.status==='returning'?'⛺ فراخوان ثبت شد؛ نیروها در مسیر بازگشت‌اند.':'⛺ وضعیت کمپ به‌روزرسانی شد.');}catch(error){toast('فراخوان کمپ ناموفق بود: '+errFa(error));}return;}const k=S.camps.find(x=>x.id===id);
   S.camps=S.camps.filter(x=>x!==k);
   if(armyCount(k.army)>0){const path=findPath(R.terr,{x:k.x,y:k.y},{x:S.homePos.x,y:S.homePos.y});if(path.ok){const d=path.cost/(!k.field?campSpeed(S,k.cmd):marchSpeed()*(1+(cmdFx(S,k.cmd).speed||0)));
     S.marches.push({army:k.army,target:null,returning:true,cmd:k.cmd,tx:S.homePos.x,ty:S.homePos.y,hx:k.x,hy:k.y,route:path.points,travelLeft:d,travelTotal:d});}else addLog(S,'lose','⛔ مسیر بازگشت کمپ پیدا نشد');}
@@ -1309,9 +1309,11 @@ if(cur==='detail'||cur==='campSetup'){
   }
   if(site&&!siteReady(t,now)){h+='<div class="card">💤 در حال بازسازی — '+Math.ceil((t.cd-now)/1000)+' ثانیه دیگر با نگهبانان قوی‌تر برمی‌گردد.</div>';B.innerHTML=h;return;}
   if(camp){
-    h+='<div class="card"><div class="bhead">⛺ <b>لشکر کمپ</b> '+camp.cmdIcon+' '+(camp.cmd?CMD[camp.cmd].name:'')+'</div><div class="q">👥 '+fmt(armyCount(camp.army))+' • ⚔'+fmt(armyPower(camp.army))+' • ⚡'+energyCost(S,camp.cmd)+'</div>'
-      +'<div class="q">حمله‌ی غافلگیرانه: سریع‌تر، +۲۰٪ قدرت و بخشی از دیوار نادیده گرفته می‌شود.</div>'
-      +'<button class="btn wide" onclick="launch(\''+t.id+'\')">🚀 حمله‌ی غافلگیرانه به '+t.name+'</button></div>';
+    const campState=camp.status==='deploying'?'در مسیر استقرار':camp.status==='returning'?'در مسیر بازگشت':'مستقر',campEta=camp.status==='deploying'?camp.arrivesAt:camp.status==='returning'?camp.returningAt:null;
+    h+='<div class="card"><div class="bhead">⛺ <b>لشکر کمپ</b> '+camp.cmdIcon+' '+(camp.cmd?CMD[camp.cmd].name:'')+'<span class="lvl">'+campState+'</span></div><div class="q">👥 '+fmt(armyCount(camp.army))+' • ⚔'+fmt(armyPower(camp.army))+'</div>'
+      +(campEta?'<div class="q">⏳ زمان باقی‌مانده: '+formatDuration(Math.max(0,new Date(campEta).getTime()-Date.now())/1000)+'</div>':'<div class="q">حمله‌ی غافلگیرانه از این موضع با نیروهای همین کمپ انجام می‌شود.</div>')
+      +(camp.status==='active'?'<button class="btn wide" onclick="launch(\''+t.id+'\')">🚀 حمله‌ی غافلگیرانه به '+t.name+'</button>':'')
+      +(camp.status!=='returning'?'<button class="btn sm ghost" onclick="recallCamp(\''+camp.id+'\')">↩ فراخوان نیروها</button>':'')+'</div>';
     B.innerHTML=h;return;}
   // فرمانده ارشد در حمله دریایی استفاده نمی‌شود.
   if(!isBoss){
