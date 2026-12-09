@@ -115,7 +115,15 @@ BEGIN
   v_goal:=v_goals[v_tier+1];
   v_stats:=get_seasonal_progress(p_membership);
   v_current:=COALESCE((v_stats->>v_stat_key)::numeric,0);
-  IF v_current<v_goal THEN RAISE EXCEPTION 'achievement_not_complete'; END IF;
+  IF v_current<v_goal THEN
+    IF v_tier>0 THEN
+      SELECT * INTO v_claimed FROM seasonal_achievement_claims
+      WHERE membership_id=p_membership AND achievement_id=p_achievement_id AND tier=v_tier-1;
+      RETURN jsonb_build_object('ok',true,'alreadyClaimed',true,'achievementId',p_achievement_id,
+        'tier',v_tier-1,'reward',jsonb_build_object('gold',v_claimed.reward_gold,'food',v_claimed.reward_food,'iron',v_claimed.reward_iron));
+    END IF;
+    RAISE EXCEPTION 'achievement_not_complete';
+  END IF;
 
   v_gold:=(ARRAY[150,400,1000,2500,6000]::bigint[])[LEAST(v_tier+1,5)];
   v_food:=700*(v_tier+1);
