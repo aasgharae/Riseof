@@ -103,7 +103,6 @@ function hydrateOnlinePlayerState(local,remote){
   const seasonReset=seasonChanged?{
     npcMarches:[],players:[],log:[],clans:[],chats:[],unread:{},sysMsgs:[],
     pastSeasons:[],seasonsList:[],mySeason:null,marches:[],camps:[],homePos:null,
-    stats:{},kills:0,conquered:0,factionKills:{},
     wounded:{},healing:[]
   }:{};
   const now=Date.now(),upgrades=(remote.upgrades||[]).map(u=>{
