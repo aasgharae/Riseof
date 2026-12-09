@@ -11,7 +11,7 @@ import{ensureQuests,questsHTML,claimQuest,claimAch,countClaimable,bump,ACH,getSt
 import{COMMANDERS,CMD,MAX_UNLOCK,MAX_CMD_LEVEL,TOKEN_LEVELS,ensureCmd,grantTokens,unlockCmd,upgradeCmd,upgradeCost as cmdUpCost,busyCmds,freeCmds,cmdFx,homeFx,battleMods,energyCost,armyCap,fxChips,scaleOf}from'./commanders.js';
 import{runSpy,getIntel,estPower,enemySpies}from'./spy.js';
 import{ensureEnergy,spendEnergy}from'./energy.js';
-import{ensureSeason,bossPhase,weaknessAt,bossHit,bossBoard,rewardFor,fmtDur,CLS_NAME}from'./season.js';
+import{ensureSeason,fmtDur}from'./season.js';
 import{campSpotError,campAmbush,campMods,campSpeed}from'./camps.js';
 import{ensurePlayers,others,playerById,threadOf,pushMsg,unreadFor,markRead,bumpUnread,totalUnread,addSys,ambientReply,ambientRandom}from'./social.js';
 import{initAdmin}from'./admin.js';
@@ -2046,9 +2046,8 @@ setInterval(()=>{
   const dt=Math.max(0,Math.min(2592000,(now-(S.lastTickAt||now))/1000));
   S.lastTickAt=now;
   ensureEnergy(S,now);
-  for(const e of ensureSeason(S,now)){
-    if(e.type==='spawn'){addLog(S,'win','🚢 ناوگان دزدان دریایی به جبهه ساحلی رسید؛ سه روز برای دفاع و ضدحمله فرصت داری.');toast('🚢 <b>تهاجم دزدان دریایی آغاز شد!</b>');}
-    if(e.type==='end'){const r=e.res;addLog(S,'win','🏁 فصل '+r.season+' تمام شد — رتبه '+(r.rank||'—')+' از '+r.total+' • '+r.label+' • 🪙'+r.gold+(r.emblems?' • 🎖×'+r.emblems:''));toast('🏁 فصل تمام شد: '+r.label+(r.rank?' (#'+r.rank+')':'')+(r.cosmetics?' • اسکین شخصیت و قلعه ویژه دریافت شد!':''));}}
+  if(!ONLINE?.api)for(const e of ensureSeason(S,now)){
+    if(e.type==='end'){const r=e.res;addLog(S,'info','🏁 فصل محلی '+r.season+' تمام شد. تهاجم دریایی و جوایز فقط با اتصال سرور ثبت می‌شوند.');toast('🏁 فصل تمام شد؛ برای ثبت نتایج دزدان دریایی آنلاین شو.');}}
   R.bossOn=ONLINE?.pirateEvent?.event?.phase==='active';
   const tk=ONLINE?.api?[]:grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');}
   if(!ONLINE?.api){
