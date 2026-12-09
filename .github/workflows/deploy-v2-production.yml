@@ -107,13 +107,16 @@ jobs:
           test -s "$site_dir/index.html"
           sed -i 's#https://rise-online-api-v2-preview.aasgharae.workers.dev#https://rise-online-api-v2-prod.aasgharae.workers.dev#g' "$site_dir/index.html"
           python3 - "$site_dir/index.html" "$GITHUB_SHA" <<'PY'
-          import pathlib, re, sys
+          import pathlib, sys
           path = pathlib.Path(sys.argv[1])
           sha = sys.argv[2]
           html = path.read_text()
-          html, count = re.subn(r'(\\./app\\.bundle\\.js\\?v=)[^"\\']+', lambda m: m.group(1) + sha, html)
-          if count != 1:
-              raise SystemExit(f"Expected exactly one app.bundle.js cache key, found {count}")
+          marker = "./app.bundle.js?v="
+          if html.count(marker) != 1:
+              raise SystemExit(f"Expected exactly one app.bundle.js cache key, found {html.count(marker)}")
+          start = html.index(marker) + len(marker)
+          end = html.index('"', start)
+          html = html[:start] + sha + html[end:]
           if "rise-online-api-v2-preview.aasgharae.workers.dev" in html:
               raise SystemExit("Preview API URL remains in production HTML")
           if "rise-online-api-v2-prod.aasgharae.workers.dev" not in html:
