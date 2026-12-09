@@ -1,6 +1,8 @@
 name: Deploy RISE V2 Preview (isolated)
 
 on:
+  push:
+    branches: [unified-v2-canvas]
   workflow_dispatch:
 
 permissions:
