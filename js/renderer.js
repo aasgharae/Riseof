@@ -1,7 +1,7 @@
 import {WORLD_W, WORLD_H, BIOME, generateWorld} from './worldgen.js';
 import {makeRng, hash2} from './noise.js';
 import {drawCastle, drawTree, drawFlag, drawTower} from './castles.js';
-import {K,drawPine,drawOak,drawBush,drawHill,drawMountain,drawCave,drawChest,drawRuins,drawSquad,drawCamp,drawGiant} from './scenery.js';
+import {K,drawPine,drawOak,drawBush,drawHill,drawMountain,drawCave,drawChest,drawRuins,drawSquad,drawCamp} from './scenery.js';
 import {SITE_KINDS,siteReady} from '../sites.js';
 import {CastleScene} from './castleview.js';
 import {BOSS_POS} from '../config.js';
@@ -371,7 +371,7 @@ export class Renderer{
         c.restore();
         if(sz>=18&&this.zoom>=0.45)this._label2(c,SITE_KINDS[st.kind].icon+' '+st.name,ready?'⚔'+this._fmt(st.power)+' • Lv'+st.level:'💤 در حال بازسازی',px,py+sz*0.45,'#9be8ff',ppu);}
     }
-    // کمپ‌ها و غول آخر فصل
+    // کمپ‌ها و جبهه دریایی دزدان
     if(S0){
       for(const k of S0.camps||[]){const[px,py]=scr(k.x,k.y);if(px<-120||px>W+120||py<-120||py>H+120)continue;
         const sz=Math.max(14,ppu*1.3);
