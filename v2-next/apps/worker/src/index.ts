@@ -110,7 +110,8 @@ export default {
             to_regprocedure('public.rollover_due_seasons(integer)') IS NOT NULL AS season_rollover,
             to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot,
             to_regprocedure('public.settle_pirate_event_rewards(integer)') IS NOT NULL AS pirate_rewards,
-            to_regprocedure('public.dispatch_pirate_castle_raids(integer)') IS NOT NULL AS pirate_castle_raids
+            to_regprocedure('public.dispatch_pirate_castle_raids(integer)') IS NOT NULL AS pirate_castle_raids,
+            to_regprocedure('public.settle_due_pirate_castle_raids(integer)') IS NOT NULL AS pirate_raid_settlement
         `;
         const schema = checks[0];
         if (!schema || Object.values(schema).some(value => value !== true)) {
