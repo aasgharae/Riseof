@@ -26,7 +26,7 @@ RETURNS numeric LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION battle_class_multiplier(p_own jsonb,p_enemy jsonb)
-RETURNS numeric LANGUAGE plpgsql IMMUTABLE PARALLEL SAFE AS $$
+RETURNS numeric LANGUAGE plpgsql STABLE PARALLEL SAFE AS $
 DECLARE
   v_weighted numeric:=0;
   v_total numeric:=0;
