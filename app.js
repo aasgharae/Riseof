@@ -1094,8 +1094,17 @@ window.setTrainCls=k=>{trainCls=k;renderSheet();};
 window.setTrainQty=n=>{trainQty=Math.max(1,Math.min(100000,parseInt(n)||1));renderSheet();};
 window.trainMax=(barId,tid)=>{const n=maxAfford(tid);if(n<1)return toast('منابع کافی نیست');train(barId,tid,n);};
 window.setQTab=k=>{qTab=k;renderSheet();};
-window.claimQ=(list,i)=>{const rw=claimQuest(S,list,i);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');};
-window.claimA=id=>{const rw=claimAch(S,id);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');};
+window.claimQ=(list,i)=>{
+  // Local quest counters are editable client state. Never pay them on an online
+  // account until a server-derived progress endpoint authorizes the claim.
+  if(ONLINE?.api)return toast('دریافت جایزه‌ی مأموریت آنلاین تا فعال‌شدن تأیید سروری موقتاً بسته است.');
+  const rw=claimQuest(S,list,i);if(!rw)return;save(S);updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');
+};
+window.claimA=id=>{
+  // Achievement rewards must be granted by the V2 database, not local storage.
+  if(ONLINE?.api)return toast('دریافت جایزه‌ی دستاورد آنلاین تا فعال‌شدن تأیید سروری موقتاً بسته است.');
+  const rw=claimAch(S,id);if(!rw)return;save(S);updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');
+};
 window.openSheet=k=>openSheet(k);
 window.refreshPirateEvent=async()=>{
   if(!ONLINE?.api?.pirateEvent)return;
