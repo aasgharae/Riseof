@@ -994,7 +994,7 @@ function renderServerBattleReportDetail(r){
   return h;
 }
 function renderReportDetail(e){const d=e.d||{};
-  const title={attack:'🏰 حمله به قلعه',site:'💎 غارت گنج/غار',raid:'🔥 حمله دشمن به قلعه‌ی تو',boss:'🗿 ضربه به غول آخر فصل',ambush:'⛺ کمین کمپ'}[d.type]||'⚔ نبرد';
+  const title={attack:'🏰 حمله به قلعه',site:'💎 غارت گنج/غار',raid:'🔥 حمله دشمن به قلعه‌ی تو',boss:'🚢 نبرد با ناوگان دزدان دریایی',ambush:'⛺ کمین کمپ'}[d.type]||'⚔ نبرد';
   const res=d.type==='boss'?'<span style="color:var(--gold)">💥 '+fmt(d.damage)+' امتیاز</span>':d.win?'<span style="color:var(--green)">✅ پیروزی</span>':'<span style="color:var(--red)">❌ شکست</span>';
   const row=(a,b)=>'<div class="q"><span>'+a+'</span><b>'+b+'</b></div>';
   let h='<button class="btn sm ghost" onclick="closeReport()">‹ بازگشت به گزارش‌ها</button>'
@@ -1338,25 +1338,23 @@ if(cur==='cmd'){
   h+='<div class="q"><b>'+(c.tokens>0?'یکی را انتخاب کن — بازگشت ندارد':'فرماندهان قابل انتخاب')+'</b></div>'+COMMANDERS.filter(x=>!c.unlocked.includes(x.id)).map(x=>card(x,false)).join('');
   B.innerHTML=h;}
 if(cur==='boss'){
-  const s=S.season,now=Date.now(),ph=bossPhase(S,now);
-  const done=Math.min(100,Math.floor((now-s.start)/(s.end-s.start)*100));
-  let h='<div class="card hero"><div class="bhead">🏁 <b>فصل '+s.id+' • فصل ۴۵ روزه</b><span class="lvl">'+done+'٪</span></div><div class="bar"><i style="width:'+done+'%"></i></div>'
-    +'<div class="q">⏳ پایان فصل: '+fmtDur(s.end-now)+'</div></div>';
-  if(ph==='before'){
-    h+='<div class="card"><b>🗿 غول آخر فصل</b><div class="q">در <b>'+fmtDur(s.bossStart-now)+'</b> دیگر در مرکز نقشه ظاهر می‌شود و ۴۸ ساعت می‌ماند.</div>'
-      +'<div class="q">• نامیرا است؛ هر ضربه به اندازه‌ی حجمش امتیاز می‌دهد و بالاترین امتیازها برنده‌اند<br>• هر ۶ ساعت نقطه‌ضعف عوض می‌شود (×1.6) و یک کلاس هم مقاوم می‌شود (×0.7)<br>• هر ضربه تلفات و مجروح سنگین دارد 🩹<br>• هر ضربه ⚡ انرژی می‌خواهد (روزی ۱۰۰ واحد)<br>• فرماندهان، نشان‌ها و ارتش بزرگ‌تر امتیاز را بالا می‌برند — از الان آماده شو</div></div>';
-  }else{
-    const w=weaknessAt(S,now),rows=bossBoard(S,now),me=rows.find(r=>r.me),total=rows.reduce((a,r)=>a+r.dmg,0);
-    h+='<div class="card danger"><div class="bhead">🗿 <b>غول در مرکز نقشه است!</b><span class="lvl">نامیرا</span></div>'
-      +'<div class="q">🎯 نقطه‌ضعف الان: <b>'+CLS_NAME[w.weak]+'</b> (×1.6) • مقاوم: '+CLS_NAME[w.resist]+' (×0.7)</div><div class="q">🔄 تغییر نقطه‌ضعف تا '+fmtDur(w.nextIn)+'</div>'
-      +'<div class="q">💥 امتیاز شما: <b>'+fmt(S.boss.dmg)+'</b> • '+S.boss.hits+' ضربه • '+(me?'رتبه <b>#'+me.rank+'</b> از '+rows.length:'هنوز ضربه‌ای نزده‌ای')+'</div>'
-      +'<div class="q">🌍 مجموع ضربه‌ی جهان: '+fmt(total)+' • ⚡ انرژی: '+S.energy.v+'</div>'
-      +'<button class="btn wide" onclick="openDetail(\'boss\')">🗿 اعزام لشکر به غول</button></div>';
-    h+='<div class="q"><b>🏆 برترین‌ها</b></div>'+rows.slice(0,10).map(r=>{const av=avatarById(r.avatarId||DEFAULT_AVATAR_ID);return '<div class="res'+(r.me?' me':'')+'"><span class="rank">'+(['🥇','🥈','🥉'][r.rank-1]||'#'+r.rank)+'</span>'+(av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>')+'<span class="fdot" style="background:'+r.color+'"></span><div><b>'+r.name+'</b></div><div class="meta"><b style="color:var(--gold)">💥'+fmt(r.dmg)+'</b></div></div>';}).join('')
-      +(me&&me.rank>10?'<div class="q" style="justify-content:center">⋯</div><div class="res me"><span class="rank">#'+me.rank+'</span>'+(avatarById(me.avatarId||DEFAULT_AVATAR_ID).image?'<img class="rank-avatar" src="'+avatarById(me.avatarId||DEFAULT_AVATAR_ID).image+'" alt="آواتار">':'<span class="rank-avatar">'+avatarById(me.avatarId||DEFAULT_AVATAR_ID).emoji+'</span>')+'<span class="fdot" style="background:#ffd166"></span><div><b>⭐ شما</b></div><div class="meta"><b style="color:var(--gold)">💥'+fmt(me.dmg)+'</b></div></div>':'');
-    h+='<div class="card"><div class="q"><b>🎁 جایزه‌ها</b> (پایان فصل): 🥇 ۵۰۰۰🪙+اسکین • 🥈 ۳۰۰۰🪙+اسکین • 🥉 ۲۰۰۰🪙+اسکین • رتبه ۴ تا ۱۰: ۱۰۰۰🪙+اسکین • رتبه ۱۱ تا ۵۰: ۳۰۰🪙 • سایر شرکت‌کننده‌ها: ۵۰🪙</div></div>';}
-  if(S.pastSeasons&&S.pastSeasons.length)h+='<div class="q"><b>📚 کارنامه فصل‌های شما</b></div>'+S.pastSeasons.map(p=>'<div class="q">فصل '+p.season+': '+(p.rank?'رتبه #'+p.rank+' از '+p.total+' • 💥'+fmt(p.dmg):'شرکت نکردی')+' • '+p.label+'</div>').join('');
-  if(S.seasonHallOfFame?.length)h+='<div class="card"><div class="bhead"><b>🏆 تالار افتخارات فصل‌های گذشته</b></div>'+S.seasonHallOfFame.map(se=>'<div class="q"><b>فصل '+se.season+'</b></div>'+se.champions.slice(0,10).map(ch=>{const av=avatarById(ch.avatarId||DEFAULT_AVATAR_ID);return '<div class="res"><span class="rank">'+(['🥇','🥈','🥉'][ch.rank-1]||'#'+ch.rank)+'</span>'+(av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>')+'<div><b>'+safeHtml(ch.name)+'</b></div><div class="meta">💥'+fmt(ch.dmg)+'</div></div>';}).join('')).join('')+'</div>';
+  const ev=ONLINE?.pirateEvent||S.pirateEvent||{},event=ev.event||{},score=ev.myScore||{},board=ev.leaderboards?.players||[],clans=ev.leaderboards?.clans||[],winners=ev.winners||[],raids=ev.myRaids||[];
+  const now=Date.now(),arrival=event.arrivesAt?new Date(event.arrivesAt).getTime():0,retreat=event.retreatsAt?new Date(event.retreatsAt).getTime():0;
+  const phase=event.phase||'upcoming',remaining=phase==='active'?retreat-now:arrival-now;
+  const done=phase==='ended'?100:phase==='active'?Math.min(99,Math.max(0,Math.floor((now-arrival)/Math.max(1,retreat-arrival)*100))):Math.max(0,Math.min(99,Math.floor((42*86400000-Math.max(0,remaining))/ (42*86400000)*100)));
+  let h='<div class="card hero"><div class="bhead">🚢 <b>تهاجم بزرگ دزدان دریایی</b><span class="lvl">'+(phase==='active'?'تهاجم فعال':phase==='upcoming'?'در راه':'پایان‌یافته')+'</span></div>'
+    +'<div class="q">🏴‍☠️ فصل ۴۵ روزه • ۴۲ روز آماده‌سازی • سه روز نبرد دریایی (روزهای ۴۲ تا ۴۴)</div>'
+    +'<div class="bar"><i style="width:'+done+'%"></i></div>'
+    +(phase==='upcoming'?'<div class="q">⏳ تا ورود ناوگان: <b>'+ (arrival?fmtDur(remaining):'در انتظار زمان‌بندی سرور')+'</b></div>'
+      :phase==='active'?'<div class="q">⚔️ تا عقب‌نشینی ناوگان: <b>'+fmtDur(remaining)+'</b> • جبهه ساحلی: '+(event.landing?.x??'—')+' ، '+(event.landing?.y??'—')+'</div>'
+      :'<div class="q">🏁 تهاجم پایان یافته؛ نتایج و پاداش‌های فصل در ادامه ثبت شده‌اند.</div>')
+    +'<div class="q">روز ۴۲: ورود ناوگان و قفل‌شدن فهرست واجدان شرایط سندیکا • روزهای ۴۲ تا ۴۴: دفاع از قلعه‌ها و ضدحمله • روز ۴۵: عقب‌نشینی و تعیین برندگان</div>'
+    +'<div class="q">💥 امتیاز تو: <b>'+fmt(score.damage_score||0)+'</b> • ☠️ دزدان نابودشده: '+fmt(score.pirates_killed||0)+' • حمله‌ها: '+fmt(score.attacks||0)+' • تلفات: '+fmt(score.troops_lost||0)+'</div>'
+    +'<button class="btn sm" onclick="refreshPirateEvent()">↻ دریافت آخرین وضعیت از سرور</button></div>'
+    +(raids.length?'<div class="card"><b>🏰 حمله‌های ناوگان به قلعه تو</b>'+raids.map(r=>'<div class="res"><div><b>روز '+fmt(r.raid_day)+'</b><div class="meta">'+(r.status==='warning'?'⚠️ هشدار تا '+new Date(r.warning_until).toLocaleString():(r.outcome==='repelled'?'🛡 حمله دفع شد':'⚔️ خط دفاعی شکسته شد'))+'</div></div><div class="meta">'+(r.status==='resolved'?'تلفات: '+safeHtml(JSON.stringify(r.troop_losses||{})):'۱۰ دقیقه برای آماده‌سازی')+'</div></div>').join('')+'</div>':'')
+    +(board.length?'<div class="card"><b>🏆 برترین فرماندهان در برابر دزدان</b>'+board.slice(0,10).map((p,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(p.display_name||'فرمانروا')+'</b><div class="meta">☠ '+fmt(p.pirates_killed||0)+' • 💥 '+fmt(p.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
+    +(clans.length?'<div class="card"><b>🏴 برترین سندیکاها</b>'+clans.slice(0,10).map((c,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(c.name||'سندیکا')+'</b><div class="meta">☠ '+fmt(c.pirates_killed||0)+' • 💥 '+fmt(c.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
+    +(winners.length?'<div class="card"><b>🎁 برندگان و پاداش‌های قطعی</b>'+winners.slice(0,20).map(w=>{const clan=w.winner_kind==='clan',name=clan?(w.clan_name||'سندیکا'):(w.display_name||'فرمانروا'),gold=Number(w.reward_payload?.goldPerRecipient)||0,status=w.reward_status==='paid'?'پرداخت شد':w.reward_status==='pending'?'در صف پرداخت':'در انتظار تنظیم';return '<div class="res"><span class="rank">#'+fmt(w.rank)+'</span><div><b>'+safeHtml(name)+'</b><div class="meta">'+(clan?'🏴 سندیکا':'👑 بازیکن')+' • '+status+'</div></div><div class="meta">'+(gold?'🪙 '+fmt(gold)+(clan?' برای هر عضو واجدشرایط':''):'—')+'</div></div>';}).join('')+'</div>':'');
   B.innerHTML=h;}
 if(cur==='search'){
   let h='<input id="searchIn" class="sinput" placeholder="🔍 نام قلعه یا سندیکا… (مثلاً: اژدها)" value="'+searchQ+'" oninput="doSearch(this.value)">';
@@ -1771,7 +1769,7 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   el.innerHTML=head('⚔'+fmt(r.atk)+' در برابر '+fmt(r.def)+' '+(cnt>cap?'⚠️ بیش از ظرفیت':ok?'✅ شانس پیروزی':'⚠️ کافی نیست'),ok?'var(--green)':'var(--red)')
    +'<div class="q">🎯 ضریب تقابل: شما ×'+r.atkMul.toFixed(2)+' • دشمن ×'+r.defMul.toFixed(2)+' • 📉 تلفات تخمینی: '+Math.round(r.aLoss*100)+'٪ • '+en+'</div>';}
 function openSheet(k){cur=k;if(k==='mapmenu')mapMenuTarget=mapMenuTarget;msgsPeer=msgsPeer;$('sheet').hidden=false;
-  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'سندیکا',clanchat:'گفتگوی سندیکا',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',settings:'⚙️ تنظیمات بازی',admin:'🛡 پنل مدیریت',help:'📖 راهنمای بازی'}[k]||'';
+  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🚢 دزدان دریایی',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'سندیکا',clanchat:'گفتگوی سندیکا',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',settings:'⚙️ تنظیمات بازی',admin:'🛡 پنل مدیریت',help:'📖 راهنمای بازی'}[k]||'';
   renderSheet();}
 function closeDrawer(){const d=$('sideDrawer');if(d)d.hidden=true;}
 function openDrawer(){const d=$('sideDrawer');if(d)d.hidden=false;}
@@ -2036,7 +2034,7 @@ setInterval(()=>{
   S.lastTickAt=now;
   ensureEnergy(S,now);
   for(const e of ensureSeason(S,now)){
-    if(e.type==='spawn'){addLog(S,'win','🗿 غول آخر فصل در مرکز نقشه ظاهر شد! ۴۸ ساعت فرصت داری');toast('🗿 <b>غول آخر فصل ظاهر شد!</b>');}
+    if(e.type==='spawn'){addLog(S,'win','🚢 ناوگان دزدان دریایی به جبهه ساحلی رسید؛ سه روز برای دفاع و ضدحمله فرصت داری.');toast('🚢 <b>تهاجم دزدان دریایی آغاز شد!</b>');}
     if(e.type==='end'){const r=e.res;addLog(S,'win','🏁 فصل '+r.season+' تمام شد — رتبه '+(r.rank||'—')+' از '+r.total+' • '+r.label+' • 🪙'+r.gold+(r.emblems?' • 🎖×'+r.emblems:''));toast('🏁 فصل تمام شد: '+r.label+(r.rank?' (#'+r.rank+')':'')+(r.cosmetics?' • اسکین شخصیت و قلعه ویژه دریافت شد!':''));}}
   R.bossOn=ONLINE?.pirateEvent?.event?.phase==='active';
   const tk=ONLINE?.api?[]:grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');}
