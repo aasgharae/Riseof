@@ -106,8 +106,31 @@ jobs:
           git archive HEAD | tar -x -C "$site_dir" --exclude='.github' --exclude='v2-next' --exclude='online'
           test -s "$site_dir/index.html"
           sed -i 's#https://rise-online-api-v2-preview.aasgharae.workers.dev#https://rise-online-api-v2-prod.aasgharae.workers.dev#g' "$site_dir/index.html"
+          python3 - "$site_dir/index.html" "$GITHUB_SHA" <<'PY'
+          import pathlib, re, sys
+          path = pathlib.Path(sys.argv[1])
+          sha = sys.argv[2]
+          html = path.read_text()
+          html, count = re.subn(r'(\\./app\\.bundle\\.js\\?v=)[^"\\']+', lambda m: m.group(1) + sha, html)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one app.bundle.js cache key, found {count}")
+          if "rise-online-api-v2-preview.aasgharae.workers.dev" in html:
+              raise SystemExit("Preview API URL remains in production HTML")
+          if "rise-online-api-v2-prod.aasgharae.workers.dev" not in html:
+              raise SystemExit("Production API URL missing from production HTML")
+          path.write_text(html)
+          PY
           cp app.bundle.js "$site_dir/app.bundle.js"
+          cat > "$site_dir/_headers" <<'HEADERS'
+          /
+            Cache-Control: no-cache, no-store, must-revalidate
+          /index.html
+            Cache-Control: no-cache, no-store, must-revalidate
+          /app.bundle.js
+            Cache-Control: public, max-age=31536000, immutable
+          HEADERS
           grep -q 'rise-online-api-v2-prod.aasgharae.workers.dev' "$site_dir/index.html"
+          ! grep -q 'rise-online-api-v2-preview.aasgharae.workers.dev' "$site_dir/index.html"
           test -s "$site_dir/app.bundle.js"
           npx --yes wrangler@4.50.0 pages deploy "$site_dir" --project-name rise-v2-production-web --branch main
 
