@@ -118,7 +118,7 @@ export const NPC_LOOT_EXP=1.45;
 export const NPC={buff:1.35,growCap:1.35,growStep:1.008,warEverySec:12,raidMinSec:150,raidMaxSec:330,firstRaidSec:240,raidSpeed:0.05,warSpeed:0.05,
  respawnMinSec:45,respawnMaxSec:120,siteCooldownSec:480};
 
-// ---- انرژی روزانه، فصل، غول، کمپ ----
+// ---- انرژی روزانه، فصل، تهاجم دریایی، کمپ ----
 export const ENERGY={max:100,move:5,spy:2};           // هر جابجایی لشکر ۵ واحد از ۱۰۰ واحد روزانه
 export const INTEL_TTL=600;                           // ثانیه اعتبار اطلاعات جاسوسی
 export const SEASON={days:CONFIG.seasonLength,bossHours:48,rotHours:6,itemPool:20,maxHits:16};
