@@ -18,7 +18,7 @@ export function weaknessAt(S,now=Date.now()){
   const nextIn=Math.max(0,(s.bossStart+(idx+1)*SEASON.rotHours*H)-now);
   return{weak:WEAK_ORDER[idx%5],resist:WEAK_ORDER[(idx+2)%5],nextIn};}
 
-// ضربه به غول: ضعف ×۱٫۶، مقاومت ×۰٫۷؛ غول تلفات سنگین می‌گیرد
+// سازگاری آفلاین تهاجم دریایی: ضعف ×۱٫۶، مقاومت ×۰٫۷؛ ناوگان تلفات سنگین می‌گیرد
 export function bossHit(S,army,fx,now=Date.now()){
   const {weak,resist}=weaknessAt(S,now),sh=classShares(army);
   let mult=0;for(const c in sh)mult+=sh[c]*(c===weak?1.6:c===resist?0.7:1);
