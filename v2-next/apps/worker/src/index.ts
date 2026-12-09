@@ -91,6 +91,7 @@ export default {
       await sql`SELECT settle_pirate_event_rewards(500)`;
       await sql`SELECT dispatch_pirate_castle_raids(500)`;
       await sql`SELECT settle_due_pirate_castle_raids(500)`;
+      await sql`SELECT settle_due_field_camp_returns(500)`;
       await sql`SELECT rollover_due_seasons(10)`;
     })());
   },
@@ -107,6 +108,8 @@ export default {
             to_regclass('public.season_memberships') IS NOT NULL AS memberships,
             to_regclass('public.map_spawn_cells') IS NOT NULL AS spawn_cells,
             to_regclass('public.pirate_clan_roster') IS NOT NULL AS pirate_roster,
+            to_regclass('public.seasonal_field_camps') IS NOT NULL AS field_camps,
+            to_regclass('public.seasonal_map_sites') IS NOT NULL AS map_sites,
             to_regprocedure('public.get_seasonal_progress(uuid)') IS NOT NULL AS server_progress,
             to_regprocedure('public.get_seasonal_achievement_tiers(uuid)') IS NOT NULL AS achievement_tiers,
             to_regprocedure('public.claim_seasonal_achievement(uuid,text,integer)') IS NOT NULL AS achievement_claims,
@@ -116,7 +119,12 @@ export default {
             to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot,
             to_regprocedure('public.settle_pirate_event_rewards(integer)') IS NOT NULL AS pirate_rewards,
             to_regprocedure('public.dispatch_pirate_castle_raids(integer)') IS NOT NULL AS pirate_castle_raids,
-            to_regprocedure('public.settle_due_pirate_castle_raids(integer)') IS NOT NULL AS pirate_raid_settlement
+            to_regprocedure('public.settle_due_pirate_castle_raids(integer)') IS NOT NULL AS pirate_raid_settlement,
+            to_regprocedure('public.deploy_seasonal_field_camp(uuid,integer,integer,jsonb,text,text,text)') IS NOT NULL AS field_camp_deploy,
+            to_regprocedure('public.recall_seasonal_field_camp(uuid,uuid)') IS NOT NULL AS field_camp_recall,
+            to_regprocedure('public.dispatch_march_from_camp(uuid,uuid,uuid,uuid,text,text)') IS NOT NULL AS field_camp_march,
+            to_regprocedure('public.loot_seasonal_map_site(uuid,uuid,jsonb,text)') IS NOT NULL AS map_site_loot,
+            to_regprocedure('public.ensure_seasonal_map_sites(uuid)') IS NOT NULL AS map_site_seed
         `;
         const schema = checks[0];
         if (!schema || Object.values(schema).some(value => value !== true)) {
@@ -815,6 +823,62 @@ export default {
         }
       }
 
+      if (request.method === "POST" && url.pathname === "/api/v2/game/camps") {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_camp_payload" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        if (!membershipId) return json({ error: "active_membership_required" }, 409);
+        const x = Number(body.x), y = Number(body.y), kind = body.kind === "field" ? "field" : "camp";
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if (!Number.isInteger(x) || !Number.isInteger(y) || !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_camp_payload" }, 400);
+        let troops: Record<string, number>;
+        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 70000 }) as Record<string, number>; }
+        catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
+        try {
+          const rows = await sql`SELECT deploy_seasonal_field_camp(
+            ${membershipId}::uuid,${x},${y},${JSON.stringify(troops)}::jsonb,
+            ${typeof body.commanderCode === "string" ? body.commanderCode : null},${kind},${requestId}
+          ) AS result`;
+          return json(rows[0]?.result ?? null, 201);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "camp_deploy_failed";
+          return json({ error: message }, new Set(["insufficient_troops","camp_limit_reached","camp_too_close_to_home","camp_too_close_to_player","camp_too_close_to_settlement","camp_too_close_to_site","camp_too_close_to_camp"]).has(message) ? 409 : 400);
+        }
+      }
+
+      const campRecallMatch = url.pathname.match(/^\/api\/v2\/game\/camps\/([0-9a-f-]{36})\/recall$/i);
+      if (request.method === "POST" && campRecallMatch) {
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        try {
+          const rows = await sql`SELECT recall_seasonal_field_camp(${membershipId}::uuid,${campRecallMatch[1]}::uuid) AS result`;
+          return json(rows[0]?.result ?? null);
+        } catch (error) { return json({ error: error instanceof Error ? error.message : "camp_recall_failed" }, 409); }
+      }
+
+      const siteLootMatch = url.pathname.match(/^\/api\/v2\/game\/sites\/([0-9a-f-]{36})\/loot$/i);
+      if (request.method === "POST" && siteLootMatch) {
+        let body: unknown;
+        try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+        if (!isRecord(body)) return json({ error: "invalid_site_payload" }, 400);
+        const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
+        const membershipId = String(joined[0]?.membership_id || "");
+        const requestId = typeof body.requestId === "string" ? body.requestId : "";
+        if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
+        let troops: Record<string, number>;
+        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
+        catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
+        try {
+          const rows = await sql`SELECT loot_seasonal_map_site(${membershipId}::uuid,${siteLootMatch[1]}::uuid,${JSON.stringify(troops)}::jsonb,${requestId}) AS result`;
+          return json(rows[0]?.result ?? null, 201);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "site_loot_failed";
+          return json({ error: message }, new Set(["insufficient_troops","site_cooldown","site_not_found"]).has(message) ? 409 : 400);
+        }
+      }
+
       if (request.method === "POST" && url.pathname === "/api/v2/game/marches") {
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
@@ -829,14 +893,7 @@ export default {
         try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
         catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
         const targetPlayerId = typeof body.targetPlayerId === "string" ? body.targetPlayerId : null;
-        const targetNpcId = typeof body.targetNpcId === "string" ? body.targetNpcId : null;
-        if ((!targetPlayerId && !targetNpcId) || (targetPlayerId && targetNpcId)) return json({ error: "invalid_march_target" }, 400);
-        try {
-          const rows = await sql`SELECT dispatch_march(
-            ${membershipId}::uuid,${targetPlayerId}::uuid,${targetNpcId}::uuid,
-            ${JSON.stringify(troops)}::jsonb,${typeof body.commanderCode === "string" ? body.commanderCode : null},${requestId}
-          ) AS result`;
-          return json(rows[0]?.result ?? null, 201);
+march source camp
         } catch (error) {
           const message = error instanceof Error ? error.message : "march_dispatch_failed";
           const conflict = new Set(["insufficient_troops","target_not_found","cross_season_attack_forbidden",
@@ -1023,6 +1080,11 @@ export default {
         };
         const profile = isRecord(savedState.profile) ? savedState.profile : {};
         const cosmetics = profileRows[0] || {};
+        await sql`SELECT ensure_seasonal_map_sites(${membership.seasonId}::uuid)`;
+        const campRows = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at
+          FROM seasonal_field_camps WHERE membership_id=${membership.membershipId}::uuid ORDER BY created_at`;
+        const siteRows = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies
+          FROM seasonal_map_sites WHERE season_id=${membership.seasonId}::uuid ORDER BY site_no`;
         const state = {
           ...savedState,
           stateVersion: Number(savedStateRows[0]?.state_version || 0),
@@ -1055,7 +1117,8 @@ export default {
           upgrades,
           wounded,
           healing,
-          camps: [],
+          camps: campRows.map(row => ({ id: String(row.id), x: Number(row.x), y: Number(row.y), field: row.camp_kind === 'field', army: row.troop_manifest || {}, cmd: row.commander_code || null, returningAt: row.returning_at || null })),
+          sites: siteRows.map(row => ({ id: String(row.id), kind: String(row.kind), name: String(row.name), x: Number(row.x), y: Number(row.y), level: Number(row.level), garrison: row.garrison || {}, loot: row.loot || {}, cd: row.cooldown_until ? new Date(row.cooldown_until).getTime() : 0, loots: Number(row.loots || 0), spies: Number(row.spies || 0), serverManaged: true })),
           stats: authoritativeStats,
           quests: authoritativeQuests,
           kills: Math.max(0,Number(authoritativeStats.kills)||0),
@@ -1164,6 +1227,11 @@ export default {
           LEFT JOIN seasonal_profiles sp ON sp.membership_id=sm.id
           WHERE sm.season_id=${membership.seasonId}::uuid AND sm.is_npc=false
           ORDER BY sm.joined_at,sm.id LIMIT 500`;
+        await sql`SELECT ensure_seasonal_map_sites(${membership.seasonId}::uuid)`;
+        const fieldCamps = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at
+          FROM seasonal_field_camps WHERE membership_id=${membership.membershipId}::uuid ORDER BY created_at`;
+        const mapSites = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies
+          FROM seasonal_map_sites WHERE season_id=${membership.seasonId}::uuid ORDER BY site_no`;
         const npcs = await sql`SELECT n.id::text,n.faction_code,n.name,n.x,n.y,n.level,n.garrison,n.loot,
           n.captured_by::text AS owner_player_id,sm.display_name AS owner_display_name
           FROM npc_settlements n LEFT JOIN season_memberships sm ON sm.id=n.captured_by
@@ -1193,7 +1261,9 @@ export default {
             id: String(row.id), faction: String(row.faction_code), name: String(row.name),
             x: Number(row.x), y: Number(row.y), level: Number(row.level), garrison: row.garrison
           })),
-          pirateInvasion
+          pirateInvasion,
+          camps: fieldCamps.map(row => ({ id: String(row.id), x: Number(row.x), y: Number(row.y), field: row.camp_kind === 'field', army: row.troop_manifest || {}, cmd: row.commander_code || null, returningAt: row.returning_at || null })),
+          sites: mapSites.map(row => ({ id: String(row.id), kind: String(row.kind), name: String(row.name), x: Number(row.x), y: Number(row.y), level: Number(row.level), garrison: row.garrison || {}, loot: row.loot || {}, cd: row.cooldown_until ? new Date(row.cooldown_until).getTime() : 0, loots: Number(row.loots || 0), spies: Number(row.spies || 0), serverManaged: true }))
         });
       }
 
