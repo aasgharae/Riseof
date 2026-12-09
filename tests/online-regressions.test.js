@@ -158,8 +158,8 @@ test('castle relocation is persisted by the online API and worker with bounds an
   assert.match(worker,/invalid_castle_position/);
   assert.match(worker,/castle_location_occupied/);
   assert.match(worker,/jsonb_build_object\('x',\$2::double precision,'y',\$3::double precision\)/);
-  assert.match(app,/const savedHome=S\.homePos\|\|ownOnline\?\.state\?\.homePos/);
-  assert.match(app,/const saved=st\.homePos/);
+  assert.match(app,/const ownSpot=assignedPositions\.get\(ONLINE\.player\.id\)\|\|ownOnline\?\.state\?\.homePos\|\|home/);
+  assert.match(app,/S\.homePos=\{x:Number\(ownSpot\.x\),y:Number\(ownSpot\.y\)\}/);
 });
 
 test('player attacks create persistent server marches instead of resolving instantly in the browser',()=>{
@@ -390,7 +390,7 @@ test('war fixes: dispatch keeps pending delta, NPC attacks share the PvP limits,
 test('client claims server loot once and only counts own marches against the queue limit',()=>{
   assert.match(app,/async function claimServerLoot\(\)/);
   assert.match(app,/S\.claimedReports/);
-  assert.match(app,/const ownMarchCount=\(\)=>\(S\.marches\|\|\[\]\)\.filter\(m=>!m\.incoming\)\.length/);
+  assert.match(app,/const ownMarchCount=\(\)=>\(S\.marches\|\|\[\]\)\.filter\(m=>!m\.incoming&&\(!m\.serverManaged\|\|m\.status==='marching'\|\|m\.status==='returning'\)\)\.length/);
   assert.doesNotMatch(app,/S\.marches\.length>=maxMarches\(S\)/);
 });
 
