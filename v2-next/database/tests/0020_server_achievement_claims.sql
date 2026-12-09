@@ -17,25 +17,36 @@ BEGIN
     VALUES(v_member,100,100,100,100);
   INSERT INTO seasonal_buildings(membership_id,building_code,level) VALUES(v_member,'keep',5);
 
-  v_result:=claim_seasonal_achievement(v_member,'keepLevel');
+  v_result:=claim_seasonal_achievement(v_member,'keepLevel',0);
   IF COALESCE((v_result->>'ok')::boolean,false) IS NOT TRUE OR (v_result#>>'{reward,gold}')::bigint<>150 THEN
     RAISE EXCEPTION 'achievement_reward_result_wrong: %',v_result;
   END IF;
   v_stats:=get_seasonal_achievement_tiers(v_member);
   IF (v_stats->>'keepLevel')::integer<>1 THEN RAISE EXCEPTION 'achievement_tier_not_persisted: %',v_stats; END IF;
 
-  v_result:=claim_seasonal_achievement(v_member,'keepLevel');
+  UPDATE seasonal_buildings SET level=10 WHERE membership_id=v_member AND building_code='keep';
+  v_result:=claim_seasonal_achievement(v_member,'keepLevel',0);
   IF COALESCE((v_result->>'alreadyClaimed')::boolean,false) IS NOT TRUE THEN
     RAISE EXCEPTION 'achievement_duplicate_claim_not_idempotent: %',v_result;
   END IF;
   SELECT gold INTO v_gold FROM account_wallets WHERE account_id=v_account;
   SELECT food,iron INTO v_food,v_iron FROM seasonal_resources WHERE membership_id=v_member;
   IF v_gold<>150 OR v_food<>800 OR v_iron<>350 THEN
-    RAISE EXCEPTION 'achievement_reward_paid_more_than_once: gold %, food %, iron %',v_gold,v_food,v_iron;
+    RAISE EXCEPTION 'achievement_retry_paid_next_tier: gold %, food %, iron %',v_gold,v_food,v_iron;
+  END IF;
+
+  v_result:=claim_seasonal_achievement(v_member,'keepLevel',1);
+  IF COALESCE((v_result->>'ok')::boolean,false) IS NOT TRUE OR (v_result#>>'{reward,gold}')::bigint<>400 THEN
+    RAISE EXCEPTION 'achievement_second_tier_claim_failed: %',v_result;
+  END IF;
+  SELECT gold INTO v_gold FROM account_wallets WHERE account_id=v_account;
+  SELECT food,iron INTO v_food,v_iron FROM seasonal_resources WHERE membership_id=v_member;
+  IF v_gold<>550 OR v_food<>2200 OR v_iron<>850 THEN
+    RAISE EXCEPTION 'achievement_second_tier_reward_wrong: gold %, food %, iron %',v_gold,v_food,v_iron;
   END IF;
 
   BEGIN
-    PERFORM claim_seasonal_achievement(v_member,'unknown-achievement');
+    PERFORM claim_seasonal_achievement(v_member,'unknown-achievement',0);
     RAISE EXCEPTION 'unknown_achievement_was_accepted';
   EXCEPTION WHEN OTHERS THEN
     IF SQLERRM='unknown_achievement_was_accepted' THEN RAISE; END IF;
