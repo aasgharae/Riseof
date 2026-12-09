@@ -376,7 +376,7 @@ export class Renderer{
       for(const k of S0.camps||[]){const[px,py]=scr(k.x,k.y);if(px<-120||px>W+120||py<-120||py>H+120)continue;
         const sz=Math.max(14,ppu*1.3);
         if(ppu*1.3>=14){drawCamp(c,px,py,sz,this.t,'#3f8bd6');
-          if(this.zoom>=0.4)this._label2(c,(k.field?'🚩 موضع ':'⛺ کمپ ')+(k.cmdIcon||''),'👥'+this._fmt(Object.values(k.army).reduce((a,b)=>a+b,0)),px,py+sz*0.4,'#9bd0ff',ppu);}
+          if(this.zoom>=0.4){const campState=k.status==='deploying'?'⏳ در راه استقرار':k.status==='returning'?'↩ در حال بازگشت':'👥'+this._fmt(Object.values(k.army).reduce((a,b)=>a+b,0));this._label2(c,(k.field?'🚩 موضع ':'⛺ کمپ ')+(k.cmdIcon||''),campState,px,py+sz*0.4,'#9bd0ff',ppu);}}
         else{c.fillStyle='#3f8bd6';c.strokeStyle='#000';c.lineWidth=1.5;c.beginPath();c.moveTo(px,py-7);c.lineTo(px+7,py+5);c.lineTo(px-7,py+5);c.closePath();c.fill();c.stroke();}}
       if(this.bossOn){const landing=this.S?.pirateEvent?.event?.landing,bossPos=landing&&Number.isFinite(Number(landing.x))&&Number.isFinite(Number(landing.y))?landing:BOSS_POS;const[px,py]=scr(bossPos.x,bossPos.y);
         if(px>-300&&px<W+300&&py>-300&&py<H+300){
