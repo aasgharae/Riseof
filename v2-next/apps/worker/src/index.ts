@@ -893,11 +893,21 @@ export default {
         try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
         catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
         const targetPlayerId = typeof body.targetPlayerId === "string" ? body.targetPlayerId : null;
-march source camp
+        const targetNpcId = typeof body.targetNpcId === "string" ? body.targetNpcId : null;
+        const sourceCampId = typeof body.sourceCampId === "string" ? body.sourceCampId : null;
+        if ((!targetPlayerId && !targetNpcId) || (targetPlayerId && targetNpcId)) return json({ error: "invalid_march_target" }, 400);
+        try {
+          const rows = sourceCampId
+            ? await sql`SELECT dispatch_march_from_camp(${membershipId}::uuid,${sourceCampId}::uuid,${targetPlayerId}::uuid,${targetNpcId}::uuid,${typeof body.commanderCode === "string" ? body.commanderCode : null},${requestId}) AS result`
+            : await sql`SELECT dispatch_march(
+              ${membershipId}::uuid,${targetPlayerId}::uuid,${targetNpcId}::uuid,
+              ${JSON.stringify(troops)}::jsonb,${typeof body.commanderCode === "string" ? body.commanderCode : null},${requestId}
+            ) AS result`;
+          return json(rows[0]?.result ?? null, 201);
         } catch (error) {
           const message = error instanceof Error ? error.message : "march_dispatch_failed";
           const conflict = new Set(["insufficient_troops","target_not_found","cross_season_attack_forbidden",
-            "cannot_attack_self","friendly_fire_forbidden","settlement_owned_by_player","march_limit_reached","idempotency_key_reused","invalid_army_size","troop_not_available","insufficient_energy"]);
+            "cannot_attack_self","friendly_fire_forbidden","settlement_owned_by_player","march_limit_reached","idempotency_key_reused","invalid_army_size","troop_not_available","insufficient_energy","camp_not_found"]);
           return json({ error: message }, conflict.has(message) ? 409 : 400);
         }
       }
