@@ -844,7 +844,7 @@ export default {
           return json(rows[0]?.result ?? null, 201);
         } catch (error) {
           const message = error instanceof Error ? error.message : "camp_deploy_failed";
-          return json({ error: message }, new Set(["insufficient_troops","camp_limit_reached","camp_too_close_to_home","camp_too_close_to_player","camp_too_close_to_settlement","camp_too_close_to_site","camp_too_close_to_camp"]).has(message) ? 409 : 400);
+          return json({ error: message }, new Set(["insufficient_troops","camp_limit_reached","camp_too_close_to_home","camp_too_close_to_player","camp_too_close_to_settlement","camp_too_close_to_site","camp_too_close_to_camp","commander_busy","commander_not_unlocked","commander_required_for_camp","march_limit_reached","insufficient_energy","idempotency_key_reused"]).has(message) ? 409 : 400);
         }
       }
 
