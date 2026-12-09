@@ -251,7 +251,7 @@ R.worldMapPreview=false;
       clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
   });
   S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
-  ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
+  ensureQuests(S);ensureCmd(S);ensureEnergy(S);if(!ONLINE?.api)ensureSeason(S);else S.boss=null;
   R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=ONLINE?.pirateEvent?.event?.phase==='active';save(S);
 })();
 ensurePlayers(S);if(!S.profile)S.profile={name:playerById(S,'me')?.name||'فرمانروا',avatarId:DEFAULT_AVATAR_ID,flag:'🏰',title:'فرمانروای قلمرو',bio:'',unlockedHeroSkins:[],unlockedCastleSkins:[]};
