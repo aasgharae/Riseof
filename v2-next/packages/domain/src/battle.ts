@@ -1,24 +1,35 @@
-export const TROOP_POWER = Object.freeze({
-  swordsman: 12, spearman: 10, archer: 14, axeman: 16, guard: 20,
-  cavalry: 28, camel: 34, knight: 44, royal: 60, ram: 70,
-  ballista: 82, catapult: 105, spy: 0
+export const TROOP_STATS = Object.freeze({
+  swordsman: { attack: 12, defense: 14 }, spearman: { attack: 10, defense: 16 },
+  archer: { attack: 14, defense: 8 }, axeman: { attack: 16, defense: 10 },
+  guard: { attack: 20, defense: 24 }, cavalry: { attack: 28, defense: 18 },
+  camel: { attack: 34, defense: 20 }, knight: { attack: 44, defense: 32 },
+  royal: { attack: 60, defense: 48 }, ram: { attack: 70, defense: 12 },
+  ballista: { attack: 82, defense: 18 }, catapult: { attack: 105, defense: 15 },
+  spy: { attack: 0, defense: 0 }
 } as const);
 
-export type TroopCode = keyof typeof TROOP_POWER;
+export const TROOP_POWER = Object.freeze(Object.fromEntries(
+  Object.entries(TROOP_STATS).map(([code, stats]) => [code, stats.attack])
+) as { [K in keyof typeof TROOP_STATS]: number });
+
+export type TroopCode = keyof typeof TROOP_STATS;
 export type Army = Partial<Record<TroopCode, number>>;
+export type TroopClass = "inf" | "spear" | "archer" | "cav" | "siege";
 export interface BattleModifiers {
   atk?: number;
   home?: number;
   wallIgnore?: number;
   lossMul?: number;
-  cls?: Partial<Record<"inf" | "spear" | "archer" | "cav" | "siege", number>>;
-  weakTo?: "inf" | "spear" | "archer" | "cav" | "siege";
+  cls?: Partial<Record<TroopClass, number>>;
+  weakTo?: TroopClass;
   weakPenalty?: number;
 }
 export interface BattleResult {
   win: boolean;
   attackerPower: number;
   defenderPower: number;
+  attackerCounter: number;
+  defenderCounter: number;
   attackerLosses: Army;
   defenderLosses: Army;
   attackerSurvivors: Army;
@@ -27,12 +38,21 @@ export interface BattleResult {
   defenderCount: number;
 }
 
-const TROOP_CLASS: Partial<Record<TroopCode, "inf" | "spear" | "archer" | "cav" | "siege">> = Object.freeze({
+const TROOP_CLASS: Partial<Record<TroopCode, TroopClass>> = Object.freeze({
   swordsman: "inf", axeman: "inf", guard: "inf", spearman: "spear",
   archer: "archer", cavalry: "cav", camel: "cav", knight: "cav",
   royal: "cav", ram: "siege", ballista: "siege", catapult: "siege"
 });
-const TROOP_TYPES = new Set<string>(Object.keys(TROOP_POWER));
+const TROOP_TYPES = new Set<string>(Object.keys(TROOP_STATS));
+const CLASSES: TroopClass[] = ["inf", "spear", "archer", "cav", "siege"];
+const COUNTER: Record<TroopClass, Record<TroopClass, number>> = {
+  inf:    { inf: 1, spear: 1.5, archer: 0.75, cav: 1, siege: 1.3 },
+  spear:  { inf: 0.7, spear: 1, archer: 1, cav: 1.6, siege: 1.2 },
+  archer: { inf: 1.5, spear: 1, archer: 1, cav: 0.65, siege: 1 },
+  cav:    { inf: 1, spear: 0.6, archer: 1.6, cav: 1, siege: 1.4 },
+  siege:  { inf: 1.2, spear: 1, archer: 1, cav: 0.7, siege: 1 }
+};
+const COUNTER_STRENGTH = 0.35;
 
 export function cleanArmy(input: unknown, limits: { maxPerType?: number; maxTotal?: number; allowSpy?: boolean } = {}): Army {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("invalid_troops");
@@ -56,7 +76,11 @@ export function cleanArmy(input: unknown, limits: { maxPerType?: number; maxTota
 
 export function armyPower(army: Army = {}): number {
   return Object.entries(army).reduce((sum, [kind, count]) =>
-    sum + TROOP_POWER[kind as TroopCode] * Math.max(0, Number(count) || 0), 0);
+    sum + TROOP_STATS[kind as TroopCode].attack * Math.max(0, Number(count) || 0), 0);
+}
+export function armyDefensePower(army: Army = {}): number {
+  return Object.entries(army).reduce((sum, [kind, count]) =>
+    sum + TROOP_STATS[kind as TroopCode].defense * Math.max(0, Number(count) || 0), 0);
 }
 export function armyCount(army: Army = {}): number {
   return Object.values(army).reduce((sum, count) => sum + Math.max(0, Number(count) || 0), 0);
@@ -79,28 +103,47 @@ export function subtractArmy(army: Army, losses: Army): Army {
   }
   return out;
 }
-function classPower(army: Army): Record<"inf" | "spear" | "archer" | "cav" | "siege", number> {
-  const out = { inf: 0, spear: 0, archer: 0, cav: 0, siege: 0 };
-  for (const [kind, count] of Object.entries(army)) {
-    const cls = TROOP_CLASS[kind as TroopCode];
-    if (cls) out[cls] += TROOP_POWER[kind as TroopCode] * Math.max(0, Number(count) || 0);
+
+function classWeights(army: Army): Record<TroopClass, number> {
+  const out: Record<TroopClass, number> = { inf: 0, spear: 0, archer: 0, cav: 0, siege: 0 };
+  for (const [kind, raw] of Object.entries(army)) {
+    const code = kind as TroopCode, cls = TROOP_CLASS[code];
+    if (cls) out[cls] += TROOP_STATS[code].attack * Math.max(0, Number(raw) || 0);
   }
   return out;
 }
-function modifiedArmyPower(army: Army, mods: BattleModifiers, enemy: Army): number {
-  const shares = classPower(army);
-  const enemyShares = classPower(enemy);
+
+/** Weighted class interaction, deliberately damped to 35% of the legacy counter table. */
+export function classCounterMultiplier(own: Army, enemy: Army): number {
+  const ownWeights = classWeights(own), enemyWeights = classWeights(enemy);
+  const ownTotal = Object.values(ownWeights).reduce((a, b) => a + b, 0);
+  const enemyTotal = Object.values(enemyWeights).reduce((a, b) => a + b, 0);
+  if (ownTotal <= 0 || enemyTotal <= 0) return 1;
+  let weighted = 0;
+  for (const ownClass of CLASSES) {
+    for (const enemyClass of CLASSES) {
+      weighted += (ownWeights[ownClass] / ownTotal) * (enemyWeights[enemyClass] / enemyTotal)
+        * COUNTER[ownClass][enemyClass];
+    }
+  }
+  return Math.max(0.85, Math.min(1.2, 1 + (weighted - 1) * COUNTER_STRENGTH));
+}
+
+function modifiedArmyPower(army: Army, mods: BattleModifiers, enemy: Army, stat: "attack" | "defense"): number {
+  const enemyShares = classWeights(enemy);
   let total = 0;
-  for (const [cls, power] of Object.entries(shares) as Array<[keyof typeof shares, number]>) {
-    total += power * (Number(mods.cls?.[cls]) || 1);
+  for (const [kind, raw] of Object.entries(army)) {
+    const code = kind as TroopCode, cls = TROOP_CLASS[code];
+    if (!cls) continue;
+    total += TROOP_STATS[code][stat] * Math.max(0, Number(raw) || 0) * (Number(mods.cls?.[cls]) || 1);
   }
   const weak = mods.weakTo;
-  if (weak && enemyShares[weak] > 0) {
+  if (stat === "attack" && weak && enemyShares[weak] > 0) {
     const enemyTotal = Object.values(enemyShares).reduce((a, b) => a + b, 0);
     const exposed = enemyTotal > 0 ? enemyShares[weak] / enemyTotal : 0;
     total *= 1 - Math.max(0, Math.min(0.45, (Number(mods.weakPenalty) || 0) * exposed));
   }
-  return total * Math.max(0.25, Number(mods.atk) || 1);
+  return total;
 }
 
 export function resolvePlayerBattle(
@@ -116,10 +159,14 @@ export function resolvePlayerBattle(
 ): BattleResult {
   const atkArmy = cleanArmy(attacking, { allowSpy: false });
   const defArmy = cleanArmy(defending, { allowSpy: false });
-  const atk = modifiedArmyPower(atkArmy, options.attackerMods || {}, defArmy)
+  const attackerCounter = classCounterMultiplier(atkArmy, defArmy)
     * Math.max(0.25, Number(options.attackerCounter) || 1);
-  const defTroops = modifiedArmyPower(defArmy, options.defenderMods || {}, atkArmy)
+  const defenderCounter = classCounterMultiplier(defArmy, atkArmy)
     * Math.max(0.25, Number(options.defenderCounter) || 1);
+  const atk = modifiedArmyPower(atkArmy, options.attackerMods || {}, defArmy, "attack")
+    * Math.max(0.25, Number(options.attackerMods?.atk) || 1) * attackerCounter;
+  const defTroops = modifiedArmyPower(defArmy, options.defenderMods || {}, atkArmy, "defense")
+    * defenderCounter;
   const wallBase = Math.max(0, Number(options.wallLevel) || 0) * 15;
   const wall = wallBase * (1 - Math.max(0, Math.min(0.9, Number(options.attackerMods?.wallIgnore) || 0)));
   const def = (defTroops + wall) * (1 + Math.max(0, Number(options.defenderMods?.home) || 0));
@@ -134,7 +181,7 @@ export function resolvePlayerBattle(
   const attackerLosses = lossesFor(atkArmy, aRate);
   const defenderLosses = lossesFor(defArmy, dRate);
   return {
-    win, attackerPower: atk, defenderPower: def,
+    win, attackerPower: atk, defenderPower: def, attackerCounter, defenderCounter,
     attackerLosses, defenderLosses,
     attackerSurvivors: subtractArmy(atkArmy, attackerLosses),
     defenderSurvivors: subtractArmy(defArmy, defenderLosses),

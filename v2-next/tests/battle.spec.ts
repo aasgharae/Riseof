@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { armyCount, armyPower, cleanArmy, marchDurationSeconds, resolveClash, resolvePlayerBattle } from "../packages/domain/src/battle.js";
+import {
+  armyCount, armyPower, armyDefensePower, classCounterMultiplier,
+  cleanArmy, marchDurationSeconds, resolveClash, resolvePlayerBattle
+} from "../packages/domain/src/battle.js";
 
 describe("authoritative V2 battle engine", () => {
   it("rejects invalid troop types, counts and oversized armies", () => {
@@ -8,10 +11,28 @@ describe("authoritative V2 battle engine", () => {
     expect(() => cleanArmy({ swordsman: 100, archer: 100 }, { maxTotal: 150 })).toThrow("troop_totals_too_large");
   });
 
-  it("computes army power from the shared troop catalog", () => {
-    const army = { swordsman: 10, archer: 5, spy: 20 };
-    expect(armyCount(army)).toBe(35);
-    expect(armyPower(army)).toBe(190);
+  it("keeps attack and defense as separate troop attributes", () => {
+    const army = { swordsman: 10, guard: 10, spy: 20 };
+    expect(armyCount(army)).toBe(40);
+    expect(armyPower(army)).toBe(320);
+    expect(armyDefensePower(army)).toBe(380);
+  });
+
+  it("uses defender defense rather than its attack value", () => {
+    const result = resolvePlayerBattle({ swordsman: 10 }, { guard: 10 });
+    expect(result.attackerPower).toBe(120);
+    expect(result.defenderPower).toBe(240);
+    expect(result.win).toBe(false);
+  });
+
+  it("applies separate, directional class matchups to attack and defense", () => {
+    const spearAttack = classCounterMultiplier({ spearman: 100 }, { cavalry: 100 });
+    const cavalryAttack = classCounterMultiplier({ cavalry: 100 }, { spearman: 100 });
+    expect(spearAttack).toBeGreaterThan(cavalryAttack);
+
+    const defendedBySpears = resolvePlayerBattle({ cavalry: 100 }, { spearman: 100 });
+    const defendedByCavalry = resolvePlayerBattle({ spearman: 100 }, { cavalry: 100 });
+    expect(defendedBySpears.defenderCounter).toBeGreaterThan(defendedByCavalry.defenderCounter);
   });
 
   it("resolves deterministic battles and preserves spy units", () => {
