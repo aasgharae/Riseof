@@ -22,6 +22,7 @@ test("typed navigation preserves every classic drawer action and special cases",
     closeDrawer: () => calls.push("close"),
     openSheet: sheet => calls.push("sheet:" + sheet),
     openOwnProfile: () => calls.push("own-profile"),
+    openAdmin: () => calls.push("admin"),
     setQuestTab: () => calls.push("quest-tab:ach")
   };
   attachClassicNavigation(elements);
@@ -33,9 +34,10 @@ test("typed navigation preserves every classic drawer action and special cases",
   assert.equal(calls[1], "close");
   assert.equal(calls.filter(call => call === "own-profile").length, 1);
   assert.equal(calls.filter(call => call === "quest-tab:ach").length, 1);
-  for (const item of CLASSIC_DRAWER_ITEMS.filter(item => item.id !== "profile")) {
+  for (const item of CLASSIC_DRAWER_ITEMS.filter(item => item.id !== "profile" && item.id !== "admin")) {
     assert.equal(calls.filter(call => call === "sheet:" + item.sheet).length, 1, item.id);
   }
+  assert.equal(calls.filter(call => call === "admin").length, 1);
   assert.equal(calls.filter(call => call === "close").length, CLASSIC_DRAWER_ITEMS.length + 1);
 });
 
