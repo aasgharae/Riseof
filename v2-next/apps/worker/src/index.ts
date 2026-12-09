@@ -1098,7 +1098,7 @@ export default {
         const campRows = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at,status,arrives_at
           FROM seasonal_field_camps WHERE membership_id=${membership.membershipId}::uuid ORDER BY created_at`;
         const siteRows = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies,
-          COALESCE((SELECT sum(e.value::bigint*tc.attack) FROM jsonb_each_text(seasonal_map_sites.garrison) e JOIN troop_catalog tc ON tc.code=e.key),0) AS power
+          COALESCE((SELECT sum(e.value::bigint*tc.defense) FROM jsonb_each_text(seasonal_map_sites.garrison) e JOIN troop_catalog tc ON tc.code=e.key),0) AS power
           FROM seasonal_map_sites WHERE season_id=${membership.seasonId}::uuid ORDER BY site_no`;
         const state = {
           ...savedState,
@@ -1247,7 +1247,7 @@ export default {
         const fieldCamps = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at,status,arrives_at
           FROM seasonal_field_camps WHERE membership_id=${membership.membershipId}::uuid ORDER BY created_at`;
         const mapSites = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies,
-          COALESCE((SELECT sum(e.value::bigint*tc.attack) FROM jsonb_each_text(seasonal_map_sites.garrison) e JOIN troop_catalog tc ON tc.code=e.key),0) AS power
+          COALESCE((SELECT sum(e.value::bigint*tc.defense) FROM jsonb_each_text(seasonal_map_sites.garrison) e JOIN troop_catalog tc ON tc.code=e.key),0) AS power
           FROM seasonal_map_sites WHERE season_id=${membership.seasonId}::uuid ORDER BY site_no`;
         const npcs = await sql`SELECT n.id::text,n.faction_code,n.name,n.x,n.y,n.level,n.garrison,n.loot,
           n.captured_by::text AS owner_player_id,sm.display_name AS owner_display_name
