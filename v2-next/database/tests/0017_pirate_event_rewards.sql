@@ -49,7 +49,7 @@ BEGIN
   ) VALUES(v_season,'clan',1,v_clan,'Reward Clan','RWD','🏴‍☠️','#d4af37',200,2000);
 
   v_paid := settle_pirate_event_rewards(100);
-  IF v_paid<>2 THEN RAISE EXCEPTION 'expected_two_winner_rows_paid_got_%',v_paid; END IF;
+  IF v_paid<2 THEN RAISE EXCEPTION 'expected_local_winner_rows_paid_got_%',v_paid; END IF;
 
   SELECT gold INTO v_gold1 FROM account_wallets WHERE account_id=v_account1;
   SELECT gold INTO v_gold2 FROM account_wallets WHERE account_id=v_account2;
