@@ -177,7 +177,7 @@ export default {
           if (!isMember) return json({ error: "channel_membership_required", channelUrl: env.REQUIRED_CHANNEL_URL || null }, 403);
         }
         const sql = neon(env.DATABASE_URL);
-        const rows = await withAuthTimeout(sql`INSERT INTO accounts(telegram_id,first_name,last_name,username,photo_url)
+        const rows = await withAuthTimeout(Promise.resolve(sql`INSERT INTO accounts(telegram_id,first_name,last_name,username,photo_url)
           VALUES(${telegram.id},${telegram.first_name},${telegram.last_name},${telegram.username},${telegram.photo_url})
           ON CONFLICT(telegram_id) DO UPDATE SET first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,
           username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now()
