@@ -152,7 +152,7 @@ BEGIN
     v_target_membership:=m.target_membership_id;
     v_target_npc:=m.target_npc_id;
 
-    SELECT COALESCE(sum((e.value::numeric)*tc.defense),0) INTO v_attacker_power
+    SELECT COALESCE(sum((e.value::numeric)*tc.attack),0) INTO v_attacker_power
       FROM jsonb_each_text(v_manifest) e JOIN troop_catalog tc ON tc.code=e.key;
     IF m.commander_code IS NOT NULL THEN
       SELECT cc.attack_bonus*(1+GREATEST(0,sc.level-1)*0.02),
@@ -181,7 +181,7 @@ BEGIN
       SELECT garrison INTO v_defender FROM npc_settlements
         WHERE id=v_target_npc AND season_id=m.season_id FOR UPDATE;
       IF v_defender IS NULL THEN v_defender:='{}'::jsonb; END IF;
-      SELECT COALESCE(sum((e.value::numeric)*tc.attack),0) INTO v_defender_power
+      SELECT COALESCE(sum((e.value::numeric)*tc.defense),0) INTO v_defender_power
         FROM jsonb_each_text(v_defender) e JOIN troop_catalog tc ON tc.code=e.key;
       SELECT level INTO v_wall FROM npc_settlements WHERE id=v_target_npc;
       v_wall:=GREATEST(0,COALESCE(v_wall,1)-1);
