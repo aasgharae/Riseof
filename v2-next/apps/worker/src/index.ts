@@ -181,7 +181,7 @@ export default {
           VALUES(${telegram.id},${telegram.first_name},${telegram.last_name},${telegram.username},${telegram.photo_url})
           ON CONFLICT(telegram_id) DO UPDATE SET first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,
           username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now()
-          RETURNING id::text,telegram_id,first_name,last_name,username,photo_url,is_banned,(xmax = 0) AS is_new` as Promise<AccountRow[]>, "database", 5500);
+          RETURNING id::text,telegram_id,first_name,last_name,username,photo_url,is_banned,(xmax = 0) AS is_new`).then(rows => rows as AccountRow[]), "database", 5500);
         const account = rows[0];
         if (!account) return json({ error: "account_upsert_failed" }, 500);
         if (account.is_banned) return json({ error: "account_banned" }, 403);
