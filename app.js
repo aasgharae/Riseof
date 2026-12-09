@@ -1103,9 +1103,28 @@ window.claimQ=(list,i)=>{
   if(ONLINE?.api)return toast('دریافت جایزه‌ی مأموریت آنلاین تا فعال‌شدن تأیید سروری موقتاً بسته است.');
   const rw=claimQuest(S,list,i);if(!rw)return;save(S);updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');
 };
-window.claimA=id=>{
-  // Achievement rewards must be granted by the V2 database, not local storage.
-  if(ONLINE?.api)return toast('دریافت جایزه‌ی دستاورد آنلاین تا فعال‌شدن تأیید سروری موقتاً بسته است.');
+window.claimA=async id=>{
+  if(ONLINE?.api?.claimAchievement){
+    try{
+      const result=await ONLINE.api.claimAchievement(id);
+      const fresh=await ONLINE.api.snapshot('main');
+      if(fresh?.snapshot?.state){
+        S=hydrateOnlinePlayerState(S,fresh.snapshot.state);
+        S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+        window.__S=S;R.setState(S);save(S);
+      }
+      updTop();renderSheet();
+      if(result?.alreadyComplete)return toast('🏅 همه مراحل این دستاورد قبلاً تکمیل شده‌اند.');
+      if(result?.alreadyClaimed)return toast('این جایزه قبلاً دریافت شده است.');
+      const rw=result?.reward||{};
+      toast('🏅 جایزه دستاورد دریافت شد: +'+fmt(rw.gold||0)+'🪙 +'+fmt(rw.food||0)+'🌾 +'+fmt(rw.iron||0)+'⛓️');
+    }catch(error){
+      const code=error?.payload?.error||error?.message||'achievement_claim_failed';
+      toast(code==='achievement_not_complete'?'هنوز به حدنصاب این دستاورد نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
+    }
+    return;
+  }
+  if(ONLINE?.api)return toast('اتصال دریافت آنلاین دستاورد در دسترس نیست.');
   const rw=claimAch(S,id);if(!rw)return;save(S);updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');
 };
 window.openSheet=k=>openSheet(k);
