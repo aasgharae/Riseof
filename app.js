@@ -1117,7 +1117,7 @@ window.claimQ=async(list,i)=>{
       toast('🎁 جایزه مأموریت دریافت شد: +'+fmt(rw.gold||0)+'🪙 +'+fmt(rw.food||0)+'🌾 +'+fmt(rw.wood||0)+'🪵 +'+fmt(rw.iron||0)+'⛓️');
     }catch(error){
       const code=error?.payload?.error||error?.message||'quest_claim_failed';
-      toast(code==='quest_not_complete'?'هنوز به حدنصاب این مأموریت نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
+      toast(String(code).includes('quest_not_complete')?'هنوز به حدنصاب این مأموریت نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
     }
     return;
   }
@@ -1141,7 +1141,7 @@ window.claimA=async(id,tier=0)=>{
       toast('🏅 جایزه دستاورد دریافت شد: +'+fmt(rw.gold||0)+'🪙 +'+fmt(rw.food||0)+'🌾 +'+fmt(rw.iron||0)+'⛓️');
     }catch(error){
       const code=error?.payload?.error||error?.message||'achievement_claim_failed';
-      toast(code==='achievement_not_complete'?'هنوز به حدنصاب این دستاورد نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
+      toast(String(code).includes('achievement_not_complete')?'هنوز به حدنصاب این دستاورد نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
     }
     return;
   }
