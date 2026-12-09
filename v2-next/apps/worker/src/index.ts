@@ -907,7 +907,7 @@ export default {
         } catch (error) {
           const message = error instanceof Error ? error.message : "march_dispatch_failed";
           const conflict = new Set(["insufficient_troops","target_not_found","cross_season_attack_forbidden",
-            "cannot_attack_self","friendly_fire_forbidden","settlement_owned_by_player","march_limit_reached","idempotency_key_reused","invalid_army_size","troop_not_available","insufficient_energy","camp_not_found"]);
+            "cannot_attack_self","friendly_fire_forbidden","settlement_owned_by_player","march_limit_reached","idempotency_key_reused","invalid_army_size","troop_not_available","insufficient_energy","camp_not_found","camp_not_ready"]);
           return json({ error: message }, conflict.has(message) ? 409 : 400);
         }
       }
