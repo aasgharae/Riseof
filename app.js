@@ -1311,7 +1311,7 @@ if(cur==='detail'||cur==='campSetup'){
   if(camp){
     const campState=camp.status==='deploying'?'در مسیر استقرار':camp.status==='returning'?'در مسیر بازگشت':'مستقر',campEta=camp.status==='deploying'?camp.arrivesAt:camp.status==='returning'?camp.returningAt:null;
     h+='<div class="card"><div class="bhead">⛺ <b>لشکر کمپ</b> '+camp.cmdIcon+' '+(camp.cmd?CMD[camp.cmd].name:'')+'<span class="lvl">'+campState+'</span></div><div class="q">👥 '+fmt(armyCount(camp.army))+' • ⚔'+fmt(armyPower(camp.army))+'</div>'
-      +(campEta?'<div class="q">⏳ زمان باقی‌مانده: '+formatDuration(Math.max(0,new Date(campEta).getTime()-Date.now())/1000)+'</div>':'<div class="q">حمله‌ی غافلگیرانه از این موضع با نیروهای همین کمپ انجام می‌شود.</div>')
+      +(campEta?'<div class="q">⏳ زمان باقی‌مانده: '+formatDuration(Math.max(0,new Date(campEta).getTime()-Date.now())/1000)+'</div>':'<div class="q">نیروها از این موضع به هدف اعزام می‌شوند؛ نبرد و تلفات در سرور محاسبه می‌شود.</div>')
       +(camp.status==='active'?'<button class="btn wide" onclick="launch(\''+t.id+'\')">🚀 حمله‌ی غافلگیرانه به '+t.name+'</button>':'')
       +(camp.status!=='returning'?'<button class="btn sm ghost" onclick="recallCamp(\''+camp.id+'\')">↩ فراخوان نیروها</button>':'')+'</div>';
     B.innerHTML=h;return;}
