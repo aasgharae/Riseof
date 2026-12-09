@@ -26,7 +26,7 @@ RETURNS numeric LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
 $$;
 
 CREATE OR REPLACE FUNCTION battle_class_multiplier(p_own jsonb,p_enemy jsonb)
-RETURNS numeric LANGUAGE plpgsql STABLE PARALLEL SAFE AS $
+RETURNS numeric LANGUAGE plpgsql STABLE PARALLEL SAFE AS $combat$
 DECLARE
   v_weighted numeric:=0;
   v_total numeric:=0;
@@ -54,7 +54,7 @@ BEGIN
   IF COALESCE(v_total,0)<=0 THEN RETURN 1; END IF;
   v_average:=v_weighted/v_total;
   RETURN GREATEST(0.85,LEAST(1.20,1+(v_average-1)*0.35));
-END $$;
+END $combat$;
 
 CREATE OR REPLACE FUNCTION settle_due_marches(p_limit integer DEFAULT 100)
 RETURNS integer LANGUAGE plpgsql AS $$
