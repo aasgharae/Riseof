@@ -462,7 +462,7 @@ window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
 // اعزام: حمله عادی، نبرد با ناوگان دزدان، یا حمله‌ی غافلگیرانه از کمپ
 const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming&&(!m.serverManaged||m.status==='marching'||m.status==='returning')).length;
 const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_limit_reached:'همه صف‌های لشکر پر است',not_enough_troops:'نیروی کافی در قلعه نداری',
-  commander_busy:'این فرمانده همین حالا در مأموریت یا کمپ دیگری است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',commander_required_for_camp:'برای برپایی کمپ باید فرمانده انتخاب کنی',insufficient_energy:'انرژی کافی نیست',idempotency_key_reused:'درخواست تکراری با اطلاعات متفاوت بود؛ صفحه را تازه کن',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
+  commander_busy:'این فرمانده همین حالا در مأموریت یا کمپ دیگری است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',commander_required_for_camp:'برای برپایی کمپ باید فرمانده انتخاب کنی',insufficient_energy:'انرژی کافی نیست',idempotency_key_reused:'درخواست تکراری با اطلاعات متفاوت بود؛ صفحه را تازه کن',site_cooldown:'این غار یا گنج هنوز در حال بازسازی است',site_not_found:'این مکان دیگر در نقشه وجود ندارد',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
   already_owned:'این قبیله همین حالا در اختیار توست',npc_protected:'این قلعه پس از تصرف تا پایان محافظت ۶ ساعته قابل حمله نیست',cannot_attack_ally:'حمله به هم‌سندیکایی ممنوع است',cannot_attack_self:'نمی‌توانی به خودت حمله کنی',
   march_conflict_retry:'همزمان تغییری ثبت شد؛ دوباره امتحان کن',camp_not_ready:'کمپ هنوز به مقصد نرسیده است؛ کمی صبر کن.',camp_not_found:'کمپ پیدا نشد یا دیگر در اختیار تو نیست.',castle_position_unavailable:'موقعیت قلعه ثبت نشده؛ یک‌بار قلعه را روی نقشه تنظیم کن',
   target_not_found:'هدف پیدا نشد',npc_not_found:'قبیله پیدا نشد',march_not_recallable:'این لشکر دیگر قابل فراخوانی نیست',insufficient_energy:'انرژی کافی نیست',empty_attack:'سربازی انتخاب نشده',
@@ -1316,7 +1316,7 @@ if(cur==='detail'||cur==='campSetup'){
       +(camp.status!=='returning'?'<button class="btn sm ghost" onclick="recallCamp(\''+camp.id+'\')">↩ فراخوان نیروها</button>':'')+'</div>';
     B.innerHTML=h;return;}
   // فرمانده ارشد در حمله دریایی استفاده نمی‌شود.
-  if(!isBoss){
+  if(!isBoss&&!site){
   h+='<div class="card"><div class="bhead">🎖 <b>فرمانده ارشد</b></div>'
     +(free.length?'<div class="seg">'+free.map(id=>'<button class="'+(selCmd===id?'on':'')+'" onclick="setSelCmd(\''+id+'\')">'+CMD[id].icon+' '+CMD[id].name+' Lv'+S.cmd.levels[id]+'</button>').join('')+'</div>'
       :'<div class="q">'+(S.cmd.unlocked.length?'همه‌ی فرمانده‌ها مشغول‌اند':'هنوز فرمانده‌ای باز نکرده‌ای — از دکمه‌ی 🎖 پایین انتخاب کن')+'</div>')
@@ -1770,7 +1770,7 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   const isSetup=cur==='campSetup',isBoss=!isSetup&&detailId==='boss',t=isSetup?null:(isBoss?BOSS_T:getTarget(detailId));
   if(!isSetup&&!t)return;
   const army={};let cnt=0;for(const tid in selTroops){const n=selTroops[tid]||0;if(n>0&&tid!=='spy'){army[tid]=n;cnt+=n;}}
-  const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null,fx=cmdFx(S,cmd),cap=armyCap(S,expeditionCap(S),cmd),en='⚡ '+energyCost(S,cmd)+' از '+S.energy.v+' انرژی';
+  const siteTarget=!!(t&&t.kind),cmd=!siteTarget&&selCmd&&freeCmds(S).includes(selCmd)?selCmd:null,fx=cmdFx(S,cmd),cap=armyCap(S,expeditionCap(S),cmd),en='⚡ '+energyCost(S,cmd)+' از '+S.energy.v+' انرژی';
   if(!cnt){el.innerHTML='<div class="q">سربازی انتخاب نشده — از ردیف‌های بالا تعداد را وارد کن • '+en+'</div>';return;}
   const head=(txt,col)=>'<div class="trow"><b>👥 '+fmt(cnt)+'/'+fmt(cap)+'</b><span class="tpow" style="color:'+col+'">'+txt+'</span></div>';
   if(isSetup){el.innerHTML=head('⚔ '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')+'<div class="q">'+(cmd?CMD[cmd].icon+' '+CMD[cmd].name:'⚠️ فرمانده انتخاب نشده (برای کمپ لازم است)')+' • زمان و استقرار توسط سرور ثبت می‌شود.</div>';return;}
