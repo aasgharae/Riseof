@@ -103,7 +103,7 @@ function hydrateOnlinePlayerState(local,remote){
   const seasonReset=seasonChanged?{
     npcMarches:[],players:[],log:[],clans:[],chats:[],unread:{},sysMsgs:[],
     pastSeasons:[],seasonsList:[],mySeason:null,marches:[],camps:[],homePos:null,
-    stats:{},kills:0,quests:{daily:[],weekly:[],ach:{}},conquered:0,factionKills:{},
+    stats:{},kills:0,conquered:0,factionKills:{},
     wounded:{},healing:[]
   }:{};
   const now=Date.now(),upgrades=(remote.upgrades||[]).map(u=>{
@@ -1097,10 +1097,27 @@ window.setTrainCls=k=>{trainCls=k;renderSheet();};
 window.setTrainQty=n=>{trainQty=Math.max(1,Math.min(100000,parseInt(n)||1));renderSheet();};
 window.trainMax=(barId,tid)=>{const n=maxAfford(tid);if(n<1)return toast('منابع کافی نیست');train(barId,tid,n);};
 window.setQTab=k=>{qTab=k;renderSheet();};
-window.claimQ=(list,i)=>{
-  // Local quest counters are editable client state. Never pay them on an online
-  // account until a server-derived progress endpoint authorizes the claim.
-  if(ONLINE?.api)return toast('دریافت جایزه‌ی مأموریت آنلاین تا فعال‌شدن تأیید سروری موقتاً بسته است.');
+window.claimQ=async(list,i)=>{
+  if(ONLINE?.api?.claimQuest){
+    try{
+      const result=await ONLINE.api.claimQuest(list,i);
+      const fresh=await ONLINE.api.snapshot('main');
+      if(fresh?.snapshot?.state){
+        S=hydrateOnlinePlayerState(S,fresh.snapshot.state);
+        S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+        window.__S=S;R.setState(S);save(S);
+      }
+      updTop();renderSheet();
+      if(result?.alreadyClaimed)return toast('این جایزه قبلاً دریافت شده است.');
+      const rw=result?.reward||{};
+      toast('🎁 جایزه مأموریت دریافت شد: +'+fmt(rw.gold||0)+'🪙 +'+fmt(rw.food||0)+'🌾 +'+fmt(rw.wood||0)+'🪵 +'+fmt(rw.iron||0)+'⛓️');
+    }catch(error){
+      const code=error?.payload?.error||error?.message||'quest_claim_failed';
+      toast(code==='quest_not_complete'?'هنوز به حدنصاب این مأموریت نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
+    }
+    return;
+  }
+  if(ONLINE?.api)return toast('اتصال دریافت آنلاین مأموریت در دسترس نیست.');
   const rw=claimQuest(S,list,i);if(!rw)return;save(S);updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');
 };
 window.claimA=async id=>{
