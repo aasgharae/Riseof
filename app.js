@@ -1179,7 +1179,7 @@ if(cur==='hospital'){
        +'<div class="row"><button class="btn sm" '+(own?'':'disabled')+' onclick="heal(\''+t+'\','+n+')">🩹 درمان همه</button>'
        +(n>10?'<button class="btn sm ghost" onclick="heal(\''+t+'\','+Math.ceil(n/2)+')">نیمی</button>':'')+'</div></div>';}).join('');}
   B.innerHTML=h;}
-if(cur==='quests'){B.innerHTML=questsHTML(S,qTab,fmt);}
+if(cur==='quests'){B.innerHTML=questsHTML(S,qTab,fmt,Date.now(),!!ONLINE?.api);}
 if(cur==='attack'){
   const cap=expeditionCap(S),mm=maxMarches(S),wl=S.buildings.find(b=>b.type==='wall')?.level||0;
   let h='<div class="card hero"><div class="bhead">🚩 <b>لشکر</b> <span class="lvl">ظرفیت '+fmt(cap)+' • '+S.marches.length+'/'+mm+' صف</span></div>'
