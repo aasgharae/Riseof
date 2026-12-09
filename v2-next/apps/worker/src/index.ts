@@ -88,6 +88,7 @@ export default {
       await sql`SELECT ensure_pirate_invasion(id) FROM seasons WHERE status='active'`;
       await sql`SELECT settle_due_pirate_attacks(500)`;
       await sql`SELECT finalize_due_pirate_invasions(500)`;
+      await sql`SELECT settle_pirate_event_rewards(500)`;
       await sql`SELECT rollover_due_seasons(10)`;
     })());
   },
@@ -596,6 +597,7 @@ export default {
         await sql`SELECT ensure_pirate_invasion(${seasonId}::uuid)`;
         await sql`SELECT settle_due_pirate_attacks(500)`;
         await sql`SELECT finalize_due_pirate_invasions(500)`;
+        await sql`SELECT settle_pirate_event_rewards(500)`;
         const eventRows = await sql`SELECT id::text,season_id::text,status,landing_x,landing_y,arrives_at,retreats_at,retreated_at
           FROM pirate_invasions WHERE season_id=${seasonId}::uuid LIMIT 1`;
         const event = eventRows[0];
