@@ -98,8 +98,7 @@ $$;
 CREATE OR REPLACE FUNCTION get_seasonal_quests(p_membership uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
-STABLE
-AS $$
+AS $
 DECLARE
   v_day date:=current_date;
   v_week date:=current_date-((extract(dow FROM current_date)::integer+1)%7);
@@ -184,7 +183,7 @@ BEGIN
   VALUES(v_account,v_assignment.reward_gold,v_gold_balance,'quest_reward',v_reference);
 
   UPDATE seasonal_resources SET food=food+v_assignment.reward_food,wood=wood+v_assignment.reward_wood,
-    stone=stone+v_assignment.reward_wood,iron=iron+v_assignment.reward_iron,updated_at=now()
+    iron=iron+v_assignment.reward_iron,updated_at=now()
   WHERE membership_id=p_membership
   RETURNING food,wood,stone,iron INTO v_food_balance,v_wood_balance,v_stone_balance,v_iron_balance;
   IF NOT FOUND THEN RAISE EXCEPTION 'seasonal_resources_missing'; END IF;
@@ -192,12 +191,11 @@ BEGIN
   VALUES
     (p_membership,'food',v_assignment.reward_food,v_food_balance,'quest_reward',v_reference||':food'),
     (p_membership,'wood',v_assignment.reward_wood,v_wood_balance,'quest_reward',v_reference||':wood'),
-    (p_membership,'stone',v_assignment.reward_wood,v_stone_balance,'quest_reward',v_reference||':stone'),
     (p_membership,'iron',v_assignment.reward_iron,v_iron_balance,'quest_reward',v_reference||':iron');
 
   RETURN jsonb_build_object('ok',true,'period',p_period_type,'slot',p_slot,
     'reward',jsonb_build_object('gold',v_assignment.reward_gold,'food',v_assignment.reward_food,
-      'wood',v_assignment.reward_wood,'stone',v_assignment.reward_wood,'iron',v_assignment.reward_iron),
+      'wood',v_assignment.reward_wood,'iron',v_assignment.reward_iron),
     'balances',jsonb_build_object('gold',v_gold_balance,'food',v_food_balance,'wood',v_wood_balance,
       'stone',v_stone_balance,'iron',v_iron_balance));
 END
