@@ -455,7 +455,7 @@ window.backToAttack=()=>{detailId=null;openSheet('attack');};
 const BOSS_T={id:'boss',name:'غول آخر فصل',x:BOSS_POS.x,y:BOSS_POS.y};
 window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
 // اعزام: حمله عادی، حمله به غول، یا حمله‌ی غافلگیرانه از کمپ
-const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming).length;
+const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming&&(!m.serverManaged||m.status==='marching'||m.status==='returning')).length;
 const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_limit_reached:'همه صف‌های لشکر پر است',not_enough_troops:'نیروی کافی در قلعه نداری',
   commander_busy:'این فرمانده همین حالا در مأموریت است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
   already_owned:'این قبیله همین حالا در اختیار توست',npc_protected:'این قلعه پس از تصرف تا پایان محافظت ۶ ساعته قابل حمله نیست',cannot_attack_ally:'حمله به هم‌سندیکایی ممنوع است',cannot_attack_self:'نمی‌توانی به خودت حمله کنی',
@@ -1832,6 +1832,10 @@ async function refreshOnlineMap(){
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     await claimServerLoot();
+    // Settle arrivals before reading the snapshot so returned troops are visible immediately.
+    let liveMarches=null;
+    try{liveMarches=await ONLINE.api.marches();}
+    catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
     // Snapshot reads settle completed timers on the server; never award online troops or levels locally.
     try{
       const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
@@ -1849,8 +1853,8 @@ async function refreshOnlineMap(){
     }catch(snapshotError){console.warn('online_snapshot_refresh_failed',snapshotError?.message||snapshotError);}
     // Fetch live marches after syncOnlineProgress: state hydration intentionally drops stale server rows.
     try{
-      const live=await ONLINE.api.marches();
-      const serverRows=(live.marches||[]).map(m=>{
+      const live=liveMarches||await ONLINE.api.marches();
+      const serverRows=(live.marches||[]).filter(m=>m.status==='marching'||m.status==='returning').map(m=>{
         const left=Math.max(0,Number(m.seconds_left)||0),returning=m.status==='returning';
         const distance=Math.hypot(Number(m.target_x)-Number(m.origin_x),Number(m.target_y)-Number(m.origin_y));
         const outboundTotal=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);

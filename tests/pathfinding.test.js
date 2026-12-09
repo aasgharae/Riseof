@@ -17,6 +17,12 @@ test('A* rejects a fully sealed destination region',()=>{
   const r=findPath(terrain,{x:40,y:80},{x:160,y:80},{cellSize:2});
   assert.equal(r.ok,false);
 });
+test('pointOnRoute safely rejects an empty route payload from the online API',()=>{
+  assert.equal(pointOnRoute([],0.5),null);
+});
+test('pointOnRoute handles a single-point route',()=>{
+  const point={x:12,y:34};assert.equal(pointOnRoute([point],0.5),point);
+});
 test('pointOnRoute interpolates along route segments',()=>{
   const p=pointOnRoute([{x:0,y:0},{x:10,y:0},{x:10,y:10}],0.75);
   assert.deepEqual(p,{x:10,y:5});
