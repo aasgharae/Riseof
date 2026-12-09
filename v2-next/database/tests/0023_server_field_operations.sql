@@ -27,7 +27,7 @@ BEGIN
     AND NOT EXISTS(SELECT 1 FROM season_memberships sm WHERE sm.season_id=v_season AND sqrt(power(sm.x-p.x,2)+power(sm.y-p.y,2))<8)
   ORDER BY x,y LIMIT 1;
   SELECT quantity INTO v_before FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman';
-  v_result:=deploy_seasonal_field_camp(v_member,v_x,v_y,'{"swordsman":100}'::jsonb,NULL,'camp','field-ci-camp-0001');
+  v_result:=deploy_seasonal_field_camp(v_member,v_x,v_y,'{"swordsman":100}'::jsonb,'lagerta','camp','field-ci-camp-0001');
   v_camp:=(v_result->>'campId')::uuid;
   IF v_result->>'status'<>'deploying' THEN RAISE EXCEPTION 'camp_did_not_enter_deploying_state: %',v_result; END IF;
   UPDATE seasonal_field_camps SET arrives_at=now()-interval '1 second' WHERE id=v_camp;
