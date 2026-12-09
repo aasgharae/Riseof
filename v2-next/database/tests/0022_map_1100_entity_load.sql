@@ -9,7 +9,7 @@ BEGIN
   INSERT INTO worlds(slug,name,map_width,map_height)
     VALUES('map-load-'||substr(gen_random_uuid()::text,1,8),'Map Load CI',800,560) RETURNING id INTO v_world;
   INSERT INTO seasons(world_id,season_number,status,starts_at,ends_at)
-    VALUES(v_world,1,'active',v_now-interval '1 minute',v_now+interval '45 days') RETURNING id INTO v_season;
+    VALUES(v_world,1,'active',v_now-interval '1 minute',v_now+interval '44 days') RETURNING id INTO v_season;
 
   INSERT INTO npc_settlements(season_id,faction_code,name,x,y,level,garrison)
   SELECT v_season,
