@@ -462,7 +462,7 @@ window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
 // اعزام: حمله عادی، نبرد با ناوگان دزدان، یا حمله‌ی غافلگیرانه از کمپ
 const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming&&(!m.serverManaged||m.status==='marching'||m.status==='returning')).length;
 const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_limit_reached:'همه صف‌های لشکر پر است',not_enough_troops:'نیروی کافی در قلعه نداری',
-  commander_busy:'این فرمانده همین حالا در مأموریت است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
+  commander_busy:'این فرمانده همین حالا در مأموریت یا کمپ دیگری است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',commander_required_for_camp:'برای برپایی کمپ باید فرمانده انتخاب کنی',insufficient_energy:'انرژی کافی نیست',idempotency_key_reused:'درخواست تکراری با اطلاعات متفاوت بود؛ صفحه را تازه کن',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
   already_owned:'این قبیله همین حالا در اختیار توست',npc_protected:'این قلعه پس از تصرف تا پایان محافظت ۶ ساعته قابل حمله نیست',cannot_attack_ally:'حمله به هم‌سندیکایی ممنوع است',cannot_attack_self:'نمی‌توانی به خودت حمله کنی',
   march_conflict_retry:'همزمان تغییری ثبت شد؛ دوباره امتحان کن',camp_not_ready:'کمپ هنوز به مقصد نرسیده است؛ کمی صبر کن.',camp_not_found:'کمپ پیدا نشد یا دیگر در اختیار تو نیست.',castle_position_unavailable:'موقعیت قلعه ثبت نشده؛ یک‌بار قلعه را روی نقشه تنظیم کن',
   target_not_found:'هدف پیدا نشد',npc_not_found:'قبیله پیدا نشد',march_not_recallable:'این لشکر دیگر قابل فراخوانی نیست',insufficient_energy:'انرژی کافی نیست',empty_attack:'سربازی انتخاب نشده',
