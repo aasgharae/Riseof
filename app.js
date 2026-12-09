@@ -946,7 +946,9 @@ function renderServerBattleReportDetail(r){
    +'<div class="card hero"><div class="bhead"><b>⚔ '+(mine?'گزارش حمله':'گزارش دفاع')+'</b><span class="lvl">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span></div>'
    +row('🕒 زمان نبرد',fmtT(r.created_at))+row('🚩 مهاجم',escSocial(attacker))+row('🛡 مدافع / هدف',escSocial(defender))
    +row('🎯 نوع هدف',npc?'سکونتگاه قبیله‌ای / NPC':(r.target_npc_id?'حمله قبیله به قلعه بازیکن':'قلعه بازیکن'))+row('📌 نتیجه نهایی',result)
-   +row('⚖️ قدرت مهاجم',fmt(d.attackerPower||0))+row('⚖️ قدرت مدافع',fmt(d.defenderPower||0))+'</div>';
+   +row('⚖️ قدرت حمله مهاجم',fmt(d.attackerPower||0))+row('🛡 قدرت دفاع مدافع',fmt(d.defenderPower||0))
+   +(d.attackerCounter!=null?row('🎯 ضریب تقابل مهاجم','×'+Number(d.attackerCounter).toFixed(2)):'')
+   +(d.defenderCounter!=null?row('🎯 ضریب دفاع مدافع','×'+Number(d.defenderCounter).toFixed(2)):'')+'</div>';
   const addArmies=(...armies)=>{const out={};for(const army of armies)for(const [k,v] of Object.entries(army||{}))out[k]=(out[k]||0)+(Number(v)||0);return out;};
   const atkSent=r.attacker_sent||addArmies(atkSurv,atkW,atkD),defSent=addArmies(defSurv,defW,defD);
   const fullTable=(label,sent,surv,wounded,dead)=>{
