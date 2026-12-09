@@ -5,7 +5,7 @@ DECLARE
   v_players integer; v_npcs integer; v_map_rows integer;
   v_started timestamptz; v_elapsed interval;
 BEGIN
-  v_prefix:='map-load-'||substr(gen_random_uuid()::text,1,8)||'-';
+  v_prefix:=(floor(random()*900000000000)::bigint+100000000000)::text;
   INSERT INTO worlds(slug,name,map_width,map_height)
     VALUES('map-load-'||substr(gen_random_uuid()::text,1,8),'Map Load CI',800,560) RETURNING id INTO v_world;
   INSERT INTO seasons(world_id,season_number,status,starts_at,ends_at)
@@ -22,7 +22,7 @@ BEGIN
   FROM generate_series(1,600) g;
 
   INSERT INTO accounts(telegram_id,first_name)
-  SELECT v_prefix||g::text,'Map Load Player' FROM generate_series(1,500) g;
+  SELECT v_prefix||lpad(g::text,3,'0'),'Map Load Player' FROM generate_series(1,500) g;
 
   FOR v_account IN
     SELECT id FROM accounts WHERE telegram_id LIKE v_prefix||'%' ORDER BY telegram_id
