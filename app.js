@@ -459,7 +459,7 @@ window.openDetail=(id)=>{detailId=id;selTroops={};if(getTarget(id)?.isRealPlayer
 window.backToAttack=()=>{detailId=null;openSheet('attack');};
 const BOSS_T={id:'boss',name:'ناوگان دزدان دریایی',x:Number(ONLINE?.pirateEvent?.event?.landing?.x)||BOSS_POS.x,y:Number(ONLINE?.pirateEvent?.event?.landing?.y)||BOSS_POS.y};
 window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
-// اعزام: حمله عادی، حمله به غول، یا حمله‌ی غافلگیرانه از کمپ
+// اعزام: حمله عادی، نبرد با ناوگان دزدان، یا حمله‌ی غافلگیرانه از کمپ
 const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming&&(!m.serverManaged||m.status==='marching'||m.status==='returning')).length;
 const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_limit_reached:'همه صف‌های لشکر پر است',not_enough_troops:'نیروی کافی در قلعه نداری',
   commander_busy:'این فرمانده همین حالا در مأموریت است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
@@ -660,18 +660,9 @@ function sendBack(army,hx,hy,m){
 const sendHome=(army,hx,hy)=>sendBack(army,hx,hy,null);
 function takeLosses(army,losses){const sv={};for(const k in army){const n=army[k]-(losses[k]||0);if(n>0)sv[k]=n;}return sv;}
 function resolveBoss(m){
-  if(bossPhase(S)!=='active'){addLog(S,'info','🗿 غول دیگر در نقشه نیست — لشکر برگشت');sendBack(m.army,m.tx,m.ty,m);return;}
-  const fx=cmdFx(S,m.cmd),h=bossHit(S,m.army,fx),losses={};
-  for(const k in m.army){const n=Math.min(m.army[k],Math.floor(m.army[k]*h.lossFrac+0.5));if(n>0)losses[k]=n;}
-  const hurt=addWounded(S,losses,fx.heal||homeFx(S,'heal'));
-  S.boss.dmg+=h.damage;S.boss.hits++;bump(S,'bossDamage',h.damage);bump(S,'bossHits',1);
-  const me=bossBoard(S).find(r=>r.me);
-  const lostTxt=armyCount(losses)?' — 🩹'+fmt(hurt.wounded)+' مجروح • ☠'+fmt(hurt.dead)+' کشته':'';
-  addLog(S,'win','🗿 ضربه به غول: '+fmt(h.damage)+' امتیاز (تقابل ×'+h.mult.toFixed(2)+')'+lostTxt+' — رتبه شما: #'+(me?me.rank:'؟'),
-    {type:'boss',win:true,damage:h.damage,mult:h.mult,rank:me?me.rank:null,cmd:m.cmd?CMD[m.cmd].icon+' '+CMD[m.cmd].name:null,
-     ours:{sent:{...m.army},lost:losses,wounded:hurt.wounded,dead:hurt.dead,survivors:takeLosses(m.army,losses)}});
-  toast('🗿 <b>'+fmt(h.damage)+'</b> امتیاز به غول زدی • رتبه #'+(me?me.rank:'؟'));
-  sendBack(takeLosses(m.army,losses),m.tx,m.ty,m);}
+  addLog(S,'info','🚢 نبرد با ناوگان فقط از مسیر آنلاین و با تأیید سرور انجام می‌شود؛ لشکر به مبدأ بازمی‌گردد.');
+  sendBack(m.army,m.tx,m.ty,m);
+}
 function resolveMarch(m){
   const now=Date.now();
   if(m.deployCamp||m.deployField){const field=!!m.deployField,k={id:(field?'f':'c')+now,x:m.tx,y:m.ty,army:m.army,cmd:m.cmd||null,cmdIcon:m.cmd?CMD[m.cmd].icon:'',since:now,field};
@@ -1029,7 +1020,7 @@ function renderReportDetail(e){const d=e.d||{};
    +(d.atkMul!=null?row('🎯 ضریب تقابل ('+(d.type==='raid'?'مهاجم':'ما')+')','×'+d.atkMul.toFixed(2)):'')
    +(d.defMul!=null?row('🎯 ضریب تقابل ('+(d.type==='raid'?'ما':'دشمن')+')','×'+d.defMul.toFixed(2)):'')
    +(d.wall!=null?row('🧱 سطح دیوار '+(d.type==='raid'?'ما':'دشمن'),'Lv'+d.wall):'')+'</div>';
-  if(d.type==='boss')h+='<div class="card"><div class="bhead">🗿 ضربه</div>'+row('💥 امتیاز ضربه',fmt(d.damage))+row('🎯 ضریب نقطه‌ضعف','×'+(d.mult||1).toFixed(2))+(d.rank?row('🏆 رتبه شما بعد از ضربه','#'+d.rank):'')+'</div>';
+  if(d.type==='boss')h+='<div class="card"><div class="bhead">🚢 مشارکت در تهاجم دریایی</div>'+row('💥 امتیاز ثبت‌شده',fmt(d.damage))+row('🏆 رتبه هنگام ثبت','#'+(d.rank||'—'))+'</div>';
   const ours=d.ours||{};
   h+=localTroopBattleTable('🏳️ نیروهای ما',ours.sent,ours.lost,ours.survivors||takeLosses(ours.sent||{},ours.lost||{}),ours.wounded,ours.dead);
   if(d.enemy)h+=localTroopBattleTable(d.type==='raid'?'🔥 لشکر مهاجم':'🏴 دشمن',d.enemy.army,d.enemy.lost,d.enemy.survivors||takeLosses(d.enemy.army||{},d.enemy.lost||{}),0,d.enemy.kills);
