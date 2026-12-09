@@ -516,8 +516,8 @@ export class Renderer{
         c.fillStyle='#2a1c05';c.font='bold 14px Vazirmatn';c.textAlign='center';c.fillText('★',hx,hy+5);}}
     // لشکرهای در حرکت
     for(const m of this.S.marches||[]){
-      const prog=1-(m.travelLeft/m.travelTotal);
-      const pos=m.route?pointOnRoute(m.route,prog):{x:m.hx+(m.tx-m.hx)*prog,y:m.hy+(m.ty-m.hy)*prog};
+      const total=Math.max(1,Number(m.travelTotal)||Number(m.travelLeft)||1),left=Math.max(0,Number(m.travelLeft)||0),prog=Math.max(0,Math.min(1,1-left/total));
+      const pos=Array.isArray(m.route)&&m.route.length>1?pointOnRoute(m.route,prog):{x:m.hx+(m.tx-m.hx)*prog,y:m.hy+(m.ty-m.hy)*prog};
       const mx=pos.x,my=pos.y;
       const[px,py]=scr(mx,my),r=Math.max(7,ppu*0.3);
       c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(px,py+4,r*1.3,r*0.45,0,0,7);c.fill();
@@ -525,7 +525,7 @@ export class Renderer{
       c.fillStyle='#fff';c.font=`bold ${Math.max(10,r*1.2)}px Vazirmatn`;c.textAlign='center';c.fillText(m.returning?'🏳':'⚔',px,py+r*0.4);}
     // دسته‌های سرباز در حال حرکت
     const squad=(x0,y0,x1,y1,prog,color,label,labelBg,route=null)=>{
-      const pos=route?pointOnRoute(route,prog):{x:x0+(x1-x0)*prog,y:y0+(y1-y0)*prog};
+      const pos=Array.isArray(route)&&route.length>1?pointOnRoute(route,prog):{x:x0+(x1-x0)*prog,y:y0+(y1-y0)*prog};
       const mx=pos.x,my=pos.y,[px,py]=scr(mx,my);
       if(px<-80||px>W+80||py<-80||py>H+80)return;
       if(ppu<6){c.fillStyle=color;c.strokeStyle='#000';c.lineWidth=1.5;c.beginPath();c.arc(px,py,6,0,7);c.fill();c.stroke();return;}
@@ -536,7 +536,7 @@ export class Renderer{
         c.fillStyle='#fff';c.textAlign='center';c.fillText(label,px,py+sz*0.3+13);}};
     // لشکرهای NPC بین خودشان روی نقشه عمومی رندر نمی‌شوند.
     for(const m of this.S.marches||[]){const lab=(m.returning?'🏳 ':'⚔ ')+this._fmt(Object.values(m.army).reduce((a,b)=>a+b,0));
-      squad(m.hx,m.hy,m.tx,m.ty,1-m.travelLeft/m.travelTotal,m.returning?'#46a758':'#f2b84b',lab,m.returning?'rgba(30,110,50,.85)':'rgba(120,80,10,.85)',m.route);}
+      squad(m.hx,m.hy,m.tx,m.ty,Math.max(0,Math.min(1,1-Math.max(0,Number(m.travelLeft)||0)/Math.max(1,Number(m.travelTotal)||Number(m.travelLeft)||1))),m.returning?'#46a758':'#f2b84b',lab,m.returning?'rgba(30,110,50,.85)':'rgba(120,80,10,.85)',m.route);}
     for(const r of this.S.incoming||[]){
       squad(r.fx,r.fy,this.S.homePos.x,this.S.homePos.y,1-r.left/r.total,'#e5484d','⚠ '+this._fmt(Object.values(r.army).reduce((a,b)=>a+b,0))+' • '+Math.ceil(r.left)+'ث','rgba(150,20,20,.9)',r.route);}
     if((this.S.incoming||[]).length&&this.S.homePos){
