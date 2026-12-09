@@ -72,9 +72,11 @@ test('empty map cells are selectable without camp mode and snap to cell centers'
   assert.doesNotMatch(hitTest,/if\(this\.campMode\)/);
   assert.match(app,/انتقال قلعه به این نقطه/);
   assert.match(app,/کمپ کردن در این نقطه/);
+  assert.match(app,/استقرار موضع میدانی/);
   assert.match(app,/ONLINE\.api\.setCastlePosition\(x,y\)/);
   assert.match(app,/S\.homePos=\{x,y\}/);
-  assert.doesNotMatch(app,/campDraftMode='move'/);
+  assert.match(app,/campDraftMode='move'/);
+  assert.match(app,/ONLINE\.api\.createCamp/);
 });
 
 test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>{
