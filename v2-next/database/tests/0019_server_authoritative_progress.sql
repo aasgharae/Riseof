@@ -33,7 +33,7 @@ BEGIN
   IF (v_stats->>'trained')::bigint<>20 THEN RAISE EXCEPTION 'server_progress_training_wrong: %',v_stats; END IF;
   IF (v_stats->>'upgraded')::bigint<>1 THEN RAISE EXCEPTION 'server_progress_upgrades_wrong: %',v_stats; END IF;
   IF (v_stats->>'healed')::bigint<>7 THEN RAISE EXCEPTION 'server_progress_healing_wrong: %',v_stats; END IF;
-  IF (v_stats->>'won')::bigint<>1 OR (v_stats->>'kills')::bigint<>9 THEN RAISE EXCEPTION 'server_progress_battle_wrong: %',v_stats; END IF;
+  IF (v_stats->>'won')::bigint<>1 OR (v_stats->>'kills')::bigint<>9 OR (v_stats->>'conquered')::bigint<>1 THEN RAISE EXCEPTION 'server_progress_battle_or_conquest_wrong: %',v_stats; END IF;
   IF (v_stats->>'power')::bigint<=0 OR (v_stats->>'armyCount')::bigint<>13 THEN RAISE EXCEPTION 'server_progress_army_wrong: %',v_stats; END IF;
   IF (v_stats->>'goldStock')::bigint<>321 OR (v_stats->>'resourceStock')::bigint<>1000 THEN RAISE EXCEPTION 'server_progress_economy_wrong: %',v_stats; END IF;
   IF (v_stats->>'keepLevel')::integer<>5 OR (v_stats->>'wallLevel')::integer<>3 THEN RAISE EXCEPTION 'server_progress_buildings_wrong: %',v_stats; END IF;
