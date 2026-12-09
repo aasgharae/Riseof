@@ -1771,9 +1771,9 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   if(!cnt){el.innerHTML='<div class="q">سربازی انتخاب نشده — از ردیف‌های بالا تعداد را وارد کن • '+en+'</div>';return;}
   const head=(txt,col)=>'<div class="trow"><b>👥 '+fmt(cnt)+'/'+fmt(cap)+'</b><span class="tpow" style="color:'+col+'">'+txt+'</span></div>';
   if(isSetup){el.innerHTML=head('⚔ '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')+'<div class="q">'+(cmd?CMD[cmd].icon+' '+CMD[cmd].name:'⚠️ فرمانده انتخاب نشده (برای کمپ لازم است)')+' • '+en+'</div>';return;}
-  if(isBoss){const h=bossHit(S,army,fx);
-    el.innerHTML=head('💥 ضربه‌ی تخمینی '+fmt(h.damage),cnt>cap?'var(--red)':'var(--green)')
-     +'<div class="q">🎯 تقابل با نقطه‌ضعف فعلی ×'+h.mult.toFixed(2)+' • 📉 تلفات تخمینی: '+Math.round(h.lossFrac*100)+'٪ (بخشی مجروح 🏥) • '+en+'</div>';return;}
+  if(isBoss){
+    el.innerHTML=head('⚔ قدرت اعزامی '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')
+     +'<div class="q">🚢 ناوگان دزدان نیروی نامحدود دارد؛ امتیاز، تلفات و نتیجه پس از رسیدن لشکر فقط در سرور محاسبه می‌شود. • '+en+'</div>';return;}
   const it=intelOf(t);
   if(!it){el.innerHTML=head('⚔ '+fmt(armyPower(army))+' خام',cnt>cap?'var(--red)':'var(--dim)')+'<div class="q">🕵️ بدون جاسوسی پیش‌بینی دقیق نداری؛ دشمن ≈'+fmt(estPower(t))+' • '+en+'</div>';return;}
   const r=battle(army,{army:t.garrison||{},power:t.power},t.wall||0,15,battleMods(fx)),ok=r.win&&cnt<=cap;
