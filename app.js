@@ -262,7 +262,7 @@ function legSpeed(cmd){const o=origin();return o.camp&&!o.camp.field?campSpeed(S
 function eta(t){return Math.ceil(dist(t)/legSpeed(selCmd));}
 function pvpEta(t){const o=origin(),speed=.12*(1+(cmdFx(S,selCmd).speed||0));return Math.max(45,Math.ceil(Math.hypot(Number(t.x)-o.x,Number(t.y)-o.y)/Math.max(.001,speed)));}
 const intelOf=t=>getIntel(S,t.serverId||t.id,Date.now(),homeFx(S,'spy'));
-const powTxt=t=>intelOf(t)?'⚔'+fmt(t.power):'⚔≈'+fmt(estPower(t))+' ؟';
+const powTxt=t=>intelOf(t)?'🛡'+fmt(armyDefensePower(t.garrison||{})):'🛡≈'+fmt(estPower(t))+' ؟';
 function updBadges(){
   const cb=document.querySelector('#dock [data-act=train] .badge');if(cb){const t=ensureCmd(S).tokens,ok=t>0&&S.cmd.unlocked.length<MAX_UNLOCK;cb.hidden=!ok;cb.textContent=t;}
   const en=$('res-energy');if(en&&S.energy)en.innerHTML='<img src="assets/ui/energy.svg" alt="">'+S.energy.v+'/'+ENERGY.max;
@@ -278,7 +278,7 @@ function updBadges(){
 function updTop(){updBadges();
 if($('res-food')){$('res-food').innerHTML='<img src="assets/ui/food.svg" alt="">'+fmt(S.resources.food);$('res-wood').innerHTML='<img src="assets/ui/wood.svg" alt="">'+fmt(S.resources.wood);$('res-stone').innerHTML='<img src="assets/ui/stone.svg" alt="">'+fmt(S.resources.stone);$('res-iron').innerHTML='<img src="assets/ui/iron.svg" alt="">'+fmt(S.resources.iron);$('res-gold').innerHTML='<img src="assets/ui/gold.svg" alt="">'+fmt(S.resources.gold);
 const keepLv=S.buildings.find(b=>b.type==='keep')?.level||1;
-$('dayLabel').textContent='🏰Lv'+keepLv+' • ⚔'+fmt(armyPower(S.troops))+' • 👥'+fmt(armyCount(S.troops));}}
+$('dayLabel').textContent='🏰Lv'+keepLv+' • ⚔'+fmt(armyPower(S.troops))+' / 🛡'+fmt(armyDefensePower(S.troops))+' • 👥'+fmt(armyCount(S.troops));}}
 
 function setViewUI(v){R.setView(v);const b=$('btnView');if(b)b.innerHTML='<img src="assets/ui/'+(v==='world'?'castle':'world')+'.svg" alt="">';if(typeof setDock==='function')setDock();}
 window.toggleView=()=>{setViewUI(R.view==='world'?'castle':'world');};
