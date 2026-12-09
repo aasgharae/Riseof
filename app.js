@@ -1097,6 +1097,18 @@ window.setQTab=k=>{qTab=k;renderSheet();};
 window.claimQ=(list,i)=>{const rw=claimQuest(S,list,i);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');};
 window.claimA=id=>{const rw=claimAch(S,id);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');};
 window.openSheet=k=>openSheet(k);
+window.refreshPirateEvent=async()=>{
+  if(!ONLINE?.api?.pirateEvent)return;
+  try{
+    ONLINE.pirateEvent=await ONLINE.api.pirateEvent();
+    S.pirateEvent=ONLINE.pirateEvent;
+    BOSS_T.x=Number(ONLINE.pirateEvent?.event?.landing?.x)||BOSS_T.x;
+    BOSS_T.y=Number(ONLINE.pirateEvent?.event?.landing?.y)||BOSS_T.y;
+    R.bossOn=ONLINE.pirateEvent?.event?.phase==='active';
+    R.setState(S);save(S);renderSheet();
+    toast('وضعیت تهاجم دریایی و رتبه‌بندی به‌روز شد.');
+  }catch(error){toast('به‌روزرسانی رویداد ناموفق بود: '+errFa(error));}
+};
 window.upgradeHospitalFromHere=()=>{const b=S.buildings.find(x=>x.type==='hospital');if(!b)return toast('ساختمان بیمارستان پیدا نشد');upg(b.id);};
 
 function renderSheet(){const els=[$('sheetBody'),$('sheetCard')],st=els.map(e=>e?e.scrollTop:0);
@@ -1210,7 +1222,7 @@ if(cur==='detail'||cur==='campSetup'){
     h+='<div class="card hero"><div class="bhead">🚢 <b>تهاجم دریایی دزدان</b><span class="lvl">'+(event.phase==='active'?'فعال':event.phase==='upcoming'?'در راه':'پایان‌یافته')+'</span></div>'
       +'<div class="q">📍 جبهه ساحلی: '+(event.landing?.x??'—')+' ، '+(event.landing?.y??'—')+' • ورود: روز ۴۲ • عقب‌نشینی: آغاز روز ۴۵</div>'
       +'<div class="q">⚔️ امتیاز تو: <b>'+fmt(score.damage_score||0)+'</b> • ☠️ نابودی دزدان: '+fmt(score.pirates_killed||0)+' • حمله‌ها: '+fmt(score.attacks||0)+'</div>'
-      +(event.phase==='active'?'<div class="q">ناوگان مهاجم نیروی نامحدود دارد؛ با اعزام نیرو به جبهه ساحلی برای خودت و سندیکایت امتیاز جمع کن.</div>':'<div class="q">رویداد فقط در بازه پایانی فصل فعال می‌شود. نتیجه‌ها پس از پایان روز ۴۴ ثبت می‌شوند.</div>')+'</div>'
+      +(event.phase==='active'?'<div class="q">ناوگان مهاجم نیروی نامحدود دارد؛ با اعزام نیرو به جبهه ساحلی برای خودت و سندیکایت امتیاز جمع کن.</div>':'<div class="q">رویداد فقط در بازه پایانی فصل فعال می‌شود. نتیجه‌ها پس از پایان روز ۴۴ ثبت می‌شوند.</div>')+'<button class="btn sm" onclick="refreshPirateEvent()">↻ به‌روزرسانی وضعیت و رتبه‌ها</button></div>'
       +(board.length?'<div class="card"><b>🏆 برترین مهاجمان</b>'+board.slice(0,10).map((p,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(p.display_name||'فرمانروا')+'</b><div class="meta">☠ '+fmt(p.pirates_killed||0)+' • 💥 '+fmt(p.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
       +(clans.length?'<div class="card"><b>🏴 برترین سندیکاها</b>'+clans.slice(0,10).map((c,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(c.name||'سندیکا')+'</b><div class="meta">☠ '+fmt(c.pirates_killed||0)+' • 💥 '+fmt(c.damage_score||0)+'</div></div></div>').join('')+'</div>':'');
   }else{
