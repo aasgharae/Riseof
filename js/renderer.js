@@ -182,7 +182,8 @@ export class Renderer{
     const test=(x,y,s)=>{const[px,py]=scr(x,y);s=Math.max(s,26);return isWithinHitRadius(cx*2,cy*2,px,py,s);};
     for(const player of this.otherPlayers||[]){if(test(player.x,player.y,ppu*1.5))return{kind:'onlinePlayer',player};}
     if(this.S.homePos&&test(this.S.homePos.x,this.S.homePos.y,ppu*1.6))return{kind:'home'};
-    if(this.bossOn&&test(BOSS_POS.x,BOSS_POS.y-ppu*1.5,ppu*3))return{kind:'boss'};
+    const landing=this.S?.pirateEvent?.event?.landing,bossPos=landing&&Number.isFinite(Number(landing.x))&&Number.isFinite(Number(landing.y))?landing:BOSS_POS;
+    if(this.bossOn&&test(bossPos.x,bossPos.y-ppu*1.5,ppu*3))return{kind:'boss'};
     for(const k of this.S.camps||[]){if(test(k.x,k.y,ppu*1.2))return{kind:'camp',camp:k};}
     for(const st of this.S.sites||[]){if(test(st.x,st.y,ppu*1.2))return{kind:'site',site:st};}
     for(const tr of this.S.tribes){if(test(tr.x,tr.y,ppu*1.5))return{kind:'tribe',tribe:tr};}
