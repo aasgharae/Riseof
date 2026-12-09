@@ -2,7 +2,7 @@ DO $$
 DECLARE
   v_now timestamptz:=clock_timestamp();
   v_world uuid; v_season uuid; v_account uuid; v_member uuid;
-  v_result jsonb; v_quests jsonb; v_gold bigint; v_food bigint; v_wood bigint;
+  v_result jsonb; v_quests jsonb; v_gold bigint; v_food bigint; v_wood bigint; v_stone bigint;
   v_slot integer;
 BEGIN
   INSERT INTO worlds(slug,name)
@@ -42,8 +42,8 @@ BEGIN
     RAISE EXCEPTION 'quest_claim_not_idempotent: %',v_result;
   END IF;
   SELECT gold INTO v_gold FROM account_wallets WHERE account_id=v_account;
-  SELECT food,wood INTO v_food,v_wood FROM seasonal_resources WHERE membership_id=v_member;
-  IF v_gold<>25 OR v_food<>150 OR v_wood<>120 THEN
-    RAISE EXCEPTION 'quest_reward_paid_more_than_once: gold %, food %, wood %',v_gold,v_food,v_wood;
+  SELECT food,wood,stone INTO v_food,v_wood,v_stone FROM seasonal_resources WHERE membership_id=v_member;
+  IF v_gold<>25 OR v_food<>150 OR v_wood<>120 OR v_stone<>100 THEN
+    RAISE EXCEPTION 'quest_reward_paid_more_than_once: gold %, food %, wood %, stone %',v_gold,v_food,v_wood,v_stone;
   END IF;
 END $$;
