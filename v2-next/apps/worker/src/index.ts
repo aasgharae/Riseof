@@ -89,6 +89,8 @@ export default {
       await sql`SELECT settle_due_pirate_attacks(500)`;
       await sql`SELECT finalize_due_pirate_invasions(500)`;
       await sql`SELECT settle_pirate_event_rewards(500)`;
+      await sql`SELECT dispatch_pirate_castle_raids(500)`;
+      await sql`SELECT settle_due_pirate_castle_raids(500)`;
       await sql`SELECT rollover_due_seasons(10)`;
     })());
   },
@@ -107,7 +109,8 @@ export default {
             to_regclass('public.pirate_clan_roster') IS NOT NULL AS pirate_roster,
             to_regprocedure('public.rollover_due_seasons(integer)') IS NOT NULL AS season_rollover,
             to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot,
-            to_regprocedure('public.settle_pirate_event_rewards(integer)') IS NOT NULL AS pirate_rewards
+            to_regprocedure('public.settle_pirate_event_rewards(integer)') IS NOT NULL AS pirate_rewards,
+            to_regprocedure('public.dispatch_pirate_castle_raids(integer)') IS NOT NULL AS pirate_castle_raids
         `;
         const schema = checks[0];
         if (!schema || Object.values(schema).some(value => value !== true)) {
@@ -599,6 +602,8 @@ export default {
         await sql`SELECT settle_due_pirate_attacks(500)`;
         await sql`SELECT finalize_due_pirate_invasions(500)`;
         await sql`SELECT settle_pirate_event_rewards(500)`;
+        await sql`SELECT dispatch_pirate_castle_raids(500)`;
+        await sql`SELECT settle_due_pirate_castle_raids(500)`;
         const eventRows = await sql`SELECT id::text,season_id::text,status,landing_x,landing_y,arrives_at,retreats_at,retreated_at
           FROM pirate_invasions WHERE season_id=${seasonId}::uuid LIMIT 1`;
         const event = eventRows[0];
@@ -619,6 +624,9 @@ export default {
           ORDER BY cs.pirates_killed DESC,cs.damage_score DESC,cs.clan_id LIMIT 100`;
         const myRows = await sql`SELECT pirates_killed,damage_score,attacks,troops_lost
           FROM pirate_player_scores WHERE season_id=${seasonId}::uuid AND membership_id=${membershipId}::uuid LIMIT 1`;
+        const myRaids = await sql`SELECT raid_day,status,outcome,pirate_power,defender_power,warning_until,resolved_at,troop_losses,troop_wounded
+          FROM pirate_castle_raids WHERE season_id=${seasonId}::uuid AND membership_id=${membershipId}::uuid
+          ORDER BY raid_day DESC LIMIT 5`;
         const winners = await sql`SELECT w.winner_kind,w.rank,w.membership_id::text AS player_id,
           w.player_name AS display_name,w.clan_id::text AS clan_id,
           w.clan_name,w.clan_tag,w.clan_emblem,w.clan_color,
@@ -637,6 +645,7 @@ export default {
           },
           leaderboards: { players, clans },
           myScore: myRows[0] || { pirates_killed: 0, damage_score: 0, attacks: 0, troops_lost: 0 },
+          myRaids,
           winners
         });
       }
