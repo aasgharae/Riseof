@@ -1,7 +1,7 @@
 DO $$
 DECLARE
   v_now timestamptz:=clock_timestamp();
-  v_world uuid; v_season uuid; v_account uuid; v_member uuid;
+  v_world uuid; v_season uuid; v_account uuid; v_member uuid; v_npc uuid;
   v_stats jsonb;
 BEGIN
   INSERT INTO worlds(slug,name)
@@ -24,12 +24,11 @@ BEGIN
       (v_member,'training',jsonb_build_object('troopCode','swordsman','quantity',20),'completed','progress-train-001',v_now-interval '2 hours',v_now-interval '1 hour',v_now-interval '1 hour'),
       (v_member,'building',jsonb_build_object('buildingCode','wall','targetLevel',3),'completed','progress-build-001',v_now-interval '2 hours',v_now-interval '1 hour',v_now-interval '1 hour'),
       (v_member,'healing',jsonb_build_object('troopCode','swordsman','quantity',7),'completed','progress-heal-001',v_now-interval '2 hours',v_now-interval '1 hour',v_now-interval '1 hour');
+  INSERT INTO npc_settlements(season_id,faction_code,name,x,y,level,garrison)
+    VALUES(v_season,'black','Progress target',400,400,1,jsonb_build_object('archer',9)) RETURNING id INTO v_npc;
   INSERT INTO battle_reports(season_id,attacker_membership_id,npc_settlement_id,outcome,report)
-    VALUES(v_season,v_member,gen_random_uuid(),'attacker_win',
+    VALUES(v_season,v_member,v_npc,'attacker_win',
       jsonb_build_object('attackerDead',jsonb_build_object('swordsman',2),'defenderDead',jsonb_build_object('archer',9)));
-  INSERT INTO seasonal_commanders(membership_id,commander_code,level,is_unlocked,is_active)
-    SELECT v_member,code,1,true,false FROM commander_catalog ORDER BY code LIMIT 1
-    ON CONFLICT(membership_id,commander_code) DO UPDATE SET is_unlocked=true;
   v_stats:=get_seasonal_progress(v_member);
   IF (v_stats->>'trained')::bigint<>20 THEN RAISE EXCEPTION 'server_progress_training_wrong: %',v_stats; END IF;
   IF (v_stats->>'upgraded')::bigint<>1 THEN RAISE EXCEPTION 'server_progress_upgrades_wrong: %',v_stats; END IF;
