@@ -1382,10 +1382,10 @@ if(cur==='search'){
   B.innerHTML=h;
   const inp=$('searchIn');if(inp&&searchQ){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}}
 if(cur==='board'){
-  const tabs='<div class="seg">'+[['power','👑 قدرت'],['kills','☠️ کشتار'],['clans','🏳️ قبایل']].map(([k,l])=>'<button class="'+(boardTab===k?'on':'')+'" onclick="setBoardTab(\''+k+'\')">'+l+'</button>').join('')+'</div>';
+  const tabs='<div class="seg">'+[['power','👑 قدرت'],['kills','☠️ کشتار'],['clans','🏳️ سندیکاها']].map(([k,l])=>'<button class="'+(boardTab===k?'on':'')+'" onclick="setBoardTab(\''+k+'\')">'+l+'</button>').join('')+'</div>';
   if(boardTab==='clans'){
     const clans=window.__clanBoardData;
-    if(!Array.isArray(clans)){B.innerHTML=tabs+'<div class="card">در حال دریافت رتبه‌بندی قبایل…</div>';return;}
+    if(!Array.isArray(clans)){B.innerHTML=tabs+'<div class="card">در حال دریافت رتبه‌بندی سندیکاها…</div>';return;}
     const max=Math.max(1,...clans.map(c=>Number(c.power)||0));
     B.innerHTML=tabs+(clans.length?clans.map((c,i)=>'<div class="res"><span class="rank">'+(['🥇','🥈','🥉'][i]||('#'+(i+1)))+'</span><span class="fdot" style="background:#c69b55"></span><div><b>'+escSocial(c.name)+'</b><br><span style="color:var(--dim);font-size:12px">👥 '+(Number(c.member_count)||0)+' عضو</span></div><div class="meta"><b style="color:var(--gold)">⚔ '+fmt(Number(c.power)||0)+'</b><br><span style="font-size:11px">قدرت مجموع اعضا</span></div></div><div class="bar"><i style="width:'+Math.floor((Number(c.power)||0)/max*100)+'%"></i></div>').join(''):'<div class="card">هنوز سندیکایی در جهان ساخته نشده است.</div>');
   }else if(boardTab==='fac'){
@@ -1451,7 +1451,7 @@ if(cur==='empire'){
     +'<div class="stat">🐉 قوی‌ترین باقی‌مانده<b>'+(strongest?strongest.name+' ⚔'+fmt(strongest.power):'—')+'</b></div></div>'
     +'<div class="bhead" style="margin:12px 0 2px">🗺 قلمروها</div>'+perFaction
     +'<div class="card">'+Object.keys(TROOPS).map(tid=>TROOPS[tid].icon+' '+TROOPS[tid].name+': <b>'+fmt(S.troops[tid]||0)+'</b>').join('<br>')+'</div>';}}
-window.setBoardTab=async(k)=>{boardTab=k;if(k==='clans'){window.__clanBoardData=null;renderSheet();try{const data=await ONLINE.api.clans('main');window.__clanBoardData=Array.isArray(data.clans)?data.clans:[];window.__clanBoardData.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));}catch(e){window.__clanBoardData=[];toast('دریافت رتبه‌بندی قبایل ناموفق بود: '+e.message);}if(cur==='board'&&boardTab==='clans')renderSheet();}else renderSheet();};
+window.setBoardTab=async(k)=>{boardTab=k;if(k==='clans'){window.__clanBoardData=null;renderSheet();try{const data=await ONLINE.api.clans('main');window.__clanBoardData=Array.isArray(data.clans)?data.clans:[];window.__clanBoardData.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));}catch(e){window.__clanBoardData=[];toast('دریافت رتبه‌بندی سندیکاها ناموفق بود: '+e.message);}if(cur==='board'&&boardTab==='clans')renderSheet();}else renderSheet();};
 
 window.openOwnProfile=()=>{profileTargetTribeId=null;profileTargetId=null;closeDrawer();openSheet('profile');};
 window.openTargetProfile=id=>{const t=getTarget(id);if(!t)return;profileTargetTribeId=t.id;profileTargetId=t.playerId||null;openSheet('profile');};
