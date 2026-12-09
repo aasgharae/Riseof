@@ -109,7 +109,7 @@ export default {
             to_regclass('public.pirate_clan_roster') IS NOT NULL AS pirate_roster,
             to_regprocedure('public.get_seasonal_progress(uuid)') IS NOT NULL AS server_progress,
             to_regprocedure('public.get_seasonal_achievement_tiers(uuid)') IS NOT NULL AS achievement_tiers,
-            to_regprocedure('public.claim_seasonal_achievement(uuid,text)') IS NOT NULL AS achievement_claims,
+            to_regprocedure('public.claim_seasonal_achievement(uuid,text,integer)') IS NOT NULL AS achievement_claims,
             to_regprocedure('public.get_seasonal_quests(uuid)') IS NOT NULL AS server_quests,
             to_regprocedure('public.claim_seasonal_quest(uuid,text,integer)') IS NOT NULL AS quest_claims,
             to_regprocedure('public.rollover_due_seasons(integer)') IS NOT NULL AS season_rollover,
@@ -486,12 +486,15 @@ export default {
         let body: unknown;
         try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
         if (!isRecord(body) || typeof body.achievementId !== "string" ||
-            !/^[A-Za-z][A-Za-z0-9]{1,40}$/.test(body.achievementId)) return json({ error: "invalid_achievement_payload" }, 400);
+            !/^[A-Za-z][A-Za-z0-9]{1,40}$/.test(body.achievementId) ||
+            !Number.isInteger(Number(body.tier)) || Number(body.tier)<0 || Number(body.tier)>4) {
+          return json({ error: "invalid_achievement_payload" }, 400);
+        }
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const membershipId = String(joined[0]?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         try {
-          const rows = await sql`SELECT claim_seasonal_achievement(${membershipId}::uuid,${body.achievementId}) AS result`;
+          const rows = await sql`SELECT claim_seasonal_achievement(${membershipId}::uuid,${body.achievementId},${Number(body.tier)}) AS result`;
           return json(rows[0]?.result || { ok: true });
         } catch (error) {
           const message = error instanceof Error ? error.message : "achievement_claim_failed";
