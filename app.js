@@ -1119,10 +1119,10 @@ window.claimQ=async(list,i)=>{
   if(ONLINE?.api)return toast('اتصال دریافت آنلاین مأموریت در دسترس نیست.');
   const rw=claimQuest(S,list,i);if(!rw)return;save(S);updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');
 };
-window.claimA=async id=>{
+window.claimA=async(id,tier=0)=>{
   if(ONLINE?.api?.claimAchievement){
     try{
-      const result=await ONLINE.api.claimAchievement(id);
+      const result=await ONLINE.api.claimAchievement(id,tier);
       const fresh=await ONLINE.api.snapshot('main');
       if(fresh?.snapshot?.state){
         S=hydrateOnlinePlayerState(S,fresh.snapshot.state);
