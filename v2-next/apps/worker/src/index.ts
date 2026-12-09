@@ -107,6 +107,7 @@ export default {
             to_regclass('public.season_memberships') IS NOT NULL AS memberships,
             to_regclass('public.map_spawn_cells') IS NOT NULL AS spawn_cells,
             to_regclass('public.pirate_clan_roster') IS NOT NULL AS pirate_roster,
+            to_regprocedure('public.get_seasonal_progress(uuid)') IS NOT NULL AS server_progress,
             to_regprocedure('public.rollover_due_seasons(integer)') IS NOT NULL AS season_rollover,
             to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot,
             to_regprocedure('public.settle_pirate_event_rewards(integer)') IS NOT NULL AS pirate_rewards,
@@ -482,11 +483,8 @@ export default {
             unlockedCastleSkins: Array.isArray(profile.unlockedCastleSkins) ? profile.unlockedCastleSkins.filter(x => typeof x === "string").slice(0, 32) : [],
             unlockedFrames: Array.isArray(profile.unlockedFrames) ? profile.unlockedFrames.filter(x => typeof x === "string").slice(0, 32) : []
           },
-          stats: isRecord(incoming.stats) ? incoming.stats : {},
-          quests: isRecord(incoming.quests) ? incoming.quests : {},
-          kills: Math.max(0, Math.min(1000000000, Number(incoming.kills) || 0)),
-          conquered: Math.max(0, Math.min(1000000, Number(incoming.conquered) || 0)),
-          factionKills: isRecord(incoming.factionKills) ? incoming.factionKills : {}
+          // Stats, kills, conquest and faction totals are server-derived. Never trust client counters.
+          quests: isRecord(incoming.quests) ? incoming.quests : {}
         };
         try {
           const expected = Number.isSafeInteger(Number(body.expectedStateVersion)) ? Number(body.expectedStateVersion) : 0;
@@ -959,6 +957,8 @@ export default {
         const savedStateRows = await sql`SELECT data,state_version FROM seasonal_player_state
           WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
         const savedState = isRecord(savedStateRows[0]?.data) ? savedStateRows[0].data : {};
+        const progressRows = await sql`SELECT get_seasonal_progress(${membership.membershipId}::uuid) AS stats`;
+        const authoritativeStats = isRecord(progressRows[0]?.stats) ? progressRows[0].stats : {};
         const profileRows = await sql`SELECT avatar_id,castle_skin_id,profile_frame_id,
           commander_tokens,commander_emblems,commander_granted
           FROM seasonal_profiles WHERE membership_id=${membership.membershipId}::uuid LIMIT 1`;
@@ -987,7 +987,7 @@ export default {
             return { id: slot ? `bar-${slot}` : code + "-1", type: slot ? "barracks" : code, level: Number(row.level) };
           }),
           troops,
-          leaderboard: { troops, power: Number(powerRows[0]?.power || 0), kills: Math.max(0,Number(savedState.kills)||0) },
+          leaderboard: { troops, power: Number(powerRows[0]?.power || 0), kills: Math.max(0,Number(authoritativeStats.kills)||0) },
           cmd,
           energy: { v: Number(energyRows[0]?.energy ?? 100), day: String(energyRows[0]?.energy_day || ""), max: 100 },
           intel,
@@ -1009,11 +1009,11 @@ export default {
           wounded,
           healing,
           camps: [],
-          stats: isRecord(savedState.stats) ? savedState.stats : {},
+          stats: authoritativeStats,
           quests: isRecord(savedState.quests) ? savedState.quests : {},
-          kills: Math.max(0,Number(savedState.kills)||0),
-          conquered: Math.max(0,Number(savedState.conquered)||0),
-          factionKills: isRecord(savedState.factionKills) ? savedState.factionKills : {},
+          kills: Math.max(0,Number(authoritativeStats.kills)||0),
+          conquered: Math.max(0,Number(authoritativeStats.conquered)||0),
+          factionKills: {},
           homePos: { x: Number(member.x), y: Number(member.y) },
           createdAt: member.joined_at,
           lastTickAt: resources.updated_at
