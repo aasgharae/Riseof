@@ -470,10 +470,10 @@ const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_lim
 const errFa=e=>ERR_FA[e?.message]||e?.message||'خطای سرور';
 window.launch=async(targetId)=>{
   const isBoss=targetId==='boss',tr=isBoss?BOSS_T:getTarget(targetId);if(!tr)return;
-  if(tr.isRealPlayer&&detailCamp)return toast('در نسخه آزمایشی، حمله به بازیکن فقط از قلعه اصلی انجام می‌شود.');
+  
   if(isBoss&&ONLINE?.pirateEvent?.event?.phase!=='active')return toast('ناوگان هنوز به جبهه ساحلی نرسیده یا رویداد پایان یافته است.');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
-  if(tr.kind&&ONLINE?.api)return toast('غارت گنج و غار هنوز به ذخیره‌سازی سروری متصل نشده؛ برای جلوگیری از پاداش ناپایدار، در حساب آنلاین موقتاً بسته است.');
+  
   if(allied(S,targetId))return toast('🏳 حمله به هم‌سندیکایی ممنوع است');
   if(tr.serverManaged&&tr.ownerPlayerId===ONLINE?.player?.id)return toast('این قبیله همین حالا در اختیار توست؛ نمی‌توانی به خودت حمله کنی');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
@@ -487,6 +487,18 @@ window.launch=async(targetId)=>{
     for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
     if(!count)return toast('سربازی انتخاب نشده');
     const cap=armyCap(S,expeditionCap(S),cmd);if(count>cap)return toast('ظرفیت لشکر: '+fmt(cap)+' سرباز');
+  }
+  if(tr.kind&&ONLINE?.api){
+    if(camp)return toast('برای غارت غار یا گنج، لشکر را از قلعه اصلی اعزام کن.');
+    try{
+      if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ عملیات متوقف شد.');
+      const result=await ONLINE.api.lootSite(tr.id,army);
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){S.troops=remote.troops||S.troops;S.wounded=remote.wounded||S.wounded;S.resources=remote.resources||S.resources;S.stats=remote.stats||S.stats;S.quests=remote.quests||S.quests;}
+      await refreshOnlineMap();save(S);updTop();selTroops={};openSheet('attack');
+      toast(result?.win?'💎 غارت موفق؛ منابع به خزانه اضافه شد. تلفات در سرور ثبت شد.':'⚔️ نگهبانان مقاومت کردند؛ تلفات در سرور ثبت شد.');
+    }catch(error){toast('غارت ناموفق بود: '+errFa(error));}
+    return;
   }
   if(isBoss){
     const event=ONLINE?.pirateEvent?.event||S.pirateEvent?.event;
@@ -518,9 +530,9 @@ window.launch=async(targetId)=>{
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
       if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ حمله فعلاً متوقف شد.');
-      const result=await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y},cmd);
+      const result=camp?await ONLINE.api.createMarchFromCamp(camp.id,tr.playerId||tr.id,null,army,cmd):await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y},cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی ثبت نشد');
-      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
+      if(!camp)for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
       spendEnergy(S,cost);
       if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
       const m=result.march;
@@ -536,14 +548,13 @@ window.launch=async(targetId)=>{
     return;
   }
   if(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&ONLINE?.api?.attackNpc){
-    if(detailCamp)return toast('برای لشکرکشی آنلاین به قبایل، فعلاً باید از قلعه اصلی اعزام کنی.');
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
       if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ حمله فعلاً متوقف شد.');
-      const result=await ONLINE.api.attackNpc(tr.serverId||tr.id,army,cmd);
+      const result=camp?await ONLINE.api.createMarchFromCamp(camp.id,null,tr.serverId||tr.id,army,cmd):await ONLINE.api.attackNpc(tr.serverId||tr.id,army,cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی به قبیله ثبت نشد');
-      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
+      if(!camp)for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
       spendEnergy(S,cost);
       if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
       const m=result.march,seconds=Number(m.seconds_left)||60;
@@ -568,18 +579,26 @@ window.launch=async(targetId)=>{
   selTroops={};save(S);updTop();openSheet('attack');toast('🚩 به سمت '+tr.name+' — '+formatDuration(travel)+' • ⚡-'+cost);};
 // برپایی کمپ: لشکر + فرمانده ارشد به یک نقطه‌ی خالی می‌روند و همان‌جا می‌مانند
 window.startCamp=()=>{
-  if(ONLINE?.api)return toast('کمپ‌گذاری آنلاین هنوز به مسیر سروری متصل نشده و موقتاً غیرفعال است.');
   if(S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر '+maxCamps(S)+' کمپ (با سطح لشکر بیشتر می‌شود)');
   $('sheet').hidden=true;R.campMode=false;R.setView('world');setViewUI('world');toast('خانه‌ی خالی نقشه را لمس کن و «کمپ کردن» را انتخاب کن');};
 window.cancelCamp=()=>{R.campMode=false;$('modeBar').hidden=true;};
-window.deployCamp=()=>{
-  if(ONLINE?.api)return toast('کمپ‌گذاری و جابه‌جایی میدانی آنلاین هنوز سروری نشده و موقتاً غیرفعال است.');
+window.deployCamp=async()=>{
   if(!campDraft)return;const err=campSpotError(S,R.terr,campDraft.x,campDraft.y);if(err)return toast(err);
   if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر کمپ پر است');
   if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
   const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(campDraftMode==='camp'&&!cmd)return toast('برای برپایی کمپ باید یک فرمانده ارشد انتخاب کنی');
   const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
   if(!count)return toast('سربازی انتخاب نشده');if(count>armyCap(S,expeditionCap(S),cmd))return toast('بیش از ظرفیت لشکر');
+  if(ONLINE?.api){
+    try{
+      await ONLINE.api.createCamp(campDraft.x,campDraft.y,army,cmd,campDraftMode==='camp'?'camp':'field');
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){S.troops=remote.troops||S.troops;S.wounded=remote.wounded||S.wounded;S.resources=remote.resources||S.resources;S.energy=remote.energy||S.energy;}
+      campDraft=null;selTroops={};detailCamp=null;await refreshOnlineMap();save(S);updTop();openSheet('attack');
+      toast(campDraftMode==='camp'?'⛺ کمپ در سرور ثبت شد.':'🚩 موضع میدانی در سرور ثبت شد.');
+    }catch(error){toast('استقرار ناموفق بود: '+errFa(error));}
+    return;
+  }
   const path=findPath(R.terr,{x:S.homePos.x,y:S.homePos.y},{x:campDraft.x,y:campDraft.y});if(!path.ok)return toast('⛔ مسیر زمینی تا محل کمپ وجود ندارد');
   const cost=energyCost(S,cmd);if(!spendEnergy(S,cost))return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
   for(const tid in army)S.troops[tid]-=army[tid];
@@ -588,7 +607,7 @@ window.deployCamp=()=>{
   bump(S,'marches');addLog(S,'info',campDraftMode==='camp'?'⛺ لشکر برای برپایی کمپ حرکت کرد':'🚩 لشکر برای جابه‌جایی به نقطه‌ی انتخابی حرکت کرد');const mode=campDraftMode;campDraft=null;selTroops={};save(S);updTop();openSheet('attack');toast((mode==='camp'?'⛺ در راه برپایی کمپ':'🚩 لشکر در حال جابه‌جایی')+' — ⚡-'+cost);};
 window.useCamp=(id)=>{detailCamp=id;openSheet('attack');};
 window.homeMode=()=>{detailCamp=null;openSheet('attack');};
-window.recallCamp=(id)=>{if(ONLINE?.api)return toast('بازگرداندن کمپ آنلاین هنوز سروری نشده و موقتاً غیرفعال است.');const k=S.camps.find(x=>x.id===id);
+window.recallCamp=async(id)=>{if(ONLINE?.api){try{await ONLINE.api.recallCamp(id);const fresh=await ONLINE.api.snapshot('main');if(fresh?.snapshot?.state){S.troops=fresh.snapshot.state.troops||S.troops;S.wounded=fresh.snapshot.state.wounded||S.wounded;}await refreshOnlineMap();save(S);renderSheet();toast('⛺ نیروهای کمپ به خزانه بازگشتند.');}catch(error){toast('فراخوان کمپ ناموفق بود: '+errFa(error));}return;}const k=S.camps.find(x=>x.id===id);
   S.camps=S.camps.filter(x=>x!==k);
   if(armyCount(k.army)>0){const path=findPath(R.terr,{x:k.x,y:k.y},{x:S.homePos.x,y:S.homePos.y});if(path.ok){const d=path.cost/(!k.field?campSpeed(S,k.cmd):marchSpeed()*(1+(cmdFx(S,k.cmd).speed||0)));
     S.marches.push({army:k.army,target:null,returning:true,cmd:k.cmd,tx:S.homePos.x,ty:S.homePos.y,hx:k.x,hy:k.y,route:path.points,travelLeft:d,travelTotal:d});}else addLog(S,'lose','⛔ مسیر بازگشت کمپ پیدا نشد');}
@@ -745,7 +764,7 @@ window.beginCellMove=async()=>{if(!mapCellDraft)return;const{x,y}=mapCellDraft,e
   if(!confirm('قلعه اصلی‌ات به این نقطه منتقل شود؟ این جابه‌جایی فوری است و ساختمان‌ها، منابع و نیروها حفظ می‌شوند.'))return;
   try{await ONLINE.api.setCastlePosition(x,y);S.homePos={x,y};R.setState(S);R.centerOn(x,y);save(S);$('sheet').hidden=true;mapCellDraft=null;toast('🏰 قلعه با موفقیت به مختصات جدید منتقل شد');await refreshOnlineMap();}
   catch(error){const code=error?.message||'';const message=code==='castle_location_occupied'?'این نقطه توسط قلعه دیگری اشغال شده است':code==='invalid_castle_position'?'مختصات مقصد معتبر نیست':'انتقال قلعه انجام نشد: '+(code||'خطای سرور');toast(message);}};
-window.beginCellCamp=()=>{if(ONLINE?.api)return toast('کمپ‌گذاری آنلاین هنوز سروری نشده و موقتاً غیرفعال است.');if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
+window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
@@ -1962,6 +1981,8 @@ async function refreshOnlineMap(){
       if(cur==='attack')renderSheet();
     }catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
     const map=await ONLINE.api.map('main');
+    if(Array.isArray(map.sites))S.sites=map.sites;
+    if(Array.isArray(map.camps))S.camps=map.camps;
     if(Date.now()-serverNpcSyncAt>=60000)try{
       let npcData=await ONLINE.api.npcSettlements();
       if(npcData.bootstrapRequired&&Array.isArray(S.tribes)&&S.tribes.length===CASTLE_COUNT){
