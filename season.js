@@ -2,7 +2,7 @@ import { SEASON, BOSS_POS, SEASON_START_RESOURCES } from "./config.js";
 export { BOSS_POS };
 
 const DAY = 86400000;
-export const newSeason = (id, now) => ({ id, start: now, end: now + SEASON.days * DAY });
+export const newSeason = (id, now) => ({ id, start: now, end: now + SEASON.days * DAY, itemPool: SEASON.itemPool });
 
 // Offline fallback only. Pirate invasion, rankings and rewards are server-owned.
 export function finalizeSeason(S, now = Date.now()) {
