@@ -141,20 +141,20 @@ export function countClaimable(S){
 // ---- HTML ----
 const rwStr=(rw,fmt)=>'🪙'+fmt(rw.gold)+' 🌾'+fmt(rw.food)+(rw.wood?' 🪵'+fmt(rw.wood):'')+(rw.iron?' ⛓️'+fmt(rw.iron):'');
 function timeLeft(ms){const m=Math.max(0,Math.floor(ms/60000));return m>=1440?Math.floor(m/1440)+' روز '+Math.floor(m%1440/60)+' ساعت':Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' ساعت';}
-export function questsHTML(S,tab,fmt,now=Date.now()){
+export function questsHTML(S,tab,fmt,now=Date.now(),online=false){
   const q=ensureQuests(S,now);
   const tabs='<div class="seg">'+[['daily','🌅 روزانه'],['weekly','📅 هفتگی'],['ach','🏅 دستاوردها']].map(([k,l])=>'<button class="'+(tab===k?'on':'')+'" onclick="setQTab(\''+k+'\')">'+l+'</button>').join('')+'</div>';
   const card=(it,list,i)=>{const p=progress(S,it),done=p>=it.goal,pct=Math.floor(p/it.goal*100);
     return '<div class="card'+(it.claimed?' dim':'')+'"><div class="bhead">'+it.ic+' <b>'+it.label+'</b><span class="lvl">'+fmt(p)+'/'+fmt(it.goal)+'</span></div>'
      +'<div class="bar"><i style="width:'+pct+'%"></i></div><div class="q">🎁 '+rwStr(it.reward,fmt)
-     +(it.claimed?' <span class="tag">✔ دریافت شد</span>':done?' <button class="btn sm gold" onclick="claimQ(\''+list+'\','+i+')">🎁 دریافت</button>':'')+'</div></div>';};
+     +(it.claimed?' <span class="tag">✔ دریافت شد</span>':done?(online?' <span class="tag">تأیید آنلاین به‌زودی</span>':' <button class="btn sm gold" onclick="claimQ(\''+list+'\','+i+')">🎁 دریافت</button>'):'')+'</div></div>';};
   if(tab==='ach'){
     return tabs+ACH.map(a=>{const t=q.ach[a.id]||0,goal=a.goals[t],max=goal==null;
       const cur=max?a.goals[a.goals.length-1]:achProgress(S,a,goal),pct=max?100:Math.floor(cur/goal*100);
       const rw={gold:ACH_GOLD[Math.min(t,ACH_GOLD.length-1)],food:700*(t+1),iron:250*(t+1)};
       return '<div class="achievement-card"><div class="ach-head"><span class="ach-icon">'+a.ic+'</span><b>'+a.name+'</b><span class="ach-cat">'+(a.cat||'افتخار')+'</span><span class="lvl">مرحله '+Math.min(t+1,a.goals.length)+'/'+a.goals.length+'</span></div>'
        +(max?'<div class="q">🏅 همه مراحل کامل شد</div>':'<div class="q">'+a.t(fmt(goal))+' — '+fmt(cur)+'/'+fmt(goal)+'</div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="q">🎁 '+rwStr(rw,fmt)
-        +(cur>=goal?' <button class="btn sm gold" onclick="claimA(\''+a.id+'\')">🎁 دریافت</button>':'')+'</div>')+'</div>';}).join('');}
+        +(cur>=goal?(online?' <span class="tag">تأیید آنلاین به‌زودی</span>':' <button class="btn sm gold" onclick="claimA(\''+a.id+'\')">🎁 دریافت</button>'):'')+'</div>')+'</div>';}).join('');}
   const d=new Date(now);const midnight=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
   const wk=new Date(weekKey(now).split('-')[0],weekKey(now).split('-')[1]-1,+weekKey(now).split('-')[2]+7).getTime();
   const list=tab==='weekly'?q.weekly:q.daily;
