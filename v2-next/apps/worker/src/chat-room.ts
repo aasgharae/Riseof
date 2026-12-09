@@ -5,6 +5,9 @@ type ChatMessage = {
   senderId: string;
   senderName: string;
   body: string;
+  roomType?: "clan" | "direct";
+  recipientId?: string;
+  recipientName?: string;
   created_at: string;
   expiresAt: number;
 };
@@ -62,7 +65,9 @@ export class ChatRoom {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
             chat_id: chatId,
-            text: `گفتگوی رایز\n${message.senderName}:\n${message.body}\n\n${message.created_at}`
+            text: message.roomType === "direct"
+              ? `گفتگوی خصوصی رایز\nفرستنده: ${message.senderName}\nگیرنده: ${message.recipientName || "بازیکن"}\nپیام: ${message.body}\nزمان: ${message.created_at}`
+              : `گفتگوی قبیله‌ای رایز\nفرستنده: ${message.senderName}\nقبیله: ${message.recipientName || "نامشخص"}\nپیام: ${message.body}\nزمان: ${message.created_at}`
           })
         });
         const result = await response.json() as { ok?: boolean };
@@ -101,7 +106,7 @@ export class ChatRoom {
       const senderId = typeof body.senderId === "string" ? body.senderId : "";
       const senderName = typeof body.senderName === "string" ? body.senderName.trim().slice(0, 80) : "";
       const messageBody = typeof body.body === "string"
-        ? body.body.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim()
+        ? body.body.replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F\\u007F]/g, "").trim()
         : "";
       if (!senderId || !senderName || !messageBody || messageBody.length > MAX_MESSAGE_LENGTH) {
         return Response.json({ error: "invalid_message" }, { status: 400 });
@@ -116,11 +121,16 @@ export class ChatRoom {
       }
 
       const createdAt = new Date(now).toISOString();
+      const recipientId = typeof body.recipientId === "string" ? body.recipientId : undefined;
+      const recipientName = typeof body.recipientName === "string" ? body.recipientName.slice(0, 80) : undefined;
       const message: ChatMessage = {
         id: crypto.randomUUID(),
         senderId,
         senderName,
         body: messageBody,
+        roomType: body.roomType === "clan" ? "clan" : "direct",
+        ...(recipientId !== undefined ? { recipientId } : {}),
+        ...(recipientName !== undefined ? { recipientName } : {}),
         created_at: createdAt,
         expiresAt: now + RETENTION_MS
       };
