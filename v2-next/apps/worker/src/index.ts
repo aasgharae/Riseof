@@ -106,7 +106,8 @@ export default {
             to_regclass('public.map_spawn_cells') IS NOT NULL AS spawn_cells,
             to_regclass('public.pirate_clan_roster') IS NOT NULL AS pirate_roster,
             to_regprocedure('public.rollover_due_seasons(integer)') IS NOT NULL AS season_rollover,
-            to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot
+            to_regprocedure('public.snapshot_pirate_clan_roster(uuid)') IS NOT NULL AS roster_snapshot,
+            to_regprocedure('public.settle_pirate_event_rewards(integer)') IS NOT NULL AS pirate_rewards
         `;
         const schema = checks[0];
         if (!schema || Object.values(schema).some(value => value !== true)) {
