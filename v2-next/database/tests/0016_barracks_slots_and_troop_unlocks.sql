@@ -2,7 +2,7 @@
 DO $$
 DECLARE v_account uuid; v_membership uuid; v_result jsonb; v_count integer;
 BEGIN
- INSERT INTO accounts(telegram_id,first_name) VALUES('999999999983','Barracks CI') RETURNING id INTO v_account;
+ INSERT INTO accounts(telegram_id,first_name) VALUES((extract(epoch FROM clock_timestamp())*1000000)::bigint,'Barracks CI') RETURNING id INTO v_account;
  SELECT membership_id INTO v_membership FROM join_active_season(v_account,'main');
  SELECT count(*) INTO v_count FROM seasonal_buildings WHERE membership_id=v_membership AND building_code IN ('barracks_1','barracks_2','barracks_3') AND level=1;
  IF v_count<>3 THEN RAISE EXCEPTION 'new_player_did_not_receive_three_barracks'; END IF;
