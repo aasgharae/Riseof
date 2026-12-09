@@ -1,6 +1,6 @@
 DO $$
 DECLARE
-  v_now timestamptz:=clock_timestamp();
+  v_now timestamptz:=now();
   v_world uuid; v_season uuid; v_prefix text; v_account uuid;
   v_players integer; v_npcs integer; v_map_rows integer;
   v_started timestamptz; v_elapsed interval;
