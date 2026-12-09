@@ -45,16 +45,38 @@ async function actorFor(request: Request, env: Env): Promise<Actor | null> {
   if (!row || row.is_banned) return null;
   return { accountId: row.id, telegramId: row.telegram_id, firstName: row.first_name, username: row.username };
 }
+async function withAuthTimeout<T>(task: Promise<T>, step: string, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("auth_timeout_" + step)), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 async function checkRequiredChannel(token: string, userId: string, channelId: string): Promise<boolean> {
-  const response = await fetch("https://api.telegram.org/bot" + token + "/getChatMember", {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ chat_id: channelId, user_id: userId })
-  });
-  const result = await response.json() as { ok?: boolean; result?: { status?: string; is_member?: boolean } };
-  if (!response.ok || result.ok !== true || !result.result) throw new Error("channel_check_unavailable");
-  const status = result.result.status;
-  return status === "creator" || status === "administrator" || status === "member" ||
-    (status === "restricted" && result.result.is_member === true);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const response = await fetch("https://api.telegram.org/bot" + token + "/getChatMember", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: channelId, user_id: userId }),
+      signal: controller.signal
+    });
+    const result = await response.json() as { ok?: boolean; result?: { status?: string; is_member?: boolean } };
+    if (!response.ok || result.ok !== true || !result.result) throw new Error("channel_check_unavailable");
+    const status = result.result.status;
+    return status === "creator" || status === "administrator" || status === "member" ||
+      (status === "restricted" && result.result.is_member === true);
+  } catch {
+    throw new Error("channel_check_unavailable");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function notifyOwnerOfNewPlayer(token: string, ownerId: string, account: AccountRow): Promise<void> {
   if (!token || !ownerId) return;
@@ -150,20 +172,20 @@ export default {
         );
         if (env.REQUIRED_CHANNEL_ID?.trim()) {
           let isMember = false;
-          try { isMember = await checkRequiredChannel(env.BOT_TOKEN, telegram.id, env.REQUIRED_CHANNEL_ID.trim()); }
+          try { isMember = await withAuthTimeout(checkRequiredChannel(env.BOT_TOKEN, telegram.id, env.REQUIRED_CHANNEL_ID.trim()), "channel", 5000); }
           catch { return json({ error: "channel_check_unavailable", channelUrl: env.REQUIRED_CHANNEL_URL || null }, 503); }
           if (!isMember) return json({ error: "channel_membership_required", channelUrl: env.REQUIRED_CHANNEL_URL || null }, 403);
         }
         const sql = neon(env.DATABASE_URL);
-        const rows = await sql`INSERT INTO accounts(telegram_id,first_name,last_name,username,photo_url)
+        const rows = await withAuthTimeout(sql`INSERT INTO accounts(telegram_id,first_name,last_name,username,photo_url)
           VALUES(${telegram.id},${telegram.first_name},${telegram.last_name},${telegram.username},${telegram.photo_url})
           ON CONFLICT(telegram_id) DO UPDATE SET first_name=EXCLUDED.first_name,last_name=EXCLUDED.last_name,
           username=EXCLUDED.username,photo_url=EXCLUDED.photo_url,updated_at=now()
-          RETURNING id::text,telegram_id,first_name,last_name,username,photo_url,is_banned,(xmax = 0) AS is_new` as AccountRow[];
+          RETURNING id::text,telegram_id,first_name,last_name,username,photo_url,is_banned,(xmax = 0) AS is_new` as Promise<AccountRow[]>, "database", 5500);
         const account = rows[0];
         if (!account) return json({ error: "account_upsert_failed" }, 500);
         if (account.is_banned) return json({ error: "account_banned" }, 403);
-        const streakRows = await sql`SELECT claim_daily_streak(${account.id}::uuid) AS streak`;
+        const streakRows = await withAuthTimeout(sql`SELECT claim_daily_streak(${account.id}::uuid) AS streak`, "streak", 4000);
         const streak = streakRows[0]?.streak ?? null;
         const token = await createSession({ sub: account.id, tg: account.telegram_id }, env.SESSION_SECRET);
         if (account.is_new) ctx.waitUntil(notifyOwnerOfNewPlayer(env.BOT_TOKEN, String(env.OWNER_TELEGRAM_ID || ""), account));
@@ -180,7 +202,8 @@ export default {
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : "telegram_auth_failed";
-        const status = message === "bot_token_not_configured" || message === "session_secret_too_short" || message === "channel_check_unavailable" ? 503 : 401;
+        const status = message === "bot_token_not_configured" || message === "session_secret_too_short" ||
+          message === "channel_check_unavailable" || message.startsWith("auth_timeout_") ? 503 : 401;
         return json({ error: message }, status);
       }
     }
