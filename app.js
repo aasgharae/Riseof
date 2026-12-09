@@ -1278,7 +1278,7 @@ if(cur==='detail'||cur==='campSetup'){
   if(isSetup){
     const d=Math.hypot(campDraft.x-S.homePos.x,campDraft.y-S.homePos.y);
     h+='<div class="card hero"><div class="bhead">'+(campDraftMode==='camp'?'⛺ <b>برپایی کمپ</b>':'🚩 <b>جابه‌جایی لشکر</b>')+'<span class="lvl">'+(campDraftMode==='camp'?S.camps.filter(k=>!k.field).length+'/'+maxCamps(S):'استقرار میدانی')+'</span></div>'
-      +'<div class="q">📍 '+Math.round(campDraft.x)+' ، '+Math.round(campDraft.y)+' • فاصله '+Math.round(d)+' • ⏱ '+Math.ceil(d/legSpeed(selCmd))+'ث • ⚡'+energyCost(S,selCmd)+' انرژی</div>'
+      +'<div class="q">📍 '+Math.round(campDraft.x)+' ، '+Math.round(campDraft.y)+' • فاصله '+Math.round(d)+' • ⏱ حدود '+formatDuration(Math.max(20,Math.ceil(d*2)))+' حرکت سروری</div>'
       +'<div class="q">'+(campDraftMode==='camp'?'نیروها در این نقطه کمپ می‌سازند و قابلیت کمین و حمله‌ی غافلگیرانه خواهند داشت.':'نیروها تا نقطه‌ی انتخابی حرکت می‌کنند و آنجا موضع می‌گیرند؛ بدون مزایای کمین کمپ.')+'</div></div>';
   }else if(isBoss){
     const ev=ONLINE?.pirateEvent||S.pirateEvent||{},event=ev.event||{},score=ev.myScore||{},board=ev.leaderboards?.players||[],clans=ev.leaderboards?.clans||[],winners=ev.winners||[],raids=ev.myRaids||[];
@@ -1773,7 +1773,7 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null,fx=cmdFx(S,cmd),cap=armyCap(S,expeditionCap(S),cmd),en='⚡ '+energyCost(S,cmd)+' از '+S.energy.v+' انرژی';
   if(!cnt){el.innerHTML='<div class="q">سربازی انتخاب نشده — از ردیف‌های بالا تعداد را وارد کن • '+en+'</div>';return;}
   const head=(txt,col)=>'<div class="trow"><b>👥 '+fmt(cnt)+'/'+fmt(cap)+'</b><span class="tpow" style="color:'+col+'">'+txt+'</span></div>';
-  if(isSetup){el.innerHTML=head('⚔ '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')+'<div class="q">'+(cmd?CMD[cmd].icon+' '+CMD[cmd].name:'⚠️ فرمانده انتخاب نشده (برای کمپ لازم است)')+' • '+en+'</div>';return;}
+  if(isSetup){el.innerHTML=head('⚔ '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')+'<div class="q">'+(cmd?CMD[cmd].icon+' '+CMD[cmd].name:'⚠️ فرمانده انتخاب نشده (برای کمپ لازم است)')+' • زمان و استقرار توسط سرور ثبت می‌شود.</div>';return;}
   if(isBoss){
     el.innerHTML=head('⚔ قدرت اعزامی '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')
      +'<div class="q">🚢 ناوگان دزدان نیروی نامحدود دارد؛ امتیاز، تلفات و نتیجه پس از رسیدن لشکر فقط در سرور محاسبه می‌شود. • '+en+'</div>';return;}
