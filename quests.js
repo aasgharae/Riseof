@@ -155,7 +155,7 @@ export function questsHTML(S,tab,fmt,now=Date.now(),online=false){
       const rw={gold:ACH_GOLD[Math.min(t,ACH_GOLD.length-1)],food:700*(t+1),iron:250*(t+1)};
       return '<div class="achievement-card"><div class="ach-head"><span class="ach-icon">'+a.ic+'</span><b>'+a.name+'</b><span class="ach-cat">'+(a.cat||'افتخار')+'</span><span class="lvl">مرحله '+Math.min(t+1,a.goals.length)+'/'+a.goals.length+'</span></div>'
        +(max?'<div class="q">🏅 همه مراحل کامل شد</div>':'<div class="q">'+a.t(fmt(goal))+' — '+fmt(cur)+'/'+fmt(goal)+'</div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="q">🎁 '+rwStr(rw,fmt)
-        +(cur>=goal?' <button class="btn sm gold" onclick="claimA(\''+a.id+'\')">🎁 دریافت</button>':'')+'</div>')+'</div>';}).join('');}
+        +(cur>=goal?' <button class="btn sm gold" onclick="claimA(\''+a.id+'\','+t+')">🎁 دریافت</button>':'')+'</div>')+'</div>';}).join('');}
   const d=new Date(now);const midnight=q.serverAuthoritative?Date.UTC(...String(q.day).split('-').map((v,i)=>Number(v)-(i===1?1:0)))+86400000:new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
   const wk=q.serverAuthoritative?Date.UTC(...String(q.week).split('-').map((v,i)=>Number(v)-(i===1?1:0)))+7*86400000:new Date(weekKey(now).split('-')[0],weekKey(now).split('-')[1]-1,+weekKey(now).split('-')[2]+7).getTime();
   const list=tab==='weekly'?q.weekly:q.daily;
