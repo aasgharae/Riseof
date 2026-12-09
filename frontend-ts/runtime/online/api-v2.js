@@ -20,7 +20,7 @@ export function createRiseV2Api(baseUrl) {
       });
     } catch (error) {
       if (error?.name === "AbortError") {
-        throw new Error("پاسخ سرور در مهلت ۲۰ ثانیه نرسید (" + path + "). اتصال اینترنت یا API نسخهٔ پیش‌نمایش را بررسی کن.");
+        throw new Error("پاسخ سرور در مهلت ۲۰ ثانیه نرسید (" + path + "). اتصال اینترنت یا سرویس بازی را بررسی کن.");
       }
       throw new Error("ارتباط با سرور برقرار نشد (" + path + "): " + (error?.message || "خطای شبکه"));
     } finally {
