@@ -478,7 +478,7 @@ export default {
           return json(rows[0]?.result || { ok: true });
         } catch (error) {
           const message = error instanceof Error ? error.message : "quest_claim_failed";
-          return json({ error: message }, message === "quest_not_complete" ? 409 : 400);
+          return json({ error: message }, message.includes("quest_not_complete") ? 409 : 400);
         }
       }
 
@@ -498,7 +498,7 @@ export default {
           return json(rows[0]?.result || { ok: true });
         } catch (error) {
           const message = error instanceof Error ? error.message : "achievement_claim_failed";
-          return json({ error: message }, message === "achievement_not_complete" ? 409 : 400);
+          return json({ error: message }, message.includes("achievement_not_complete") ? 409 : 400);
         }
       }
 
