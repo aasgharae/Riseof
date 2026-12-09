@@ -159,6 +159,7 @@ export function createRiseV2Api(baseUrl) {
         }))
       };
     },
+    claimQuest: (period, slot) => post("/api/v2/game/quests/claim", { period, slot }),
     claimAchievement: achievementId => post("/api/v2/game/achievements/claim", { achievementId }),
     seasonAchievements: () => Promise.resolve({ achievements: [], available: false }),
     logout() { sessionStorage.removeItem(TOKEN_KEY); }
