@@ -1093,6 +1093,18 @@ export default {
             WHERE st.membership_id=sm.id AND st.quantity>st.wounded),'{}'::jsonb) AS troops,
           COALESCE((SELECT sum((st.quantity-st.wounded)*tc.attack) FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
             WHERE st.membership_id=sm.id),0) AS power,
+          COALESCE((SELECT sum(e.value::bigint)
+            FROM battle_reports br
+            CROSS JOIN LATERAL jsonb_each_text(
+              CASE
+                WHEN br.attacker_membership_id=sm.id AND br.outcome='attacker_win'
+                  THEN COALESCE(br.report->'defenderDead','{}'::jsonb)
+                WHEN br.defender_membership_id=sm.id AND br.outcome='defender_win'
+                  THEN COALESCE(br.report->'attackerDead','{}'::jsonb)
+                ELSE '{}'::jsonb
+              END
+            ) e
+            WHERE br.attacker_membership_id=sm.id OR br.defender_membership_id=sm.id),0) AS kills,
           COALESCE((SELECT jsonb_agg(jsonb_build_object(
             'id',CASE sb.building_code WHEN 'barracks_1' THEN 'bar-1' WHEN 'barracks_2' THEN 'bar-2' WHEN 'barracks_3' THEN 'bar-3' ELSE sb.building_code||'-1' END,
             'type',CASE WHEN sb.building_code IN ('barracks_1','barracks_2','barracks_3') THEN 'barracks' ELSE sb.building_code END,
@@ -1127,7 +1139,7 @@ export default {
             state: {
               homePos: { x: Number(row.x), y: Number(row.y) },
               troops: row.troops || {}, buildings: row.buildings || [], profile: row.profile || {},
-              leaderboard: { troops: row.troops || {}, power: Number(row.power || 0), kills: 0 }
+              leaderboard: { troops: row.troops || {}, power: Number(row.power || 0), kills: Number(row.kills || 0) }
             }
           })),
           npcSettlements: npcs.map(row => ({
