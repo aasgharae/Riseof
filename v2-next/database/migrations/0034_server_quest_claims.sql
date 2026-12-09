@@ -98,7 +98,7 @@ $$;
 CREATE OR REPLACE FUNCTION get_seasonal_quests(p_membership uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
   v_day date:=current_date;
   v_week date:=current_date-((extract(dow FROM current_date)::integer+1)%7);
