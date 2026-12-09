@@ -1093,7 +1093,8 @@ export default {
         await sql`SELECT ensure_seasonal_map_sites(${membership.seasonId}::uuid)`;
         const campRows = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at
           FROM seasonal_field_camps WHERE membership_id=${membership.membershipId}::uuid ORDER BY created_at`;
-        const siteRows = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies
+        const siteRows = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies,
+          COALESCE((SELECT sum(e.value::bigint*tc.attack) FROM jsonb_each_text(seasonal_map_sites.garrison) e JOIN troop_catalog tc ON tc.code=e.key),0) AS power
           FROM seasonal_map_sites WHERE season_id=${membership.seasonId}::uuid ORDER BY site_no`;
         const state = {
           ...savedState,
@@ -1128,7 +1129,7 @@ export default {
           wounded,
           healing,
           camps: campRows.map(row => ({ id: String(row.id), x: Number(row.x), y: Number(row.y), field: row.camp_kind === 'field', army: row.troop_manifest || {}, cmd: row.commander_code || null, returningAt: row.returning_at || null })),
-          sites: siteRows.map(row => ({ id: String(row.id), kind: String(row.kind), name: String(row.name), x: Number(row.x), y: Number(row.y), level: Number(row.level), garrison: row.garrison || {}, loot: row.loot || {}, cd: row.cooldown_until ? new Date(row.cooldown_until).getTime() : 0, loots: Number(row.loots || 0), spies: Number(row.spies || 0), serverManaged: true })),
+          sites: siteRows.map(row => ({ id: String(row.id), kind: String(row.kind), name: String(row.name), x: Number(row.x), y: Number(row.y), level: Number(row.level), power: Number(row.power || 0), wall: 0, garrison: row.garrison || {}, loot: row.loot || {}, cd: row.cooldown_until ? new Date(row.cooldown_until).getTime() : 0, loots: Number(row.loots || 0), spies: Number(row.spies || 0), serverManaged: true })),
           stats: authoritativeStats,
           quests: authoritativeQuests,
           kills: Math.max(0,Number(authoritativeStats.kills)||0),
