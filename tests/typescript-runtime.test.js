@@ -11,5 +11,5 @@ test("TypeScript hospital runtime respects capacity and keeps treatment costs",(
  const state={buildings:[{type:"hospital",level:1}],wounded:{},healing:[{count:10}]};
  assert.equal(hospitalRoom(state),265);const result=addWounded(state,{swordsman:1000});
  assert.equal(result.wounded,265);assert.equal(result.dead,735);assert.equal(state.wounded.swordsman,265);
- assert.deepEqual(healCost("swordsman",10),{food:210,iron:70});assert.ok(healTime("swordsman",10,1)>0);
+ assert.deepEqual(healCost("swordsman",10),{food:70,wood:18,iron:18});assert.ok(healTime("swordsman",10,1)>0);
 });
