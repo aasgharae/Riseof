@@ -917,6 +917,7 @@ export default {
         const membershipId = String(joined[0]?.membership_id || "");
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         await sql`SELECT settle_due_marches(100)`;
+        await sql`SELECT settle_due_field_camp_returns(100)`;
         const rows = await sql`SELECT m.id::text,m.status,
           m.target_membership_id::text AS target_player_id,m.target_npc_id::text,
           m.owner_membership_id::text AS attacker_player_id,
@@ -1004,6 +1005,7 @@ export default {
         if (!membershipId) return json({ error: "active_membership_required" }, 409);
         const membership = { membershipId, gold: Number(joinedRow?.gold_balance ?? 0), seasonId: String(joinedRow?.season_id || "") };
         await sql`SELECT * FROM settle_member_resources(${membership.membershipId}::uuid)`;
+        await sql`SELECT settle_due_field_camp_returns(100)`;
         await sql`SELECT settle_due_queues(${membership.membershipId}::uuid,100)`;
         const members = await sql`SELECT sm.id::text AS player_id,sm.display_name,sm.x,sm.y,sm.joined_at,
           s.id::text AS season_id,s.season_number,s.starts_at,s.ends_at
@@ -1091,7 +1093,7 @@ export default {
         const profile = isRecord(savedState.profile) ? savedState.profile : {};
         const cosmetics = profileRows[0] || {};
         await sql`SELECT ensure_seasonal_map_sites(${membership.seasonId}::uuid)`;
-        const campRows = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at
+        const campRows = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at,status,arrives_at
           FROM seasonal_field_camps WHERE membership_id=${membership.membershipId}::uuid ORDER BY created_at`;
         const siteRows = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies,
           COALESCE((SELECT sum(e.value::bigint*tc.attack) FROM jsonb_each_text(seasonal_map_sites.garrison) e JOIN troop_catalog tc ON tc.code=e.key),0) AS power
@@ -1128,7 +1130,7 @@ export default {
           upgrades,
           wounded,
           healing,
-          camps: campRows.map(row => ({ id: String(row.id), x: Number(row.x), y: Number(row.y), field: row.camp_kind === 'field', army: row.troop_manifest || {}, cmd: row.commander_code || null, returningAt: row.returning_at || null })),
+          camps: campRows.map(row => ({ id: String(row.id), x: Number(row.x), y: Number(row.y), field: row.camp_kind === 'field', army: row.troop_manifest || {}, cmd: row.commander_code || null, status: String(row.status || 'active'), arrivesAt: row.arrives_at || null, returningAt: row.returning_at || null })),
           sites: siteRows.map(row => ({ id: String(row.id), kind: String(row.kind), name: String(row.name), x: Number(row.x), y: Number(row.y), level: Number(row.level), power: Number(row.power || 0), wall: 0, garrison: row.garrison || {}, loot: row.loot || {}, cd: row.cooldown_until ? new Date(row.cooldown_until).getTime() : 0, loots: Number(row.loots || 0), spies: Number(row.spies || 0), serverManaged: true })),
           stats: authoritativeStats,
           quests: authoritativeQuests,
@@ -1201,6 +1203,7 @@ export default {
 
       if (request.method === "GET" && url.pathname === "/api/v2/game/map") {
         await sql`SELECT settle_due_marches(100)`;
+        await sql`SELECT settle_due_field_camp_returns(100)`;
         const joined = await sql`SELECT * FROM join_active_season(${actor.accountId}::uuid,${world})`;
         const joinedRow = joined[0];
         const membershipId = String(joinedRow?.membership_id || "");
@@ -1239,7 +1242,7 @@ export default {
           WHERE sm.season_id=${membership.seasonId}::uuid AND sm.is_npc=false
           ORDER BY sm.joined_at,sm.id LIMIT 500`;
         await sql`SELECT ensure_seasonal_map_sites(${membership.seasonId}::uuid)`;
-        const fieldCamps = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at
+        const fieldCamps = await sql`SELECT id::text,x,y,camp_kind,troop_manifest,commander_code,returning_at,status,arrives_at
           FROM seasonal_field_camps WHERE membership_id=${membership.membershipId}::uuid ORDER BY created_at`;
         const mapSites = await sql`SELECT id::text,kind,name,x,y,level,garrison,loot,cooldown_until,loots,spies
           FROM seasonal_map_sites WHERE season_id=${membership.seasonId}::uuid ORDER BY site_no`;
@@ -1273,7 +1276,7 @@ export default {
             x: Number(row.x), y: Number(row.y), level: Number(row.level), garrison: row.garrison
           })),
           pirateInvasion,
-          camps: fieldCamps.map(row => ({ id: String(row.id), x: Number(row.x), y: Number(row.y), field: row.camp_kind === 'field', army: row.troop_manifest || {}, cmd: row.commander_code || null, returningAt: row.returning_at || null })),
+          camps: fieldCamps.map(row => ({ id: String(row.id), x: Number(row.x), y: Number(row.y), field: row.camp_kind === 'field', army: row.troop_manifest || {}, cmd: row.commander_code || null, status: String(row.status || 'active'), arrivesAt: row.arrives_at || null, returningAt: row.returning_at || null })),
           sites: mapSites.map(row => ({ id: String(row.id), kind: String(row.kind), name: String(row.name), x: Number(row.x), y: Number(row.y), level: Number(row.level), garrison: row.garrison || {}, loot: row.loot || {}, cd: row.cooldown_until ? new Date(row.cooldown_until).getTime() : 0, loots: Number(row.loots || 0), spies: Number(row.spies || 0), serverManaged: true }))
         });
       }
