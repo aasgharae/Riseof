@@ -130,7 +130,6 @@ export function classCounterMultiplier(own: Army, enemy: Army): number {
 }
 
 function modifiedArmyPower(army: Army, mods: BattleModifiers, enemy: Army, stat: "attack" | "defense"): number {
-  const shares = classWeights(army);
   const enemyShares = classWeights(enemy);
   let total = 0;
   for (const [kind, raw] of Object.entries(army)) {
