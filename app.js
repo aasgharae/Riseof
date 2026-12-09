@@ -1349,6 +1349,7 @@ if(cur==='cmd'){
   h+='<div class="q"><b>'+(c.tokens>0?'یکی را انتخاب کن — بازگشت ندارد':'فرماندهان قابل انتخاب')+'</b></div>'+COMMANDERS.filter(x=>!c.unlocked.includes(x.id)).map(x=>card(x,false)).join('');
   B.innerHTML=h;}
 if(cur==='boss'){
+  if(!ONLINE?.api){B.innerHTML='<div class="card hero"><div class="bhead">🚢 <b>تهاجم دزدان دریایی</b></div><div class="q">این رویداد، شمارش معکوس، نبردها و پاداش‌ها کاملاً سروری هستند و برای نمایش وضعیت واقعی باید به نسخه آنلاین متصل شوی.</div></div>';return;}
   const ev=ONLINE?.pirateEvent||S.pirateEvent||{},event=ev.event||{},score=ev.myScore||{},board=ev.leaderboards?.players||[],clans=ev.leaderboards?.clans||[],winners=ev.winners||[],raids=ev.myRaids||[];
   const now=Date.now(),arrival=event.arrivesAt?new Date(event.arrivesAt).getTime():0,retreat=event.retreatsAt?new Date(event.retreatsAt).getTime():0;
   const phase=event.phase||'upcoming',remaining=phase==='active'?retreat-now:arrival-now;
