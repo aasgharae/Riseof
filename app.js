@@ -469,6 +469,7 @@ window.launch=async(targetId)=>{
   if(tr.isRealPlayer&&detailCamp)return toast('در نسخه آزمایشی، حمله به بازیکن فقط از قلعه اصلی انجام می‌شود.');
   if(isBoss&&ONLINE?.pirateEvent?.event?.phase!=='active')return toast('ناوگان هنوز به جبهه ساحلی نرسیده یا رویداد پایان یافته است.');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
+  if(tr.kind&&ONLINE?.api)return toast('غارت گنج و غار هنوز به ذخیره‌سازی سروری متصل نشده؛ برای جلوگیری از پاداش ناپایدار، در حساب آنلاین موقتاً بسته است.');
   if(allied(S,targetId))return toast('🏳 حمله به هم‌سندیکایی ممنوع است');
   if(tr.serverManaged&&tr.ownerPlayerId===ONLINE?.player?.id)return toast('این قبیله همین حالا در اختیار توست؛ نمی‌توانی به خودت حمله کنی');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
@@ -563,10 +564,12 @@ window.launch=async(targetId)=>{
   selTroops={};save(S);updTop();openSheet('attack');toast('🚩 به سمت '+tr.name+' — '+formatDuration(travel)+' • ⚡-'+cost);};
 // برپایی کمپ: لشکر + فرمانده ارشد به یک نقطه‌ی خالی می‌روند و همان‌جا می‌مانند
 window.startCamp=()=>{
+  if(ONLINE?.api)return toast('کمپ‌گذاری آنلاین هنوز به مسیر سروری متصل نشده و موقتاً غیرفعال است.');
   if(S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر '+maxCamps(S)+' کمپ (با سطح لشکر بیشتر می‌شود)');
   $('sheet').hidden=true;R.campMode=false;R.setView('world');setViewUI('world');toast('خانه‌ی خالی نقشه را لمس کن و «کمپ کردن» را انتخاب کن');};
 window.cancelCamp=()=>{R.campMode=false;$('modeBar').hidden=true;};
 window.deployCamp=()=>{
+  if(ONLINE?.api)return toast('کمپ‌گذاری و جابه‌جایی میدانی آنلاین هنوز سروری نشده و موقتاً غیرفعال است.');
   if(!campDraft)return;const err=campSpotError(S,R.terr,campDraft.x,campDraft.y);if(err)return toast(err);
   if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر کمپ پر است');
   if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
@@ -581,7 +584,7 @@ window.deployCamp=()=>{
   bump(S,'marches');addLog(S,'info',campDraftMode==='camp'?'⛺ لشکر برای برپایی کمپ حرکت کرد':'🚩 لشکر برای جابه‌جایی به نقطه‌ی انتخابی حرکت کرد');const mode=campDraftMode;campDraft=null;selTroops={};save(S);updTop();openSheet('attack');toast((mode==='camp'?'⛺ در راه برپایی کمپ':'🚩 لشکر در حال جابه‌جایی')+' — ⚡-'+cost);};
 window.useCamp=(id)=>{detailCamp=id;openSheet('attack');};
 window.homeMode=()=>{detailCamp=null;openSheet('attack');};
-window.recallCamp=(id)=>{const k=S.camps.find(x=>x.id===id);if(!k)return;
+window.recallCamp=(id)=>{if(ONLINE?.api)return toast('بازگرداندن کمپ آنلاین هنوز سروری نشده و موقتاً غیرفعال است.');const k=S.camps.find(x=>x.id===id);
   S.camps=S.camps.filter(x=>x!==k);
   if(armyCount(k.army)>0){const path=findPath(R.terr,{x:k.x,y:k.y},{x:S.homePos.x,y:S.homePos.y});if(path.ok){const d=path.cost/(!k.field?campSpeed(S,k.cmd):marchSpeed()*(1+(cmdFx(S,k.cmd).speed||0)));
     S.marches.push({army:k.army,target:null,returning:true,cmd:k.cmd,tx:S.homePos.x,ty:S.homePos.y,hx:k.x,hy:k.y,route:path.points,travelLeft:d,travelTotal:d});}else addLog(S,'lose','⛔ مسیر بازگشت کمپ پیدا نشد');}
@@ -738,7 +741,7 @@ window.beginCellMove=async()=>{if(!mapCellDraft)return;const{x,y}=mapCellDraft,e
   if(!confirm('قلعه اصلی‌ات به این نقطه منتقل شود؟ این جابه‌جایی فوری است و ساختمان‌ها، منابع و نیروها حفظ می‌شوند.'))return;
   try{await ONLINE.api.setCastlePosition(x,y);S.homePos={x,y};R.setState(S);R.centerOn(x,y);save(S);$('sheet').hidden=true;mapCellDraft=null;toast('🏰 قلعه با موفقیت به مختصات جدید منتقل شد');await refreshOnlineMap();}
   catch(error){const code=error?.message||'';const message=code==='castle_location_occupied'?'این نقطه توسط قلعه دیگری اشغال شده است':code==='invalid_castle_position'?'مختصات مقصد معتبر نیست':'انتقال قلعه انجام نشد: '+(code||'خطای سرور');toast(message);}};
-window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
+window.beginCellCamp=()=>{if(ONLINE?.api)return toast('کمپ‌گذاری آنلاین هنوز سروری نشده و موقتاً غیرفعال است.');if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
