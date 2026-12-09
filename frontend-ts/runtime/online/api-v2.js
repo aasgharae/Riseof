@@ -86,12 +86,26 @@ export function createRiseV2Api(baseUrl) {
     createClan: name => post("/api/v2/social/clans", { name }),
     clanAction: (clanId, action, payload = {}) =>
       post("/api/v2/social/clans/" + encodeURIComponent(clanId) + "/" + encodeURIComponent(action), payload),
+    createCamp: (x, y, troops, commanderCode, kind = "camp", world = "main") => post("/api/v2/game/camps?world=" + encodeURIComponent(world), {
+      world, x: Math.round(x), y: Math.round(y), troops, commanderCode, kind, requestId: crypto.randomUUID()
+    }),
+    recallCamp: (campId, world = "main") => post("/api/v2/game/camps/" + encodeURIComponent(campId) + "/recall?world=" + encodeURIComponent(world), { world }),
+    lootSite: (siteId, troops, world = "main") => post("/api/v2/game/sites/" + encodeURIComponent(siteId) + "/loot?world=" + encodeURIComponent(world), {
+      world, troops, requestId: crypto.randomUUID()
+    }),
     pirateEvent: (world = "main") => get("/api/v2/game/pirates?world=" + encodeURIComponent(world)),
     attackPirates: (troops, world = "main") => post("/api/v2/game/pirates/attack", {
       world, troops, requestId: crypto.randomUUID()
     }),
     marches: (world = "main") => get("/api/v2/game/marches?world=" + encodeURIComponent(world)),
     battleReports: (limit = 20, world = "main") => get("/api/v2/game/battle-reports?limit=" + encodeURIComponent(limit) + "&world=" + encodeURIComponent(world)),
+    createMarchFromCamp: async (campId, targetPlayerId, targetNpcId, troops, commanderCode = null, world = "main") => {
+      const result = await post("/api/v2/game/marches", {
+        world, sourceCampId: campId, targetPlayerId: targetPlayerId || null, targetNpcId: targetNpcId || null,
+        troops, commanderCode, requestId: crypto.randomUUID()
+      });
+      return { ok: true, march: { id: result.marchId, seconds_left: result.durationSeconds, status: result.status }, seconds: result.durationSeconds };
+    },
     createMarch: async (targetPlayerId, troops, _origin, _destination, commanderCode = null, world = "main") => {
       const result = await post("/api/v2/game/marches", { world, targetPlayerId, troops, commanderCode, requestId: crypto.randomUUID() });
       return { ok: true, march: { id: result.marchId, seconds_left: result.durationSeconds, status: result.status }, seconds: result.durationSeconds };
