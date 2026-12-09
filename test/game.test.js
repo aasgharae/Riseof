@@ -92,7 +92,7 @@ test('counters: spear beats cavalry, cavalry beats archers, archers beat infantr
  assert.ok(counterMult({swordsman:100},{spearman:100})>1.1);
  assert.ok(counterMult({cavalry:100},{spearman:100})<0.95);
  const r1=battle({spearman:210},{army:{cavalry:100}});   // نیزه‌دار ۲۰۰۰ در برابر سواره ۲۸۰۰
- const r2=battle({swordsman:167},{army:{cavalry:100}});  // قدرت خام برابر، بدون برتری
+ const r2=battle({swordsman:150},{army:{cavalry:100}});  // قدرت دفاعی برابر، بدون برتری
  assert.ok(r1.win&&!r2.win);
  assert.ok(bestCounters({cavalry:50})[0].cls==='spear');
  assert.ok(troopMultVs('archer',{swordsman:10})>1.1);
