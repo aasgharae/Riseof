@@ -746,7 +746,7 @@ let mapMenuTarget=null,mapMenuPath=null;
 let mapCellDraft=null;
 function renderMapCellMenu(){const B=$('sheetBody');if(!mapCellDraft){B.innerHTML='<div class="card">نقطه‌ای انتخاب نشده.</div>';return;}
  const c=mapCellDraft.cell;B.innerHTML='<div class="card hero"><div class="bhead">📍 <b>خانه‌ی خالی نقشه</b></div><div class="q">مختصات: '+c.col+' ، '+c.row+' • شناسه: #'+c.id+'</div></div>'
- +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🏰<br>انتقال قلعه به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button></div>'
+ +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🏰<br>انتقال قلعه به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button><button class="map-action" onclick="beginCellField()">🚩<br>استقرار موضع میدانی</button></div>'
  +'<div class="q">انتقال قلعه، فوری و مستقل از اعزام لشکر است؛ کمپ‌کردن همچنان یک عملیات جداگانه است.</div>'; }
 function castleSpotError(x,y){
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<3||y<3||x>WORLD_W-3||y>WORLD_H-3)return'این نقطه خارج از محدوده امن نقشه است';
@@ -765,6 +765,7 @@ window.beginCellMove=async()=>{if(!mapCellDraft)return;const{x,y}=mapCellDraft,e
   try{await ONLINE.api.setCastlePosition(x,y);S.homePos={x,y};R.setState(S);R.centerOn(x,y);save(S);$('sheet').hidden=true;mapCellDraft=null;toast('🏰 قلعه با موفقیت به مختصات جدید منتقل شد');await refreshOnlineMap();}
   catch(error){const code=error?.message||'';const message=code==='castle_location_occupied'?'این نقطه توسط قلعه دیگری اشغال شده است':code==='invalid_castle_position'?'مختصات مقصد معتبر نیست':'انتقال قلعه انجام نشد: '+(code||'خطای سرور');toast(message);}};
 window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
+window.beginCellField=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='move';selTroops={};detailCamp=null;openSheet('campSetup');};
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
@@ -1337,7 +1338,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<input type="number" min="0" max="'+S.troops[tid]+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
       +'<button class="btn sm ghost" onclick="selMax(\''+tid+'\')">MAX</button></div>';}).join('');
     h+='<div class="card"><div id="selTotals"></div>'
-      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'🚩 لشکرکشی آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
+      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🚢 حمله به ناوگان دزدان':t.isRealPlayer?'🚩 لشکرکشی آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
   B.innerHTML=h;updateDetailTotals();return;}
 if(cur==='cmd'){
   const c=ensureCmd(S),lv=S.buildings.find(b=>b.type==='keep')?.level||1,busy=busyCmds(S),nextTok=TOKEN_LEVELS.find(L=>!c.granted.includes(L));
