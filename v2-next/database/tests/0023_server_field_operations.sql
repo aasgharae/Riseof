@@ -3,7 +3,7 @@ DECLARE
   v_now timestamptz:=clock_timestamp();
   v_world uuid; v_season uuid; v_account uuid; v_member uuid;
   v_sites integer; v_site uuid; v_result jsonb; v_before bigint; v_after bigint;
-  v_camp uuid; v_stats jsonb; v_food bigint;
+  v_camp uuid; v_stats jsonb; v_food bigint; v_x integer; v_y integer;
 BEGIN
   INSERT INTO worlds(slug,name) VALUES('field-ops-ci-'||substr(gen_random_uuid()::text,1,8),'Field Ops CI') RETURNING id INTO v_world;
   INSERT INTO seasons(world_id,season_number,status,starts_at,ends_at)
@@ -21,8 +21,13 @@ BEGIN
   SELECT count(*)::integer INTO v_sites FROM seasonal_map_sites WHERE season_id=v_season;
   IF v_sites<>30 THEN RAISE EXCEPTION 'expected_30_persistent_sites_got_%',v_sites; END IF;
 
+  SELECT x,y INTO v_x,v_y FROM (
+    SELECT gx AS x,gy AS y FROM generate_series(20,780,20) gx CROSS JOIN generate_series(20,540,20) gy
+  ) p WHERE NOT EXISTS(SELECT 1 FROM seasonal_map_sites s WHERE s.season_id=v_season AND sqrt(power(s.x-p.x,2)+power(s.y-p.y,2))<8)
+    AND NOT EXISTS(SELECT 1 FROM season_memberships sm WHERE sm.season_id=v_season AND sqrt(power(sm.x-p.x,2)+power(sm.y-p.y,2))<8)
+  ORDER BY x,y LIMIT 1;
   SELECT quantity INTO v_before FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman';
-  v_result:=deploy_seasonal_field_camp(v_member,100,100,'{"swordsman":100}'::jsonb,NULL,'camp','field-ci-camp-0001');
+  v_result:=deploy_seasonal_field_camp(v_member,v_x,v_y,'{"swordsman":100}'::jsonb,NULL,'camp','field-ci-camp-0001');
   v_camp:=(v_result->>'campId')::uuid;
   SELECT quantity INTO v_after FROM seasonal_troops WHERE membership_id=v_member AND troop_code='swordsman';
   IF v_before-v_after<>100 THEN RAISE EXCEPTION 'camp_did_not_reserve_troops'; END IF;
