@@ -3,7 +3,7 @@ import{connectRiseOnlineV2}from'./frontend-ts/runtime/online/bootstrap-v2.js?v=u
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
 import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
-import{armyPower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
+import{armyPower,armyDefensePower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
 import{hospitalLevel,woundedCount,healingCount,addWounded,healCost,healTime}from'./hospital.js';
 import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid,TRIBE_ARCHETYPES,tribeTypeForId,tribeNameForId}from'./npc.js?v=five-iranian-tribes-20261202c';
 import{genSites,siteReady,lootSite,SITE_KINDS}from'./sites.js';
@@ -274,7 +274,7 @@ function updBadges(){
     const u=totalUnread(S)+unreadClan(S)+(S.log||[]).filter(l=>l.t>rd.rep).length+(S.sysMsgs||[]).filter(m=>m.t>rd.sys).length+(S.unreadOnlineBattleReports||[]).length;
     mb.hidden=!u;mb.textContent=u>9?'9+':u;}
   if(al){if(inc.length){const r=inc.reduce((a,b)=>a.left<b.left?a:b);al.hidden=false;
-    al.textContent='⚠️ حمله '+r.name+' — '+formatDuration(r.left)+' تا رسیدن • ⚔'+fmt(r.power)+' در برابر دفاع شما ⚔'+fmt(armyPower(S.troops));}else al.hidden=true;}}
+    al.textContent='⚠️ حمله '+r.name+' — '+formatDuration(r.left)+' تا رسیدن • ⚔'+fmt(r.power)+' در برابر دفاع شما ⚔'+fmt(armyDefensePower(S.troops));}else al.hidden=true;}}
 function updTop(){updBadges();
 if($('res-food')){$('res-food').innerHTML='<img src="assets/ui/food.svg" alt="">'+fmt(S.resources.food);$('res-wood').innerHTML='<img src="assets/ui/wood.svg" alt="">'+fmt(S.resources.wood);$('res-stone').innerHTML='<img src="assets/ui/stone.svg" alt="">'+fmt(S.resources.stone);$('res-iron').innerHTML='<img src="assets/ui/iron.svg" alt="">'+fmt(S.resources.iron);$('res-gold').innerHTML='<img src="assets/ui/gold.svg" alt="">'+fmt(S.resources.gold);
 const keepLv=S.buildings.find(b=>b.type==='keep')?.level||1;
@@ -1042,7 +1042,7 @@ function troopCard(tid,lvl){
   const t=Math.ceil(T.time*Math.pow(qty,0.7)/(1+lvl*0.22)*10),mx=maxAfford(tid),ok=canPay(cost);
   return '<div class="tcard'+(locked?' lock':'')+'"><div class="trow"><b>'+T.icon+' '+T.name+' <span class="chip">'+CLASS_INFO[cls].icon+' '+CLASS_INFO[cls].name+'</span></b><span class="tpow">👥 '+fmt(S.troops[tid]||0)+'</span></div>'
    +(locked?'<div class="q">🔒 نیاز به سربازخانه Lv'+T.unlock+'</div>'
-   :'<div class="q">⚔ قدرت '+T.power+' • ⏱ '+'زمان '+formatDuration(t)+' برای '+fmt(qty)+'</div>'
+   :'<div class="q">⚔ حمله '+T.power+' • 🛡 دفاع '+(T.defense??T.power)+' • ⏱ '+'زمان '+formatDuration(t)+' برای '+fmt(qty)+'</div>'
    +(cls==='spy'?'<div class="q">🕵️ غیرجنگی — برای جاسوسی از قلعه‌ها و گنج‌ها. جاسوس بیشتر یا قوی‌تر از جاسوس‌های دشمن = جاسوسی موفق</div>':'')
    +'<div class="q">'+(beats?'✅ قوی در برابر: '+beats:'')+(weak?' &nbsp; ⚠️ ضعیف در برابر: '+weak:'')+'</div>'
    +'<div class="q">'+costChips(cost)+'</div>'
