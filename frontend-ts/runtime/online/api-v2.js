@@ -145,7 +145,19 @@ export function createRiseV2Api(baseUrl) {
     bootstrapNpcSettlements: () => Promise.resolve({ ok: true, seededByServer: true }),
     seasonWinners: async (world = "main") => {
       const result = await get("/api/v2/game/pirates?world=" + encodeURIComponent(world));
-      return { winners: result.winners || [], available: true };
+      const winners = Array.isArray(result.winners) ? result.winners : [];
+      return {
+        available: true,
+        winners: winners.filter(w => w?.winner_kind === "player" && w?.player_id).map(w => ({
+          user_id: String(w.player_id),
+          display_name: String(w.display_name || "فرمانروا"),
+          season: Number(w.season) || 0,
+          rank: Number(w.rank) || 0,
+          score: Number(w.damage_score) || 0,
+          kills: Number(w.pirates_killed) || 0,
+          avatar_id: w.avatar_id || null
+        }))
+      };
     },
     seasonAchievements: () => Promise.resolve({ achievements: [], available: false }),
     logout() { sessionStorage.removeItem(TOKEN_KEY); }
