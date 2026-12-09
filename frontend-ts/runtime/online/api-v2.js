@@ -130,13 +130,13 @@ export function createRiseV2Api(baseUrl) {
       world, troopCode, quantity, requestId: crypto.randomUUID()
     }),
     cancelHealing: (queueIndex, world = "main") => post("/api/v2/game/commands/cancel-healing", {
-      world, queueIndex, barracksCode: barracksCode(_barracksId), requestId: crypto.randomUUID()
+      world, queueIndex, requestId: crypto.randomUUID()
     }),
     speedAll: (world = "main") => post("/api/v2/game/commands/speed", {
       world, queueKind: "building", requestId: crypto.randomUUID()
     }),
     cancelTraining: (_barracksId, queueIndex, world = "main") => post("/api/v2/game/commands/cancel-training", {
-      world, queueIndex, requestId: crypto.randomUUID()
+      world, queueIndex, barracksCode: barracksCode(_barracksId), requestId: crypto.randomUUID()
     }),
     buyResourcePack: (resource, amount, world = "main") => post("/api/v2/game/shop/resource-pack", {
       world, resource, amount, requestId: crypto.randomUUID()
