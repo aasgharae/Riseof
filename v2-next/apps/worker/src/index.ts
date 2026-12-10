@@ -273,6 +273,10 @@ export default {
       const commanders = commanderRows.length;
       const strongest = commanderRows[0];
       const camps = campRows[0] || {};
+      const trainingMinutes = training ? Math.ceil(Math.max(0,Number(training.completes_at_ms)-Date.now())/60000) : 0;
+      const campEtaMinutes = camps.next_at ? Math.ceil(Math.max(0,new Date(String(camps.next_at)).getTime()-Date.now())/60000) : null;
+      const upgradeCode = String((activeUpgrade?.payload as Record<string,unknown> | undefined)?.buildingCode || "ساختمان");
+      const upgradeName = ({ keep: "قلعه", wall: "دیوار قلعه", barracks_1: "سربازخانه ۱", barracks_2: "سربازخانه ۲", barracks_3: "سربازخانه ۳" } as Record<string,string>)[upgradeCode] || upgradeCode;
       const report = [
         "🏰 امپراتوری شما در RISE OF CLANS",
         "",
@@ -288,20 +292,21 @@ export default {
         "",
         "🏰 قلعه و ساختمان‌ها",
         "سطح قلعه: " + fa(keep),
-        ...(activeUpgrade ? ["🏗️ در حال ارتقا: " + String((activeUpgrade.payload as Record<string,unknown>)?.buildingCode || "ساختمان"), "⏳ زمان باقی‌مانده: " + fa(Math.ceil(Math.max(0,Number(activeUpgrade.completes_at_ms)-Date.now())/60000)) + " دقیقه"] : ["✅ ارتقای فعالی نداری"]),
+        ...(activeUpgrade ? ["🏗️ در حال ارتقا: " + upgradeName, "⏳ زمان باقی‌مانده: " + fa(Math.ceil(Math.max(0,Number(activeUpgrade.completes_at_ms)-Date.now())/60000)) + " دقیقه"] : ["✅ ارتقای فعالی نداری"]),
         "",
         "⚔️ ارتش",
         "🛡️ قدرت کل: " + fa(troops.power),
         "🗡️ تعداد نیروها: " + fa(troops.troops),
         "🤕 مجروحان: " + fa(troops.wounded),
-        ...(training ? ["🏋️ آموزش فعال: " + fa((training.payload as Record<string,unknown>)?.quantity) + " نیرو"] : []),
+        ...(training ? ["🏋️ آموزش فعال: " + fa((training.payload as Record<string,unknown>)?.quantity) + " نیرو | ⏳ " + fa(trainingMinutes) + " دقیقه"] : []),
         "",
         "👑 فرماندهان",
         "تعداد: " + fa(commanders),
         ...(strongest ? ["قوی‌ترین: " + String(strongest.commander_code) + " | سطح " + fa(strongest.level)] : []),
         "",
         "🚩 لشکرکشی‌ها",
-        "🐎 اردوگاه‌های فعال: " + fa(camps.active)
+        "🐎 اردوگاه‌های فعال: " + fa(camps.active),
+        ...(Number(camps.active)>0 && campEtaMinutes!==null ? ["⏳ نزدیک‌ترین حرکت/بازگشت: " + fa(campEtaMinutes) + " دقیقه"] : [])
       ].join("\\n");
       return json({ found: true, report });
     }
