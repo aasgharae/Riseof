@@ -43,6 +43,19 @@ describe("authoritative V2 battle engine", () => {
     expect(result.attackerSurvivors.swordsman).toBeGreaterThan(0);
   });
 
+  it("keeps spies completely outside attack and defense calculations", () => {
+    const withoutSpies = resolveClash({ swordsman: 100 }, { archer: 30 });
+    const withSpies = resolveClash({ swordsman: 100, spy: 70000 }, { archer: 30, spy: 65000 });
+    expect(withSpies.attackerPower).toBe(withoutSpies.attackerPower);
+    expect(withSpies.defenderPower).toBe(withoutSpies.defenderPower);
+    expect(withSpies.attackerCount).toBe(withoutSpies.attackerCount);
+    expect(withSpies.defenderCount).toBe(withoutSpies.defenderCount);
+    expect(withSpies.attackerSurvivors.spy).toBe(70000);
+    expect(withSpies.defenderSurvivors.spy).toBe(65000);
+    expect(withSpies.attackerLosses.spy).toBeUndefined();
+    expect(withSpies.defenderLosses.spy).toBeUndefined();
+  });
+
   it("applies wall and home defence modifiers", () => {
     const open = resolvePlayerBattle({ swordsman: 100 }, { swordsman: 30 });
     const fortified = resolvePlayerBattle({ swordsman: 100 }, { swordsman: 30 }, { wallLevel: 20, defenderMods: { home: 0.2 } });
