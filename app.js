@@ -1303,7 +1303,7 @@ if(cur==='detail'||cur==='campSetup'){
       h+='<div class="q" style="color:var(--dim)">🕵️ اطلاعات '+Math.floor((now-S.intel[t.id].t)/60000)+' دقیقه پیش — پس از ۱۰ دقیقه منقضی می‌شود</div>';}
     h+='</div>';
     if(t.isRealPlayer)h+='<div class="card">⚔️ لشکرکشی آزمایشی بازیکن‌به‌بازیکن فعال است. نیروها با زمان حرکت به مقصد می‌رسند؛ نتیجه و تلفات در سرور ثبت می‌شود. فعلاً غنیمت یا تصرف قلعه ندارد.</div>';
-    if(!t.isRealPlayer)h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
+    h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
       +'<div class="q">اگر جاسوس‌های دشمن بیشتر یا قوی‌تر باشند، جاسوسی لو می‌رود و جاسوس‌هایت کشته می‌شوند. هزینه: ⚡'+ENERGY.spy+'</div>'
       +'<div class="row"><input class="qin" type="number" min="1" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
   }
