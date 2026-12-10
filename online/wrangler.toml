@@ -3,6 +3,10 @@ main = "worker/index.js"
 compatibility_date = "2026-11-29"
 compatibility_flags = ["nodejs_compat"]
 
+[[services]]
+binding = "V2_REPORT"
+service = "rise-online-api-v2-prod"
+
 [vars]
 APP_ORIGIN = "https://aasgharae.github.io"
 TELEGRAM_WEBAPP_URL = "https://rise-v2-production-web.pages.dev/"
