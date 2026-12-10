@@ -1203,19 +1203,33 @@ async function telegramWebhook(request, env) {
           const reportData = await reportResponse.json();
           if (typeof reportData.report === "string") accountReport = reportData.report;
         } else {
-          let failure = { error: "http_error", stage: "unknown" };
+          let failure = { error: "http_error", stage: "preflight", body: "" };
+          const responseText = (await reportResponse.text()).slice(0, 900);
           try {
-            const failureBody = await reportResponse.json();
+            const failureBody = JSON.parse(responseText);
             failure = {
-              error: String(failureBody?.error || "http_error").slice(0, 60),
-              stage: String(failureBody?.stage || "preflight").slice(0, 60)
+              error: String(failureBody?.error || "http_error").slice(0, 80),
+              stage: String(failureBody?.stage || "preflight").slice(0, 80),
+              body: JSON.stringify(failureBody).slice(0, 500)
             };
-          } catch { /* Keep the safe HTTP fallback. */ }
-          console.error("v2_start_report_failed", { status: reportResponse.status, ...failure });
+          } catch {
+            failure.body = responseText.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").slice(0, 300);
+          }
+          const responseMeta = {
+            status: reportResponse.status,
+            contentType: reportResponse.headers.get("content-type") || "",
+            server: reportResponse.headers.get("server") || "",
+            cfRay: reportResponse.headers.get("cf-ray") || "",
+            ...failure
+          };
+          console.error("v2_start_report_failed", responseMeta);
           if (String(message.from?.id || "") === OWNER_TELEGRAM_ID) {
-            accountReport = "⚠️ گزارش امپراتوری اجرا نشد.\nHTTP: " + reportResponse.status +
-              "\nمرحله: " + failure.stage + "\nخطا: " + failure.error +
-              "\nاین پیام تشخیصی فقط برای مالک است.";
+            accountReport = "⚠️ گزارش امپراتوری اجرا نشد.\\nHTTP: " + reportResponse.status +
+              "\\nمرحله: " + failure.stage + "\\nخطا: " + failure.error +
+              "\\nپاسخ سرویس: " + (failure.body || "(خالی)") +
+              "\\nContent-Type: " + (responseMeta.contentType || "(ندارد)") +
+              "\\nCF-Ray: " + (responseMeta.cfRay || "(ندارد)") +
+              "\\nاین پیام تشخیصی فقط برای مالک است.";
           }
         }
       } catch (error) {
