@@ -612,14 +612,43 @@ window.recallCamp=async(id)=>{if(ONLINE?.api){try{const result=await ONLINE.api.
   if(armyCount(k.army)>0){const path=findPath(R.terr,{x:k.x,y:k.y},{x:S.homePos.x,y:S.homePos.y});if(path.ok){const d=path.cost/(!k.field?campSpeed(S,k.cmd):marchSpeed()*(1+(cmdFx(S,k.cmd).speed||0)));
     S.marches.push({army:k.army,target:null,returning:true,cmd:k.cmd,tx:S.homePos.x,ty:S.homePos.y,hx:k.x,hy:k.y,route:path.points,travelLeft:d,travelTotal:d});}else addLog(S,'lose','⛔ مسیر بازگشت کمپ پیدا نشد');}
   detailCamp=null;save(S);renderSheet();toast('⛺ کمپ جمع شد و لشکر برمی‌گردد');};
+function renderSpyReportCard(t){
+  if(!spyReport)return '';
+  const r=spyReport, intel=r.intel||null, rows=[];
+  const number=v=>fmt(Math.max(0,Number(v)||0));
+  rows.push(['🎯 هدف عملیات',safeHtml(r.targetName||t.name||'هدف')]);
+  rows.push(['🕵️ جاسوس اعزامی',number(r.sent)]);
+  rows.push(['⚰️ تلفات جاسوسی',number(r.lost)]);
+  rows.push(['⚔️ قدرت جاسوسان ما',number(r.mine)]);
+  rows.push(['🛡 قدرت جاسوسان دشمن',number(r.theirs)]);
+  rows.push(['📡 نتیجه',r.ok?'<b style="color:var(--green)">موفق — اطلاعات دریافت شد</b>':'<b style="color:var(--red)">لو رفت — عملیات ناموفق</b>']);
+  if(intel){
+    rows.push(['🏰 سطح قلعه',number(intel.level)]);
+    rows.push(['⚔️ قدرت رزمی مدافع',number(intel.power)]);
+    rows.push(['🧱 سطح دیوار',number(intel.wall)]);
+    rows.push(['🕵️ جاسوس دشمن',number(intel.spies)]);
+    const g=Object.entries(intel.garrison||{}).filter(([k,v])=>k!=='spy'&&Number(v)>0)
+      .map(([k,v])=>(TROOPS[k]?.icon||'•')+' '+safeHtml(TROOPS[k]?.name||k)+': '+number(v)).join(' • ');
+    rows.push(['🛡 پادگان رزمی',g||'اطلاعاتی ثبت نشده']);
+    const loot=Object.entries(intel.loot||{}).filter(([,v])=>Number(v)>0)
+      .map(([k,v])=>safeHtml(k)+': '+number(v)).join(' • ');
+    rows.push(['💰 منابع',loot||'اطلاعاتی ثبت نشده']);
+    rows.push(['⏳ اعتبار اطلاعات',r.intelExpiresAt?new Date(r.intelExpiresAt).toLocaleString():'۱۰ دقیقه از زمان عملیات']);
+  }
+  return '<div class="card"><div class="bhead"><b>📋 گزارش محرمانهٔ جاسوسی</b><span class="lvl">'+(r.ok?'موفق':'ناموفق')+'</span></div>'
+    +'<table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>'
+    +rows.map(([k,v])=>'<tr><th style="text-align:right;padding:8px 5px;border-bottom:1px solid var(--line);color:var(--dim);font-weight:600;width:42%">'+k+'</th><td style="text-align:right;padding:8px 5px;border-bottom:1px solid var(--line)">'+v+'</td></tr>').join('')
+    +'</tbody></table><div class="q" style="margin-top:8px">این گزارش فقط اطلاعات شناسایی‌شده را نشان می‌دهد؛ جاسوس‌ها در قدرت و تلفات نبرد عادی محاسبه نمی‌شوند.</div></div>';
+}
 // جاسوسی
-window.setSpyN=n=>{spyN=Math.max(1,parseInt(n)||1);};
+window.setSpyN=n=>{const have=Math.max(0,Number(S.troops.spy)||0);spyN=Math.max(1,Math.min(70000,have,parseInt(n)||1));};
 window.doSpy=async(id)=>{const t=getTarget(id);if(!t)return;
-  const have=S.troops.spy||0,n=Math.min(spyN,have);if(n<1)return toast('جاسوس نداری — در سربازخانه (فیلتر 🕵️ جاسوس) بساز');
+  const have=Math.max(0,Number(S.troops.spy)||0),n=Math.min(spyN,have,70000);if(n<1)return toast('جاسوس نداری — در سربازخانه (فیلتر 🕵️ جاسوس) بساز');
   if(ONLINE?.api?.scout){
     try{
       const targetId=t.isRealPlayer?(t.playerId||t.id):(t.serverId||t.id);
       const result=await ONLINE.api.scout(targetId,n,t.isRealPlayer?'player':'npc','main');
+      spyReport={...result,targetId:String(targetId),targetName:t.name,sent:n,intelExpiresAt:result.ok?Date.now()+((Number(result.energy)>=0)?600000:600000):null};
       const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
       if(remote){
         S=hydrateOnlinePlayerState(S,remote);
@@ -636,6 +665,7 @@ window.doSpy=async(id)=>{const t=getTarget(id);if(!t)return;
   }
   if(!spendEnergy(S,ENERGY.spy))return toast('⚡ انرژی کافی نیست');
   const r=runSpy(S,t,n,homeFx(S,'spy'),Math.random);S.troops.spy-=r.lost;
+  spyReport={...r,targetId:String(t.serverId||t.id),targetName:t.name,sent:n,intelExpiresAt:r.ok?Date.now()+(homeFx(S,'spy')>=0.9?1200000:600000):null};
   if(r.ok){addLog(S,'info','🕵️ جاسوسی از '+t.name+' موفق بود — اطلاعات تا ۱۰ دقیقه معتبر'+(r.lost?' ('+r.lost+' جاسوس از دست رفت)':''));toast('🕵️ جاسوسی موفق: اطلاعات '+t.name+' آشکار شد');}
   else{addLog(S,'lose','🕵️ جاسوسی از '+t.name+' لو رفت — جاسوس‌های دشمن قوی‌تر بودند ('+r.lost+' جاسوس کشته شد)');toast('🕵️ جاسوس‌هایت لو رفتند! جاسوس بیشتر یا قوی‌تر بفرست');}
   save(S);updTop();renderSheet();};
@@ -1059,7 +1089,7 @@ window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await 
   save(S);renderSheet();};
 
 // ================= UI =================
-let msgsTab='inbox',msgsPeer=null,cur='build',atkSort='near',searchQ='',boardTab='power',trainBar='bar-1',trainCls='all',trainQty=100,qTab='daily',selCmd=null,detailCamp=null,spyN=10,campDraft=null,campDraftMode='camp',profileTargetTribeId=null,profileTargetId=null;
+let msgsTab='inbox',msgsPeer=null,cur='build',atkSort='near',searchQ='',boardTab='power',trainBar='bar-1',trainCls='all',trainQty=100,qTab='daily',selCmd=null,detailCamp=null,spyN=10,spyReport=null,campDraft=null,campDraftMode='camp',profileTargetTribeId=null,profileTargetId=null;
 function costStr(c){return Object.entries(c).map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+' '+fmt(v)).join('  ');}
 function prodStr(t,l){const p=buildingProd(t,l);const e=Object.entries(p);if(!e.length)return'—';
   return e.map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+'+'+fmt(v*20)+'/د').join('  ');}
@@ -1307,6 +1337,7 @@ if(cur==='detail'||cur==='campSetup'){
       +'<div class="q">اگر جاسوس‌های دشمن بیشتر یا قوی‌تر باشند، جاسوسی لو می‌رود و جاسوس‌هایت کشته می‌شوند. هزینه: ⚡'+ENERGY.spy+'</div>'
       +'<div class="row"><input class="qin" type="number" min="1" max="'+Math.max(1,S.troops.spy||1)+'" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
   }
+  if(spyReport&&spyReport.targetId===String(t.serverId||t.playerId||t.id))h+=renderSpyReportCard(t);
   if(site&&!siteReady(t,now)){h+='<div class="card">💤 در حال بازسازی — '+Math.ceil((t.cd-now)/1000)+' ثانیه دیگر با نگهبانان قوی‌تر برمی‌گردد.</div>';B.innerHTML=h;return;}
   if(camp){
     const campState=camp.status==='deploying'?'در مسیر استقرار':camp.status==='returning'?'در مسیر بازگشت':'مستقر',campEta=camp.status==='deploying'?camp.arrivesAt:camp.status==='returning'?camp.returningAt:null;
