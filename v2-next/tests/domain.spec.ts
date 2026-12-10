@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cleanArmy } from "../packages/domain/src/battle.js";
 import {
   isQueueType,
   isResourceCode,
@@ -13,6 +14,11 @@ import {
 } from "../packages/domain/src/rules.js";
 
 describe("V2 rewrite foundation rules", () => {
+  it("allows a single troop type to fill the 70k expedition limit", () => {
+    expect(cleanArmy({ catapult: 70000 }, { maxPerType: 1000000, maxTotal: 70000 })).toEqual({ catapult: 70000 });
+    expect(() => cleanArmy({ catapult: 70001 }, { maxPerType: 1000000, maxTotal: 70000 })).toThrow("troop_totals_too_large");
+  });
+
   it("uses an exact 45-day season", () => {
     const start = new Date("2027-01-01T00:00:00.000Z");
     expect(isValidSeasonWindow(start, new Date(start.getTime() + SEASON_LENGTH_MS))).toBe(true);
