@@ -83,7 +83,7 @@ export function armyDefensePower(army: Army = {}): number {
     sum + TROOP_STATS[kind as TroopCode].defense * Math.max(0, Number(count) || 0), 0);
 }
 export function armyCount(army: Army = {}): number {
-  return Object.values(army).reduce((sum, count) => sum + Math.max(0, Number(count) || 0), 0);
+  return Object.entries(army).reduce((sum, [kind, count]) => sum + (kind === "spy" ? 0 : Math.max(0, Number(count) || 0)), 0);
 }
 export function lossesFor(army: Army, rate: number): Army {
   const out: Army = {};
