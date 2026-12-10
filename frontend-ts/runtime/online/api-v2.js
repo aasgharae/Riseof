@@ -29,7 +29,8 @@ export function createRiseV2Api(baseUrl) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = payload && typeof payload === "object" && "error" in payload
-        ? String(payload.error || "درخواست به سرور ناموفق بود.")
+        ? String(payload.error || "درخواست به سرور ناموفق بود.") +
+          (typeof payload.diagnostic === "string" ? " (" + payload.diagnostic + ")" : "")
         : "درخواست به سرور ناموفق بود.";
       const trace = payload && typeof payload === "object" && typeof payload.traceId === "string"
         ? " (شناسه پیگیری: " + payload.traceId + ")"
