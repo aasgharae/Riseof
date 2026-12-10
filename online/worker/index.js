@@ -1196,7 +1196,7 @@ async function telegramWebhook(request, env) {
       try {
         const reportResponse = await fetch("https://rise-online-api-v2-prod.aasgharae.workers.dev/internal/telegram/start-report", {
           method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer " + env.BOT_TOKEN },
+          headers: { "content-type": "application/json", "x-rise-start-report-secret": env.TELEGRAM_WEBHOOK_SECRET || "" },
           body: JSON.stringify({ telegramId: String(message.from.id) })
         });
         if (reportResponse.ok) {
