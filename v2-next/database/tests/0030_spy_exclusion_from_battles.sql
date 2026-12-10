@@ -16,6 +16,10 @@ BEGIN
   IF position('troop_code<>''spy''' IN v_settle)=0 THEN
     RAISE EXCEPTION 'defender_spies_not_filtered_from_garrison_and_power';
   END IF;
+  IF position('v_defender_spies:=COALESCE((v_defender->>''spy'')::bigint,0)' IN v_settle)=0
+     OR position('jsonb_build_object(''spy'',v_defender_spies)' IN v_settle)=0 THEN
+    RAISE EXCEPTION 'npc_defender_spies_would_be_lost';
+  END IF;
   IF position('attackerSpiesReturned' IN v_settle)=0 THEN
     RAISE EXCEPTION 'battle_report_does_not_separate_returned_spies';
   END IF;
