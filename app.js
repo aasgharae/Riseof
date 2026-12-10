@@ -648,7 +648,7 @@ window.doSpy=async(id)=>{const t=getTarget(id);if(!t)return;
     try{
       const targetId=t.isRealPlayer?(t.playerId||t.id):(t.serverId||t.id);
       const result=await ONLINE.api.scout(targetId,n,t.isRealPlayer?'player':'npc','main');
-      spyReport={...result,targetId:String(targetId),targetName:t.name,sent:n,intelExpiresAt:result.ok?Date.now()+((Number(result.energy)>=0)?600000:600000):null};
+      spyReport={...result,targetId:String(targetId),targetName:t.name,sent:n,intelExpiresAt:result.ok?Date.now()+(homeFx(S,'spy')>=0.9?1200000:600000):null};
       const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
       if(remote){
         S=hydrateOnlinePlayerState(S,remote);
