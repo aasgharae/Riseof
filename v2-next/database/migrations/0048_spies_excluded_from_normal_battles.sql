@@ -156,6 +156,7 @@ DECLARE
   v_defender_losses jsonb;
   v_defender_wounded jsonb;
   v_defender_dead jsonb;
+  v_defender_spies bigint:=0;
   v_report jsonb;
   v_report_id uuid;
   v_kind text;
@@ -227,6 +228,7 @@ BEGIN
     v_manifest:=COALESCE(m.troop_manifest,'{}'::jsonb)-'spy';
     v_defender:='{}'::jsonb;
     v_defender_sent:='{}'::jsonb;
+    v_defender_spies:=0;
     v_target_membership:=m.target_membership_id;
     v_target_npc:=m.target_npc_id;
 
@@ -259,6 +261,7 @@ BEGIN
       SELECT garrison INTO v_defender FROM npc_settlements
         WHERE id=v_target_npc AND season_id=m.season_id FOR UPDATE;
       IF v_defender IS NULL THEN v_defender:='{}'::jsonb; END IF;
+      v_defender_spies:=COALESCE((v_defender->>'spy')::bigint,0);
       v_defender:=v_defender-'spy';
       SELECT COALESCE(sum((e.value::numeric)*tc.defense),0) INTO v_defender_power
         FROM jsonb_each_text(v_defender) e JOIN troop_catalog tc ON tc.code=e.key;
@@ -331,6 +334,7 @@ BEGIN
     END LOOP;
 
     IF v_target_npc IS NOT NULL THEN
+      IF v_defender_spies>0 THEN v_defender:=v_defender||jsonb_build_object('spy',v_defender_spies); END IF;
       UPDATE npc_settlements SET garrison=v_defender,
         captured_by=CASE WHEN v_win THEN m.owner_membership_id ELSE captured_by END
         WHERE id=v_target_npc;
