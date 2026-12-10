@@ -44,7 +44,7 @@ royal:{name:'گارد سلطنتی',icon:'👑',cost:{food:90,wood:20,stone:20,i
 ram:{name:'دژکوب',icon:'🐏',cost:{wood:120,stone:40,iron:50},time:150,power:70,attack:70,defense:35,unlock:17},
 ballista:{name:'بالیستا',icon:'🎯',cost:{wood:100,stone:60,iron:70},time:180,power:90,attack:90,defense:30,unlock:20},
 catapult:{name:'منجنیق',icon:'💣',cost:{wood:180,stone:120,iron:90},time:220,power:100,attack:100,defense:25,unlock:24},
-spy:{name:'جاسوس',icon:'🕵️',cost:{food:25,wood:10,iron:5},time:30,power:0,attack:0,defense:0,unlock:4}};
+spy:{name:'جاسوس',icon:'🕵️',cost:{food:25,wood:10,iron:5},time:30,power:0,attack:55,defense:40,unlock:4}};
 
 // ---- کلاس نیروها و تقابل: پیاده > نیزه‌دار > سواره > کماندار > پیاده (چرخه) ----
 export const TROOP_CLASS={swordsman:'inf',axeman:'inf',guard:'inf',spearman:'spear',archer:'archer',
