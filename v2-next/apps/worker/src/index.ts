@@ -947,7 +947,7 @@ export default {
         const spies = Number(body.spies);
         const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if ((!targetPlayerId && !targetNpcId) || (targetPlayerId && targetNpcId) ||
-            !Number.isSafeInteger(spies) || spies < 1 || spies > 1000 ||
+            !Number.isSafeInteger(spies) || spies < 1 || spies > 70000 ||
             !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_scout_payload" }, 400);
         try {
           const rows = await sql`SELECT perform_seasonal_scout(
