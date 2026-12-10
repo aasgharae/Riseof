@@ -19,7 +19,7 @@ export function createCombatRules(config) {
         return power;
     }
     function armyCount(troops) { let count = 0; for (const id in troops)
-        count += troops[id] || 0; return count; }
+        if (id !== "spy") count += troops[id] || 0; return count; }
     function genGarrison(level, rng) {
         const maxUnlock = Math.max(1, Math.min(24, level + 2));
         const available = Object.keys(config.troops).filter(id => { const troop = config.troops[id]; return !!troop && troop.unlock <= maxUnlock && id !== "spy"; });
