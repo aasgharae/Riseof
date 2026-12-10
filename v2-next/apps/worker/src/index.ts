@@ -230,8 +230,8 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/internal/telegram/start-report") {
-      const supplied = request.headers.get("authorization") || "";
-      if (!env.BOT_TOKEN || supplied !== "Bearer " + env.BOT_TOKEN) return json({ error: "unauthorized" }, 401);
+      const supplied = request.headers.get("x-rise-start-report-secret") || "";
+      if (!env.START_REPORT_SECRET || supplied !== env.START_REPORT_SECRET) return json({ error: "unauthorized" }, 401);
       if (!env.DATABASE_URL) return json({ error: "database_not_configured" }, 503);
       let body: unknown;
       try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
