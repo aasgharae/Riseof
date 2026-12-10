@@ -1203,10 +1203,27 @@ async function telegramWebhook(request, env) {
           const reportData = await reportResponse.json();
           if (typeof reportData.report === "string") accountReport = reportData.report;
         } else {
-          console.error("v2_start_report_failed", { status: reportResponse.status });
+          let failure = { error: "http_error", stage: "unknown" };
+          try {
+            const failureBody = await reportResponse.json();
+            failure = {
+              error: String(failureBody?.error || "http_error").slice(0, 60),
+              stage: String(failureBody?.stage || "preflight").slice(0, 60)
+            };
+          } catch { /* Keep the safe HTTP fallback. */ }
+          console.error("v2_start_report_failed", { status: reportResponse.status, ...failure });
+          if (String(message.from?.id || "") === OWNER_TELEGRAM_ID) {
+            accountReport = "⚠️ گزارش امپراتوری اجرا نشد.\nHTTP: " + reportResponse.status +
+              "\nمرحله: " + failure.stage + "\nخطا: " + failure.error +
+              "\nاین پیام تشخیصی فقط برای مالک است.";
+          }
         }
       } catch (error) {
-        console.error("v2_start_report_network_error", error?.name || "unknown");
+        const errorName = String(error?.name || "unknown").slice(0, 60);
+        console.error("v2_start_report_network_error", errorName);
+        if (String(message.from?.id || "") === OWNER_TELEGRAM_ID) {
+          accountReport = "⚠️ ارتباط با سرویس گزارش برقرار نشد.\nخطا: " + errorName;
+        }
       }
       payload.text = accountReport || "🏰 به RISE OF CLANS خوش آمدی.\nبرای مشاهده امپراتوری و ورود به بازی، دکمه زیر را بزن.";
       payload.reply_markup = {
