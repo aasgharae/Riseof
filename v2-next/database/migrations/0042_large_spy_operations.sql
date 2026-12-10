@@ -104,8 +104,7 @@ BEGIN
         INTO v_loot FROM seasonal_resources WHERE membership_id=p_target_membership;
     ELSE
       SELECT COALESCE(sum((e.value::numeric)*tc.attack),0) INTO v_power
-        FROM jsonb_each_text(COALESCE(v_garrison,'{}'::jsonb)) e JOIN troop_catalog tc ON tc.code=e.key
-        WHERE e.key<>'spy';
+        FROM jsonb_each_text(COALESCE(v_garrison,'{}'::jsonb)) e JOIN troop_catalog tc ON tc.code=e.key;
       v_enemy_spies:=GREATEST(0,v_target_level*6);
       v_wall:=GREATEST(0,v_target_level-1);
     END IF;
