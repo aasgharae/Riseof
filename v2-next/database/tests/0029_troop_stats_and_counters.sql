@@ -20,8 +20,8 @@ BEGIN
     END IF;
   END LOOP;
 
-  IF (SELECT attack<>0 OR defense<>0 FROM troop_catalog WHERE code='spy') THEN
-    RAISE EXCEPTION 'spy_stats_must_remain_zero';
+  IF (SELECT attack<>55 OR defense<>40 FROM troop_catalog WHERE code='spy') THEN
+    RAISE EXCEPTION 'spy_stats_must_be_55_attack_40_defense';
   END IF;
 
   FOR v_counter IN
