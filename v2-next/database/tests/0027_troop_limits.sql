@@ -19,7 +19,7 @@ BEGIN
     RAISE EXCEPTION 'pirate_expedition_limits_not_updated';
   END IF;
   v_site := pg_get_functiondef(
-    'loot_seasonal_map_site(uuid,uuid,jsonb,text)'::regprocedure
+    'loot_seasonal_map_site_unmetered(uuid,uuid,jsonb,text)'::regprocedure
   );
   IF v_site !~ 'v_count\s*>\s*70000' OR v_site ~ 'v_count\s*>\s*50000' THEN
     RAISE EXCEPTION 'map_site_raid_limit_is_not_70k';
