@@ -1192,9 +1192,26 @@ async function telegramWebhook(request, env) {
         inline_keyboard: [[{ text: "📢 عضویت در کانال RISE", url: "https://t.me/rise_of_clans" }]]
       };
     } else {
+      let accountReport = "";
+      try {
+        const reportResponse = await fetch("https://rise-online-api-v2-prod.aasgharae.workers.dev/internal/telegram/start-report", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: "Bearer " + env.BOT_TOKEN },
+          body: JSON.stringify({ telegramId: String(message.from.id) })
+        });
+        if (reportResponse.ok) {
+          const reportData = await reportResponse.json();
+          if (typeof reportData.report === "string") accountReport = reportData.report;
+        } else {
+          console.error("v2_start_report_failed", { status: reportResponse.status });
+        }
+      } catch (error) {
+        console.error("v2_start_report_network_error", error?.name || "unknown");
+      }
+      payload.text = accountReport || "🏰 به RISE OF CLANS خوش آمدی.\nبرای مشاهده امپراتوری و ورود به بازی، دکمه زیر را بزن.";
       payload.reply_markup = {
         inline_keyboard: [[{
-          text: "⚔️ ورود به RISE",
+          text: "⚔️ ورود به امپراتوری",
           web_app: { url: env.TELEGRAM_WEBAPP_URL || env.APP_ORIGIN }
         }]]
       };
