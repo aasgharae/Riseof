@@ -237,16 +237,22 @@ export default {
       try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
       const telegramId = isRecord(body) ? String(body.telegramId || "") : "";
       if (!/^\d{5,20}$/.test(telegramId)) return json({ error: "invalid_telegram_id" }, 400);
+      let reportStage = "account_lookup";
+      try {
       const sql = neon(env.DATABASE_URL);
       const accounts = await sql`SELECT id::text,first_name,username,is_banned FROM accounts WHERE telegram_id=${telegramId} LIMIT 1`;
       const account = accounts[0];
       if (!account || account.is_banned) return json({ found: false, report: "🏰 هنوز حساب فعالی در RISE OF CLANS برای شما ثبت نشده است.\nبرای ساخت یا ورود به امپراتوری، دکمهٔ ورود را بزن." });
+      reportStage = "season_join";
       const joined = await sql`SELECT * FROM join_active_season(${String(account.id)}::uuid,'main')`;
       const membershipId = String(joined[0]?.membership_id || "");
       const seasonId = String(joined[0]?.season_id || "");
       if (!membershipId || !seasonId) return json({ found: false, report: "🏰 حساب شما ثبت شده، اما هنوز امپراتوری فعالی در فصل جاری ندارد.\nبرای ادامه، بازی را باز کن." });
+      reportStage = "resource_settlement";
       await sql`SELECT * FROM settle_member_resources(${membershipId}::uuid)`;
+      reportStage = "queue_settlement";
       await sql`SELECT settle_due_queues(${membershipId}::uuid,100)`;
+      reportStage = "report_queries";
       const [memberRows,resourceRows,buildingRows,troopRows,queueRows,commanderRows,campRows,clanRows] = await Promise.all([
         sql`SELECT display_name FROM season_memberships WHERE id=${membershipId}::uuid LIMIT 1`,
         sql`SELECT food,wood,stone,iron FROM seasonal_resources WHERE membership_id=${membershipId}::uuid LIMIT 1`,
@@ -309,6 +315,11 @@ export default {
         ...(Number(camps.active)>0 && campEtaMinutes!==null ? ["⏳ نزدیک‌ترین حرکت/بازگشت: " + fa(campEtaMinutes) + " دقیقه"] : [])
       ].join("\n");
       return json({ found: true, report });
+      } catch (error) {
+        const errorName = error instanceof Error ? error.name : "unknown";
+        console.error("start_report_failed", { stage: reportStage, errorName, message: error instanceof Error ? error.message.slice(0, 240) : "unknown" });
+        return json({ error: "start_report_failed", stage: reportStage, errorName }, 500);
+      }
     }
 
     if (url.pathname.startsWith("/api/v2/")) {
