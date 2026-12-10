@@ -1018,7 +1018,7 @@ export default {
         const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         let troops: Record<string, number>;
-        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
+        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 70000 }) as Record<string, number>; }
         catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
         const targetPlayerId = typeof body.targetPlayerId === "string" ? body.targetPlayerId : null;
         const targetNpcId = typeof body.targetNpcId === "string" ? body.targetNpcId : null;
