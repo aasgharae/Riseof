@@ -850,7 +850,7 @@ export default {
         const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         let troops: Record<string, number>;
-        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000, allowSpy: false }) as Record<string, number>; }
+        try { troops = cleanArmy(body.troops, { maxPerType: 1000000, maxTotal: 70000, allowSpy: false }) as Record<string, number>; }
         catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
         try {
           const rows = await sql`SELECT dispatch_pirate_attack(
@@ -973,7 +973,7 @@ export default {
         const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!Number.isInteger(x) || !Number.isInteger(y) || !/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_camp_payload" }, 400);
         let troops: Record<string, number>;
-        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 70000 }) as Record<string, number>; }
+        try { troops = cleanArmy(body.troops, { maxPerType: 1000000, maxTotal: 70000 }) as Record<string, number>; }
         catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
         try {
           const rows = await sql`SELECT deploy_seasonal_field_camp(
@@ -1007,7 +1007,7 @@ export default {
         const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         let troops: Record<string, number>;
-        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 50000 }) as Record<string, number>; }
+        try { troops = cleanArmy(body.troops, { maxPerType: 1000000, maxTotal: 50000 }) as Record<string, number>; }
         catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
         try {
           const rows = await sql`SELECT loot_seasonal_map_site(${membershipId}::uuid,${siteLootMatch[1]}::uuid,${JSON.stringify(troops)}::jsonb,${requestId}) AS result`;
@@ -1029,7 +1029,7 @@ export default {
         const requestId = typeof body.requestId === "string" ? body.requestId : "";
         if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return json({ error: "invalid_idempotency_key" }, 400);
         let troops: Record<string, number>;
-        try { troops = cleanArmy(body.troops, { maxPerType: 50000, maxTotal: 70000 }) as Record<string, number>; }
+        try { troops = cleanArmy(body.troops, { maxPerType: 1000000, maxTotal: 70000 }) as Record<string, number>; }
         catch (error) { return json({ error: error instanceof Error ? error.message : "invalid_troops" }, 400); }
         const targetPlayerId = typeof body.targetPlayerId === "string" ? body.targetPlayerId : null;
         const targetNpcId = typeof body.targetNpcId === "string" ? body.targetNpcId : null;
