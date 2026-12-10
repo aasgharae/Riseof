@@ -67,13 +67,29 @@ async function checkRequiredChannel(token: string, userId: string, channelId: st
       body: JSON.stringify({ chat_id: channelId, user_id: userId }),
       signal: controller.signal
     });
-    const result = await response.json() as { ok?: boolean; result?: { status?: string; is_member?: boolean } };
-    if (!response.ok || result.ok !== true || !result.result) throw new Error("channel_check_unavailable");
+    let result: { ok?: boolean; error_code?: number; description?: string; result?: { status?: string; is_member?: boolean } };
+    try { result = await response.json() as typeof result; }
+    catch { throw new Error("channel_check_invalid_telegram_response"); }
+    if (!response.ok || result.ok !== true || !result.result) {
+      const code = Number(result.error_code || response.status || 0);
+      const safeCode = Number.isFinite(code) && code > 0 ? String(code) : "unknown";
+      const description = String(result.description || "").slice(0, 180);
+      console.error("rise_channel_check_telegram_error", {
+        httpStatus: response.status, telegramErrorCode: safeCode,
+        description: description.replace(/bot\d+:[A-Za-z0-9_-]+/g, "[redacted]")
+      });
+      throw new Error("channel_check_telegram_" + safeCode);
+    }
     const status = result.result.status;
     return status === "creator" || status === "administrator" || status === "member" ||
       (status === "restricted" && result.result.is_member === true);
-  } catch {
-    throw new Error("channel_check_unavailable");
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("channel_check_")) throw error;
+    if (controller.signal.aborted) throw new Error("channel_check_timeout");
+    console.error("rise_channel_check_network_error", {
+      kind: error instanceof Error ? error.name : "unknown"
+    });
+    throw new Error("channel_check_network_error");
   } finally {
     clearTimeout(timer);
   }
@@ -173,7 +189,12 @@ export default {
         if (env.REQUIRED_CHANNEL_ID?.trim()) {
           let isMember = false;
           try { isMember = await withAuthTimeout(checkRequiredChannel(env.BOT_TOKEN, telegram.id, env.REQUIRED_CHANNEL_ID.trim()), "channel", 5000); }
-          catch { return json({ error: "channel_check_unavailable", channelUrl: env.REQUIRED_CHANNEL_URL || null }, 503); }
+          catch (error) {
+            const diagnostic = error instanceof Error && error.message.startsWith("channel_check_")
+              ? error.message : "channel_check_unavailable";
+            console.error("rise_channel_membership_gate_failed", { diagnostic });
+            return json({ error: "channel_check_unavailable", diagnostic, channelUrl: env.REQUIRED_CHANNEL_URL || null }, 503);
+          }
           if (!isMember) return json({ error: "channel_membership_required", channelUrl: env.REQUIRED_CHANNEL_URL || null }, 403);
         }
         const sql = neon(env.DATABASE_URL);
