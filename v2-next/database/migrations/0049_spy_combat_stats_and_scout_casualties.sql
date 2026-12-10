@@ -6,12 +6,8 @@ UPDATE troop_catalog
 SET attack=55, defense=40
 WHERE code='spy';
 
-DO $$
-BEGIN
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'spy_troop_catalog_row_missing';
-  END IF;
-END $$;
+ALTER TABLE scout_reports
+  ADD COLUMN IF NOT EXISTS enemy_spies_lost integer NOT NULL DEFAULT 0;
 
 CREATE OR REPLACE FUNCTION public.perform_seasonal_scout(
   p_owner uuid,
@@ -172,9 +168,9 @@ BEGIN
     );
   END IF;
   INSERT INTO scout_reports(season_id,attacker_membership_id,target_key,target_membership_id,target_npc_id,
-    success,spies_sent,spies_lost,intel,expires_at)
+    success,spies_sent,spies_lost,enemy_spies_lost,intel,expires_at)
   VALUES(v_season,p_owner,v_target_key,p_target_membership,p_target_npc,
-    v_success,p_spies,v_lost,v_intel,now()+make_interval(secs=>v_ttl));
+    v_success,p_spies,v_lost,v_enemy_spies_lost,v_intel,now()+make_interval(secs=>v_ttl));
   v_response:=jsonb_build_object(
     'ok',v_success,'lost',v_lost,'mine',v_mine,'theirs',v_theirs,
     'enemySpies',COALESCE(v_enemy_spies,0),'enemySpiesLost',v_enemy_spies_lost,
