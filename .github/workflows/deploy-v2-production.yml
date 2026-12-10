@@ -31,12 +31,14 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_URL: ${{ secrets.V2_PRODUCTION_DATABASE_URL }}
           BOT_TOKEN: ${{ secrets.RISE_MAIN_BOT_TOKEN }}
+          START_REPORT_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
           SESSION_SECRET: ${{ secrets.V2_PRODUCTION_SESSION_SECRET }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || (echo "Missing CLOUDFLARE_API_TOKEN in v2-production environment" && exit 1)
           test -n "$CLOUDFLARE_ACCOUNT_ID" || (echo "Missing CLOUDFLARE_ACCOUNT_ID in v2-production environment" && exit 1)
           test -n "$DATABASE_URL" || (echo "Missing V2_PRODUCTION_DATABASE_URL in v2-production environment" && exit 1)
           test -n "$BOT_TOKEN" || (echo "Missing RISE_MAIN_BOT_TOKEN in v2-production environment" && exit 1)
+          test -n "$START_REPORT_SECRET" || (echo "Missing TELEGRAM_WEBHOOK_SECRET repository secret for internal start report auth" && exit 1)
           test -n "$SESSION_SECRET" || (echo "Missing V2_PRODUCTION_SESSION_SECRET in v2-production environment" && exit 1)
           if [ "$SESSION_SECRET" = "change-me" ] || [ "${#SESSION_SECRET}" -lt 32 ]; then
             echo "V2_PRODUCTION_SESSION_SECRET must be a unique random secret of at least 32 characters"
@@ -66,11 +68,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE_URL: ${{ secrets.V2_PRODUCTION_DATABASE_URL }}
           BOT_TOKEN: ${{ secrets.RISE_MAIN_BOT_TOKEN }}
+          START_REPORT_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
           SESSION_SECRET: ${{ secrets.V2_PRODUCTION_SESSION_SECRET }}
           CHAT_ARCHIVE_GROUP_ID: ${{ secrets.V2_PRODUCTION_CHAT_ARCHIVE_GROUP_ID }}
         run: |
           printf '%s' "$DATABASE_URL" | npx --yes wrangler@4.50.0 secret put DATABASE_URL --config v2-next/wrangler.production.toml
           printf '%s' "$BOT_TOKEN" | npx --yes wrangler@4.50.0 secret put BOT_TOKEN --config v2-next/wrangler.production.toml
+          printf '%s' "$START_REPORT_SECRET" | npx --yes wrangler@4.50.0 secret put START_REPORT_SECRET --config v2-next/wrangler.production.toml
           printf '%s' "$SESSION_SECRET" | npx --yes wrangler@4.50.0 secret put SESSION_SECRET --config v2-next/wrangler.production.toml
           if [ -n "$CHAT_ARCHIVE_GROUP_ID" ]; then
             printf '%s' "$CHAT_ARCHIVE_GROUP_ID" | npx --yes wrangler@4.50.0 secret put TELEGRAM_CHAT_ARCHIVE_ID --config v2-next/wrangler.production.toml
