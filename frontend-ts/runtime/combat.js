@@ -100,6 +100,7 @@ export function createCombatRules(config) {
     function losses(army, fraction) {
         const result = {};
         for (const id in army) {
+            if (id === "spy") continue;
             const count = army[id] || 0, n = Math.floor(count * fraction + 0.5);
             if (n > 0)
                 result[id] = Math.min(n, count);
