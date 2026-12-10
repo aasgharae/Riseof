@@ -1322,7 +1322,7 @@ export default {
           const troopCode = typeof body.troopCode === "string" ? body.troopCode : "";
           const barracksCode = typeof body.barracksCode === "string" ? body.barracksCode : "barracks_1";
           const quantity = Number(body.quantity);
-          if (!/^[a-z0-9_-]{2,40}$/.test(troopCode) || !/^barracks_[123]$/.test(barracksCode) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>5000) {
+          if (!/^[a-z0-9_-]{2,40}$/.test(troopCode) || !/^barracks_[123]$/.test(barracksCode) || !Number.isSafeInteger(quantity) || quantity<1 || quantity>100000) {
             return json({ error: "invalid_training_request" }, 400);
           }
           const rows = body.instant === true
