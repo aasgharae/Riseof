@@ -448,8 +448,8 @@ window.cancelHeal=async i=>{
 // ================= EXPEDITIONS =================
 let selTroops={},detailId=null;
 const getTarget=id=>S.tribes.find(t=>t.id===id)||(S.sites||[]).find(s=>s.id===id)||(()=>{const p=(R.otherPlayers||[]).find(x=>x.id===id);if(!p)return null;const row=(S.players||[]).find(x=>x.id===id);return{...(row||{}),...p,id,playerId:id,isRealPlayer:true,name:p.name||row?.name||'فرمانروا',x:p.x,y:p.y,garrison:p.garrison||row?.garrison||{},power:Number(p.power??row?.power)||0,level:Number(p.level??row?.level)||1,wall:Number(p.wall??row?.wall)||0,clanId:p.clanId||row?.clanId||null,clanEmoji:p.clanEmoji||row?.clanEmoji||'🏳️',clanColor:p.clanColor||row?.clanColor||'#d4af37'};})();
-// The Worker accepts at most 50,000 troops of each type and 70,000 total.
-const MAX_TROOPS_PER_TYPE=50000;
+// No per-type troop cap; the total expedition capacity remains 70,000.
+const MAX_TROOPS_PER_TYPE=70000;
 window.setSel=(tid,n)=>{n=Math.max(0,Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,parseInt(n||0)||0));selTroops[tid]=n;updateDetailTotals();};
 window.selMax=(tid)=>{selTroops[tid]=Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,Math.max(0,armyCap(S,expeditionCap(S),selCmd)-selCount()+(selTroops[tid]||0)));renderSheet();};
 const selCount=()=>Object.values(selTroops).reduce((a,b)=>a+(b||0),0);
