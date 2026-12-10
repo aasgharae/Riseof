@@ -73,7 +73,7 @@ export function createCombatRules(config) {
                 multiplier += ax * dy * (config.counter[x]?.[y] || 0);
             }
         }
-        return multiplier > 0 ? Math.max(0.85, Math.min(1.2, damp(multiplier, config.counterStrength))) : 1;
+        return multiplier > 0 ? Math.max(0.935, Math.min(1.32, damp(multiplier, config.counterStrength))) : 1;
     }
     function troopMultVs(troopId, army) {
         const shares = classShares(army), cls = config.troopClass[troopId];
