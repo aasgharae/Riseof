@@ -631,7 +631,7 @@ window.doSpy=async(id)=>{const t=getTarget(id);if(!t)return;
       if(result.ok){addLog(S,'info','🕵️ جاسوسی از '+t.name+' موفق بود — اطلاعات تا ۱۰ دقیقه معتبر'+(result.lost?' ('+result.lost+' جاسوس از دست رفت)':''));toast('🕵️ جاسوسی موفق: اطلاعات '+t.name+' آشکار شد');}
       else{addLog(S,'lose','🕵️ جاسوسی از '+t.name+' لو رفت — جاسوس‌های دشمن قوی‌تر بودند ('+result.lost+' جاسوس کشته شد)');toast('🕵️ جاسوس‌هایت لو رفتند! جاسوس بیشتر یا قوی‌تر بفرست');}
       updTop();renderSheet();
-    }catch(error){const code=error?.payload?.error||error?.message||'scout_failed';const msg={insufficient_spies:'جاسوس کافی نداری',insufficient_energy:'انرژی کافی نیست',settlement_owned_by_player:'این سکونتگاه در اختیار بازیکن دیگری است'};toast('جاسوسی انجام نشد: '+(msg[code]||code));}
+    }catch(error){const code=error?.payload?.error||error?.message||'scout_failed';const msg={insufficient_spies:'جاسوس کافی نداری',insufficient_energy:'انرژی کافی نیست',settlement_owned_by_player:'این سکونتگاه در اختیار بازیکن دیگری است',target_not_found:'هدف جاسوسی پیدا نشد یا دیگر در دسترس نیست',cross_season_scout_forbidden:'این بازیکن در فصل دیگری است',cannot_scout_self:'نمی‌توانی از قلعه خودت جاسوسی کنی',invalid_scout_payload:'تعداد جاسوس انتخاب‌شده معتبر نیست'};toast('جاسوسی انجام نشد: '+(msg[code]||code));}
     return;
   }
   if(!spendEnergy(S,ENERGY.spy))return toast('⚡ انرژی کافی نیست');
@@ -1305,7 +1305,7 @@ if(cur==='detail'||cur==='campSetup'){
     if(t.isRealPlayer)h+='<div class="card">⚔️ لشکرکشی آزمایشی بازیکن‌به‌بازیکن فعال است. نیروها با زمان حرکت به مقصد می‌رسند؛ نتیجه و تلفات در سرور ثبت می‌شود. فعلاً غنیمت یا تصرف قلعه ندارد.</div>';
     h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
       +'<div class="q">اگر جاسوس‌های دشمن بیشتر یا قوی‌تر باشند، جاسوسی لو می‌رود و جاسوس‌هایت کشته می‌شوند. هزینه: ⚡'+ENERGY.spy+'</div>'
-      +'<div class="row"><input class="qin" type="number" min="1" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
+      +'<div class="row"><input class="qin" type="number" min="1" max="'+Math.max(1,S.troops.spy||1)+'" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
   }
   if(site&&!siteReady(t,now)){h+='<div class="card">💤 در حال بازسازی — '+Math.ceil((t.cd-now)/1000)+' ثانیه دیگر با نگهبانان قوی‌تر برمی‌گردد.</div>';B.innerHTML=h;return;}
   if(camp){
