@@ -1359,9 +1359,9 @@ export default {
               FROM battle_reports br
               CROSS JOIN LATERAL jsonb_each_text(
                 CASE
-                  WHEN br.attacker_membership_id=sm.id AND br.outcome='attacker_win'
+                  WHEN br.attacker_membership_id=sm.id
                     THEN COALESCE(br.report->'defenderDead','{}'::jsonb)
-                  WHEN br.defender_membership_id=sm.id AND br.outcome='defender_win'
+                  WHEN br.defender_membership_id=sm.id
                     THEN COALESCE(br.report->'attackerDead','{}'::jsonb)
                   ELSE '{}'::jsonb
                 END
