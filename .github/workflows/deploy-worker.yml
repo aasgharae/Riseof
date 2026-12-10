@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/deploy-worker.yml"
       - "online/wrangler.toml"
+      - "online/worker/index.js"
   workflow_dispatch:
 
 permissions:
