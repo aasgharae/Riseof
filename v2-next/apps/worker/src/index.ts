@@ -229,6 +229,83 @@ export default {
       }
     }
 
+    if (request.method === "POST" && url.pathname === "/internal/telegram/start-report") {
+      const supplied = request.headers.get("authorization") || "";
+      if (!env.BOT_TOKEN || supplied !== "Bearer " + env.BOT_TOKEN) return json({ error: "unauthorized" }, 401);
+      if (!env.DATABASE_URL) return json({ error: "database_not_configured" }, 503);
+      let body: unknown;
+      try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
+      const telegramId = isRecord(body) ? String(body.telegramId || "") : "";
+      if (!/^\\d{5,20}$/.test(telegramId)) return json({ error: "invalid_telegram_id" }, 400);
+      const sql = neon(env.DATABASE_URL);
+      const accounts = await sql`SELECT id::text,first_name,username,is_banned FROM accounts WHERE telegram_id=${telegramId} LIMIT 1`;
+      const account = accounts[0];
+      if (!account || account.is_banned) return json({ found: false, report: "🏰 هنوز حساب فعالی در RISE OF CLANS برای شما ثبت نشده است.\nبرای ساخت یا ورود به امپراتوری، دکمهٔ ورود را بزن." });
+      const joined = await sql`SELECT * FROM join_active_season(${String(account.id)}::uuid,'main')`;
+      const membershipId = String(joined[0]?.membership_id || "");
+      const seasonId = String(joined[0]?.season_id || "");
+      if (!membershipId || !seasonId) return json({ found: false, report: "🏰 حساب شما ثبت شده، اما هنوز امپراتوری فعالی در فصل جاری ندارد.\nبرای ادامه، بازی را باز کن." });
+      await sql`SELECT * FROM settle_member_resources(${membershipId}::uuid)`;
+      await sql`SELECT settle_due_queues(${membershipId}::uuid,100)`;
+      const [memberRows,resourceRows,buildingRows,troopRows,queueRows,commanderRows,campRows,clanRows] = await Promise.all([
+        sql`SELECT display_name FROM season_memberships WHERE id=${membershipId}::uuid LIMIT 1`,
+        sql`SELECT food,wood,stone,iron FROM seasonal_resources WHERE membership_id=${membershipId}::uuid LIMIT 1`,
+        sql`SELECT building_code,level FROM seasonal_buildings WHERE membership_id=${membershipId}::uuid ORDER BY building_code`,
+        sql`SELECT COALESCE(sum(quantity-wounded),0) AS troops,COALESCE(sum(wounded),0) AS wounded,
+          COALESCE(sum((quantity-wounded)*tc.attack),0) AS power
+          FROM seasonal_troops st JOIN troop_catalog tc ON tc.code=st.troop_code
+          WHERE st.membership_id=${membershipId}::uuid`,
+        sql`SELECT queue_type,payload,extract(epoch from completes_at)*1000 AS completes_at_ms
+          FROM seasonal_queues WHERE membership_id=${membershipId}::uuid AND status='running' ORDER BY completes_at`,
+        sql`SELECT commander_code,level FROM seasonal_commanders WHERE membership_id=${membershipId}::uuid AND is_unlocked=true ORDER BY level DESC`,
+        sql`SELECT count(*)::int AS active, min(COALESCE(returning_at,arrives_at)) AS next_at
+          FROM seasonal_field_camps WHERE membership_id=${membershipId}::uuid AND status IN ('active','returning')`,
+        sql`SELECT c.name FROM clan_members cm JOIN clans c ON c.id=cm.clan_id
+          WHERE cm.membership_id=${membershipId}::uuid LIMIT 1`
+      ]);
+      const fa = (value: unknown) => Math.max(0,Number(value)||0).toLocaleString("fa-IR");
+      const displayName = String(memberRows[0]?.display_name || account.username || account.first_name || "فرمانروا");
+      const resources = resourceRows[0] || {};
+      const keep = Number(buildingRows.find(row => row.building_code === "keep")?.level || 1);
+      const activeUpgrade = queueRows.find(row => row.queue_type === "building");
+      const training = queueRows.find(row => row.queue_type === "training");
+      const troops = troopRows[0] || {};
+      const commanders = commanderRows.length;
+      const strongest = commanderRows[0];
+      const camps = campRows[0] || {};
+      const report = [
+        "🏰 امپراتوری شما در RISE OF CLANS",
+        "",
+        "👑 فرمانده: " + displayName,
+        ...(clanRows[0]?.name ? ["🏳️ سندیکا: " + String(clanRows[0].name)] : []),
+        "",
+        "💰 منابع",
+        "🪙 طلا: " + fa(joined[0]?.gold_balance),
+        "🌾 غذا: " + fa(resources.food),
+        "🪵 چوب: " + fa(resources.wood),
+        "🪨 سنگ: " + fa(resources.stone),
+        "⚒️ آهن: " + fa(resources.iron),
+        "",
+        "🏰 قلعه و ساختمان‌ها",
+        "سطح قلعه: " + fa(keep),
+        ...(activeUpgrade ? ["🏗️ در حال ارتقا: " + String((activeUpgrade.payload as Record<string,unknown>)?.buildingCode || "ساختمان"), "⏳ زمان باقی‌مانده: " + fa(Math.ceil(Math.max(0,Number(activeUpgrade.completes_at_ms)-Date.now())/60000)) + " دقیقه"] : ["✅ ارتقای فعالی نداری"]),
+        "",
+        "⚔️ ارتش",
+        "🛡️ قدرت کل: " + fa(troops.power),
+        "🗡️ تعداد نیروها: " + fa(troops.troops),
+        "🤕 مجروحان: " + fa(troops.wounded),
+        ...(training ? ["🏋️ آموزش فعال: " + fa((training.payload as Record<string,unknown>)?.quantity) + " نیرو"] : []),
+        "",
+        "👑 فرماندهان",
+        "تعداد: " + fa(commanders),
+        ...(strongest ? ["قوی‌ترین: " + String(strongest.commander_code) + " | سطح " + fa(strongest.level)] : []),
+        "",
+        "🚩 لشکرکشی‌ها",
+        "🐎 اردوگاه‌های فعال: " + fa(camps.active)
+      ].join("\\n");
+      return json({ found: true, report });
+    }
+
     if (url.pathname.startsWith("/api/v2/")) {
       if (!env.DATABASE_URL) return json({ error: "database_not_configured" }, 503);
       const actor = await actorFor(request, env);
