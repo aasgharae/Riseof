@@ -48,6 +48,18 @@ BEGIN
   END IF;
   IF (v_result->>'energy')::integer<>96 THEN RAISE EXCEPTION 'failed scout did not consume energy'; END IF;
 
+  UPDATE seasonal_troops SET quantity=100000,wounded=0
+    WHERE membership_id=v_membership AND troop_code='spy';
+  v_result:=perform_seasonal_scout(v_membership,NULL,v_npc,70000,'scout:ci:large70000');
+  IF v_result->>'ok'<>'true' OR (v_result->>'lost')::integer<>7000 THEN
+    RAISE EXCEPTION '70k scout operation did not resolve with expected losses';
+  END IF;
+  SELECT quantity INTO v_spies FROM seasonal_troops
+    WHERE membership_id=v_membership AND troop_code='spy';
+  IF v_spies<>93000 THEN RAISE EXCEPTION '70k scout casualties were not deducted exactly'; END IF;
+  SELECT energy INTO v_energy FROM seasonal_energy WHERE membership_id=v_membership;
+  IF v_energy<>94 THEN RAISE EXCEPTION 'large scout energy accounting mismatch'; END IF;
+
   v_march:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":10}'::jsonb,'morgana','march:energy:ci0001');
   v_again:=dispatch_march(v_membership,NULL,v_npc,'{"swordsman":10}'::jsonb,'morgana','march:energy:ci0001');
   IF v_march->>'marchId' IS DISTINCT FROM v_again->>'marchId' THEN
@@ -55,7 +67,7 @@ BEGIN
   END IF;
   v_march_id:=(v_march->>'marchId')::uuid;
   SELECT energy INTO v_energy FROM seasonal_energy WHERE membership_id=v_membership;
-  IF v_energy<>93 THEN RAISE EXCEPTION 'Morgana level-6 march energy must be charged once at 3, actual %',v_energy; END IF;
+  IF v_energy<>91 THEN RAISE EXCEPTION 'Morgana level-6 march energy must be charged once at 3, actual %',v_energy; END IF;
   IF (SELECT count(*) FROM marches WHERE id=v_march_id)<>1 THEN
     RAISE EXCEPTION 'duplicate march inserted';
   END IF;
