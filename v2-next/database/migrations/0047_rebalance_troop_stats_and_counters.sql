@@ -4,30 +4,29 @@
 -- the dampening strength stays unchanged and multiplier bounds move by 10%.
 BEGIN;
 
-UPDATE troop_catalog AS tc
-SET attack=v.attack, defense=v.defense
-FROM (VALUES
-  ('swordsman',55,45),
-  ('spearman',50,60),
-  ('archer',70,35),
-  ('axeman',75,40),
-  ('guard',55,65),
-  ('cavalry',80,45),
-  ('camel',85,45),
-  ('knight',90,60),
-  ('royal',85,65),
-  ('ram',70,35),
-  ('ballista',90,30),
-  ('catapult',100,25)
-) AS v(code,attack,defense)
-WHERE tc.code=v.code;
-
 DO $$
 DECLARE
   v_definition text;
   v_updated text;
   v_rows integer;
 BEGIN
+  UPDATE troop_catalog AS tc
+  SET attack=v.attack, defense=v.defense
+  FROM (VALUES
+    ('swordsman',55,45),
+    ('spearman',50,60),
+    ('archer',70,35),
+    ('axeman',75,40),
+    ('guard',55,65),
+    ('cavalry',80,45),
+    ('camel',85,45),
+    ('knight',90,60),
+    ('royal',85,65),
+    ('ram',70,35),
+    ('ballista',90,30),
+    ('catapult',100,25)
+  ) AS v(code,attack,defense)
+  WHERE tc.code=v.code;
   GET DIAGNOSTICS v_rows = ROW_COUNT;
   IF v_rows <> 12 THEN
     RAISE EXCEPTION 'expected_to_update_12_troop_stats_but_updated_%',v_rows;
