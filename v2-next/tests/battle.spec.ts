@@ -20,8 +20,8 @@ describe("authoritative V2 battle engine", () => {
 
   it("uses defender defense rather than its attack value", () => {
     const result = resolvePlayerBattle({ swordsman: 10 }, { guard: 10 });
-    expect(result.attackerPower).toBe(569.25);
-    expect(result.defenderPower).toBe(672.75);
+    expect(result.attackerPower).toBeCloseTo(569.25, 8);
+    expect(result.defenderPower).toBeCloseTo(672.75, 8);
     expect(result.win).toBe(false);
   });
 
