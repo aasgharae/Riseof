@@ -236,7 +236,7 @@ export default {
       let body: unknown;
       try { body = await request.json(); } catch { return json({ error: "invalid_json" }, 400); }
       const telegramId = isRecord(body) ? String(body.telegramId || "") : "";
-      if (!/^\\d{5,20}$/.test(telegramId)) return json({ error: "invalid_telegram_id" }, 400);
+      if (!/^\d{5,20}$/.test(telegramId)) return json({ error: "invalid_telegram_id" }, 400);
       const sql = neon(env.DATABASE_URL);
       const accounts = await sql`SELECT id::text,first_name,username,is_banned FROM accounts WHERE telegram_id=${telegramId} LIMIT 1`;
       const account = accounts[0];
@@ -307,7 +307,7 @@ export default {
         "🚩 لشکرکشی‌ها",
         "🐎 اردوگاه‌های فعال: " + fa(camps.active),
         ...(Number(camps.active)>0 && campEtaMinutes!==null ? ["⏳ نزدیک‌ترین حرکت/بازگشت: " + fa(campEtaMinutes) + " دقیقه"] : [])
-      ].join("\\n");
+      ].join("\n");
       return json({ found: true, report });
     }
 
