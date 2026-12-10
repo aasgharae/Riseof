@@ -5,6 +5,7 @@ on:
     branches: [cloudflare-foundation]
     paths:
       - ".github/workflows/deploy-worker.yml"
+      - "online/wrangler.toml"
   workflow_dispatch:
 
 permissions:
@@ -35,12 +36,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4.50.0 deploy --config wrangler.toml
 
-      - name: Restore Telegram bot to classic RISE
+      - name: Keep Telegram bot entry on V2 Production
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
           CLASSIC_WEBHOOK_URL: "https://rise-online-api.aasgharae.workers.dev/telegram/webhook"
-          CLASSIC_WEBAPP_URL: "https://aasgharae.github.io/Riseof/"
+          V2_WEBAPP_URL: "https://rise-v2-production-web.pages.dev/"
         run: |
           test -n "$BOT_TOKEN"
           test -n "$TELEGRAM_WEBHOOK_SECRET"
@@ -58,6 +59,6 @@ jobs:
           echo "$info" | grep -Fq "${CLASSIC_WEBHOOK_URL}"
 
           menu_response="$(curl --connect-timeout 15 --max-time 60 --retry 5 --retry-all-errors --retry-delay 2 -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/setChatMenuButton" \
-            --data-urlencode "menu_button={\"type\":\"web_app\",\"text\":\"ورود به RISE\",\"web_app\":{\"url\":\"https://aasgharae.github.io/Riseof/\"}}")"
+            --data-urlencode "menu_button={\"type\":\"web_app\",\"text\":\"ورود به RISE\",\"web_app\":{\"url\":\"https://rise-v2-production-web.pages.dev/\"}}")"
           echo "setChatMenuButton response: $menu_response"
           echo "$menu_response" | grep -q '"ok":true'
