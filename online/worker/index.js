@@ -1213,7 +1213,7 @@ async function telegramWebhook(request, env) {
               body: JSON.stringify(failureBody).slice(0, 500)
             };
           } catch {
-            failure.body = responseText.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").slice(0, 300);
+            failure.body = responseText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 300);
           }
           const responseMeta = {
             status: reportResponse.status,
@@ -1224,12 +1224,12 @@ async function telegramWebhook(request, env) {
           };
           console.error("v2_start_report_failed", responseMeta);
           if (String(message.from?.id || "") === OWNER_TELEGRAM_ID) {
-            accountReport = "⚠️ گزارش امپراتوری اجرا نشد.\\nHTTP: " + reportResponse.status +
-              "\\nمرحله: " + failure.stage + "\\nخطا: " + failure.error +
-              "\\nپاسخ سرویس: " + (failure.body || "(خالی)") +
-              "\\nContent-Type: " + (responseMeta.contentType || "(ندارد)") +
-              "\\nCF-Ray: " + (responseMeta.cfRay || "(ندارد)") +
-              "\\nاین پیام تشخیصی فقط برای مالک است.";
+            accountReport = "⚠️ گزارش امپراتوری اجرا نشد.\nHTTP: " + reportResponse.status +
+              "\nمرحله: " + failure.stage + "\nخطا: " + failure.error +
+              "\nپاسخ سرویس: " + (failure.body || "(خالی)") +
+              "\nContent-Type: " + (responseMeta.contentType || "(ندارد)") +
+              "\nCF-Ray: " + (responseMeta.cfRay || "(ندارد)") +
+              "\nاین پیام تشخیصی فقط برای مالک است.";
           }
         }
       } catch (error) {
