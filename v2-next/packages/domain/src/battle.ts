@@ -5,7 +5,7 @@ export const TROOP_STATS = Object.freeze({
   camel: { attack: 85, defense: 45 }, knight: { attack: 90, defense: 60 },
   royal: { attack: 85, defense: 65 }, ram: { attack: 70, defense: 35 },
   ballista: { attack: 90, defense: 30 }, catapult: { attack: 100, defense: 25 },
-  spy: { attack: 0, defense: 0 }
+  spy: { attack: 55, defense: 40 }
 } as const);
 
 export const TROOP_POWER = Object.freeze(Object.fromEntries(
@@ -76,11 +76,11 @@ export function cleanArmy(input: unknown, limits: { maxPerType?: number; maxTota
 
 export function armyPower(army: Army = {}): number {
   return Object.entries(army).reduce((sum, [kind, count]) =>
-    sum + TROOP_STATS[kind as TroopCode].attack * Math.max(0, Number(count) || 0), 0);
+    sum + (kind === "spy" ? 0 : TROOP_STATS[kind as TroopCode].attack * Math.max(0, Number(count) || 0)), 0);
 }
 export function armyDefensePower(army: Army = {}): number {
   return Object.entries(army).reduce((sum, [kind, count]) =>
-    sum + TROOP_STATS[kind as TroopCode].defense * Math.max(0, Number(count) || 0), 0);
+    sum + (kind === "spy" ? 0 : TROOP_STATS[kind as TroopCode].defense * Math.max(0, Number(count) || 0)), 0);
 }
 export function armyCount(army: Army = {}): number {
   return Object.entries(army).reduce((sum, [kind, count]) => sum + (kind === "spy" ? 0 : Math.max(0, Number(count) || 0)), 0);
