@@ -46,10 +46,10 @@ BEGIN
   v_attacker_stats:=get_seasonal_progress(v_attacker);
   v_defender_stats:=get_seasonal_progress(v_defender);
 
-  IF (v_attacker_stats->>'kills')::bigint<>9 THEN
+  IF (v_attacker_stats->>'kills')::bigint<>12 THEN
     RAISE EXCEPTION 'attacker_kills_must_include_enemy_deaths_on_win_and_loss: %',v_attacker_stats;
   END IF;
-  IF (v_defender_stats->>'kills')::bigint<>8 THEN
+  IF (v_defender_stats->>'kills')::bigint<>5 THEN
     RAISE EXCEPTION 'defender_kills_must_include_enemy_deaths_on_win_and_loss: %',v_defender_stats;
   END IF;
 END $$;
