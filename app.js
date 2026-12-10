@@ -448,11 +448,13 @@ window.cancelHeal=async i=>{
 // ================= EXPEDITIONS =================
 let selTroops={},detailId=null;
 const getTarget=id=>S.tribes.find(t=>t.id===id)||(S.sites||[]).find(s=>s.id===id)||(()=>{const p=(R.otherPlayers||[]).find(x=>x.id===id);if(!p)return null;const row=(S.players||[]).find(x=>x.id===id);return{...(row||{}),...p,id,playerId:id,isRealPlayer:true,name:p.name||row?.name||'فرمانروا',x:p.x,y:p.y,garrison:p.garrison||row?.garrison||{},power:Number(p.power??row?.power)||0,level:Number(p.level??row?.level)||1,wall:Number(p.wall??row?.wall)||0,clanId:p.clanId||row?.clanId||null,clanEmoji:p.clanEmoji||row?.clanEmoji||'🏳️',clanColor:p.clanColor||row?.clanColor||'#d4af37'};})();
-window.setSel=(tid,n)=>{n=Math.max(0,Math.min(S.troops[tid]||0,parseInt(n||0)||0));selTroops[tid]=n;updateDetailTotals();};
-window.selMax=(tid)=>{selTroops[tid]=Math.min(S.troops[tid]||0,Math.max(0,armyCap(S,expeditionCap(S),selCmd)-selCount()+(selTroops[tid]||0)));renderSheet();};
+// The Worker accepts at most 50,000 troops of each type and 70,000 total.
+const MAX_TROOPS_PER_TYPE=50000;
+window.setSel=(tid,n)=>{n=Math.max(0,Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,parseInt(n||0)||0));selTroops[tid]=n;updateDetailTotals();};
+window.selMax=(tid)=>{selTroops[tid]=Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,Math.max(0,armyCap(S,expeditionCap(S),selCmd)-selCount()+(selTroops[tid]||0)));renderSheet();};
 const selCount=()=>Object.values(selTroops).reduce((a,b)=>a+(b||0),0);
 window.selAll=()=>{const cap=armyCap(S,expeditionCap(S),selCmd);let room=cap;selTroops={};
-  for(const tid of Object.keys(TROOPS)){if(tid==='spy')continue;const take=Math.min(S.troops[tid]||0,room);if(take>0)selTroops[tid]=take;room-=take;}
+  for(const tid of Object.keys(TROOPS)){if(tid==='spy')continue;const take=Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,room);if(take>0)selTroops[tid]=take;room-=take;}
   renderSheet();};
 window.selClear=()=>{selTroops={};renderSheet();};
 window.openDetail=(id)=>{detailId=id;selTroops={};if(getTarget(id)?.isRealPlayer)detailCamp=null;openSheet('detail');};
@@ -484,7 +486,7 @@ window.launch=async(targetId)=>{
   if(camp){if(camp.status&&camp.status!=='active')return toast(camp.status==='deploying'?'⛺ نیروها هنوز در مسیر استقرارند.':'⛺ نیروها در حال بازگشت‌اند.');army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
     cmd=isBoss?null:(selCmd&&freeCmds(S).includes(selCmd)?selCmd:null);
-    for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
+    for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,MAX_TROOPS_PER_TYPE,S.troops[tid]||0);count+=army[tid];}}
     if(!count)return toast('سربازی انتخاب نشده');
     const cap=armyCap(S,expeditionCap(S),cmd);if(count>cap)return toast('ظرفیت لشکر: '+fmt(cap)+' سرباز');
   }
@@ -587,7 +589,7 @@ window.deployCamp=async()=>{
   if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field&&k.status!=='returning').length>=maxCamps(S))return toast('حداکثر کمپ پر است');
   if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
   const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(campDraftMode==='camp'&&!cmd)return toast('برای برپایی کمپ باید یک فرمانده ارشد انتخاب کنی');
-  const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
+  const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,MAX_TROOPS_PER_TYPE,S.troops[tid]||0);count+=army[tid];}}
   if(!count)return toast('سربازی انتخاب نشده');if(count>armyCap(S,expeditionCap(S),cmd))return toast('بیش از ظرفیت لشکر');
   if(ONLINE?.api){
     try{
@@ -1359,7 +1361,7 @@ if(cur==='detail'||cur==='campSetup'){
     h+='<div class="row"><button class="btn sm" onclick="selAll()">✚ انتخاب همه (تا ظرفیت '+fmt(armyCap(S,expeditionCap(S),selCmd))+')</button><button class="btn sm ghost" onclick="selClear()">✕ پاک کردن</button></div>';
     h+=owned.map(tid=>{const T=TROOPS[tid],known=it&&!isBoss&&!isSetup,m=known?troopMultVs(tid,t.garrison||{}):1,col=m>1.15?'var(--green)':m<0.88?'var(--red)':'var(--dim)';
       return '<div class="armyrow"><span>'+T.icon+'</span><b>'+T.name+'</b><span class="cnt">'+CLASS_INFO[TROOP_CLASS[tid]].icon+' موجود: '+fmt(S.troops[tid])+' • ⚔'+T.power+(known?' • <b style="color:'+col+'">🎯×'+m.toFixed(2)+'</b>':'')+'</span>'
-      +'<input type="number" min="0" max="'+S.troops[tid]+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
+      +'<input type="number" min="0" max="'+Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0)+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
       +'<button class="btn sm ghost" onclick="selMax(\''+tid+'\')">MAX</button></div>';}).join('');
     h+='<div class="card"><div id="selTotals"></div>'
       +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🚢 حمله به ناوگان دزدان':t.isRealPlayer?'🚩 لشکرکشی آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
