@@ -5,7 +5,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 APP_ORIGIN = "https://aasgharae.github.io"
-TELEGRAM_WEBAPP_URL = "https://aasgharae.github.io/Riseof/"
+TELEGRAM_WEBAPP_URL = "https://rise-v2-production-web.pages.dev/"
 
 # Configure secrets with wrangler secret put:
 # DATABASE_URL, BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, SESSION_SECRET
@@ -23,4 +23,3 @@ persist = true
 enabled = false
 head_sampling_rate = 1
 persist = true
-
