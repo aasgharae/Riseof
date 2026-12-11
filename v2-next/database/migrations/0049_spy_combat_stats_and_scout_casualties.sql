@@ -137,7 +137,7 @@ BEGIN
   v_theirs:=COALESCE(v_enemy_spies,0)*40;
   v_success:=v_mine>v_theirs*1.02;
   IF v_success THEN
-    v_attacker_rate:=LEAST(0.60,0.03+0.5*power(LEAST(1,v_theirs/GREATEST(1,v_mine)),1.5));
+    v_attacker_rate:=0.10;
     v_defender_rate:=1;
   ELSE
     v_attacker_rate:=LEAST(0.90,0.45+0.5*(1-LEAST(1,v_mine/GREATEST(1,v_theirs))));
