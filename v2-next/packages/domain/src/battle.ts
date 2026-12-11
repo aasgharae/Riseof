@@ -1,11 +1,11 @@
 export const TROOP_STATS = Object.freeze({
-  swordsman: { attack: 12, defense: 14 }, spearman: { attack: 10, defense: 16 },
-  archer: { attack: 14, defense: 8 }, axeman: { attack: 16, defense: 10 },
-  guard: { attack: 20, defense: 24 }, cavalry: { attack: 28, defense: 18 },
-  camel: { attack: 34, defense: 20 }, knight: { attack: 44, defense: 32 },
-  royal: { attack: 60, defense: 48 }, ram: { attack: 70, defense: 12 },
-  ballista: { attack: 82, defense: 18 }, catapult: { attack: 105, defense: 15 },
-  spy: { attack: 0, defense: 0 }
+  swordsman: { attack: 55, defense: 45 }, spearman: { attack: 50, defense: 60 },
+  archer: { attack: 70, defense: 35 }, axeman: { attack: 75, defense: 40 },
+  guard: { attack: 55, defense: 65 }, cavalry: { attack: 80, defense: 45 },
+  camel: { attack: 85, defense: 45 }, knight: { attack: 90, defense: 60 },
+  royal: { attack: 85, defense: 65 }, ram: { attack: 70, defense: 35 },
+  ballista: { attack: 90, defense: 30 }, catapult: { attack: 100, defense: 25 },
+  spy: { attack: 55, defense: 40 }
 } as const);
 
 export const TROOP_POWER = Object.freeze(Object.fromEntries(
@@ -46,11 +46,11 @@ const TROOP_CLASS: Partial<Record<TroopCode, TroopClass>> = Object.freeze({
 const TROOP_TYPES = new Set<string>(Object.keys(TROOP_STATS));
 const CLASSES: TroopClass[] = ["inf", "spear", "archer", "cav", "siege"];
 const COUNTER: Record<TroopClass, Record<TroopClass, number>> = {
-  inf:    { inf: 1, spear: 1.5, archer: 0.75, cav: 1, siege: 1.3 },
-  spear:  { inf: 0.7, spear: 1, archer: 1, cav: 1.6, siege: 1.2 },
-  archer: { inf: 1.5, spear: 1, archer: 1, cav: 0.65, siege: 1 },
-  cav:    { inf: 1, spear: 0.6, archer: 1.6, cav: 1, siege: 1.4 },
-  siege:  { inf: 1.2, spear: 1, archer: 1, cav: 0.7, siege: 1 }
+  inf:    { inf: 1.1, spear: 1.65, archer: 0.825, cav: 1.1, siege: 1.43 }, 
+  spear:  { inf: 0.77, spear: 1.1, archer: 1.1, cav: 1.76, siege: 1.32 }, 
+  archer: { inf: 1.65, spear: 1.1, archer: 1.1, cav: 0.715, siege: 1.1 }, 
+  cav:    { inf: 1.1, spear: 0.66, archer: 1.76, cav: 1.1, siege: 1.54 }, 
+  siege:  { inf: 1.32, spear: 1.1, archer: 1.1, cav: 0.77, siege: 1.1 }
 };
 const COUNTER_STRENGTH = 0.35;
 
@@ -76,14 +76,14 @@ export function cleanArmy(input: unknown, limits: { maxPerType?: number; maxTota
 
 export function armyPower(army: Army = {}): number {
   return Object.entries(army).reduce((sum, [kind, count]) =>
-    sum + TROOP_STATS[kind as TroopCode].attack * Math.max(0, Number(count) || 0), 0);
+    sum + (kind === "spy" ? 0 : TROOP_STATS[kind as TroopCode].attack * Math.max(0, Number(count) || 0)), 0);
 }
 export function armyDefensePower(army: Army = {}): number {
   return Object.entries(army).reduce((sum, [kind, count]) =>
-    sum + TROOP_STATS[kind as TroopCode].defense * Math.max(0, Number(count) || 0), 0);
+    sum + (kind === "spy" ? 0 : TROOP_STATS[kind as TroopCode].defense * Math.max(0, Number(count) || 0)), 0);
 }
 export function armyCount(army: Army = {}): number {
-  return Object.values(army).reduce((sum, count) => sum + Math.max(0, Number(count) || 0), 0);
+  return Object.entries(army).reduce((sum, [kind, count]) => sum + (kind === "spy" ? 0 : Math.max(0, Number(count) || 0)), 0);
 }
 export function lossesFor(army: Army, rate: number): Army {
   const out: Army = {};
@@ -126,7 +126,7 @@ export function classCounterMultiplier(own: Army, enemy: Army): number {
         * COUNTER[ownClass][enemyClass];
     }
   }
-  return Math.max(0.85, Math.min(1.2, 1 + (weighted - 1) * COUNTER_STRENGTH));
+  return Math.max(0.935, Math.min(1.32, 1 + (weighted - 1) * COUNTER_STRENGTH));
 }
 
 function modifiedArmyPower(army: Army, mods: BattleModifiers, enemy: Army, stat: "attack" | "defense"): number {

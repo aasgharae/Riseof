@@ -19,7 +19,7 @@ export function createCombatRules(config) {
         return power;
     }
     function armyCount(troops) { let count = 0; for (const id in troops)
-        count += troops[id] || 0; return count; }
+        if (id !== "spy") count += troops[id] || 0; return count; }
     function genGarrison(level, rng) {
         const maxUnlock = Math.max(1, Math.min(24, level + 2));
         const available = Object.keys(config.troops).filter(id => { const troop = config.troops[id]; return !!troop && troop.unlock <= maxUnlock && id !== "spy"; });
@@ -73,7 +73,7 @@ export function createCombatRules(config) {
                 multiplier += ax * dy * (config.counter[x]?.[y] || 0);
             }
         }
-        return multiplier > 0 ? Math.max(0.85, Math.min(1.2, damp(multiplier, config.counterStrength))) : 1;
+        return multiplier > 0 ? Math.max(0.935, Math.min(1.32, damp(multiplier, config.counterStrength))) : 1;
     }
     function troopMultVs(troopId, army) {
         const shares = classShares(army), cls = config.troopClass[troopId];
@@ -100,6 +100,7 @@ export function createCombatRules(config) {
     function losses(army, fraction) {
         const result = {};
         for (const id in army) {
+            if (id === "spy") continue;
             const count = army[id] || 0, n = Math.floor(count * fraction + 0.5);
             if (n > 0)
                 result[id] = Math.min(n, count);

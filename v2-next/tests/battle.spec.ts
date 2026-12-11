@@ -13,15 +13,15 @@ describe("authoritative V2 battle engine", () => {
 
   it("keeps attack and defense as separate troop attributes", () => {
     const army = { swordsman: 10, guard: 10, spy: 20 };
-    expect(armyCount(army)).toBe(40);
-    expect(armyPower(army)).toBe(320);
-    expect(armyDefensePower(army)).toBe(380);
+    expect(armyCount(army)).toBe(20);
+    expect(armyPower(army)).toBe(1100);
+    expect(armyDefensePower(army)).toBe(1100);
   });
 
   it("uses defender defense rather than its attack value", () => {
     const result = resolvePlayerBattle({ swordsman: 10 }, { guard: 10 });
-    expect(result.attackerPower).toBe(120);
-    expect(result.defenderPower).toBe(240);
+    expect(result.attackerPower).toBeCloseTo(569.25, 8);
+    expect(result.defenderPower).toBeCloseTo(672.75, 8);
     expect(result.win).toBe(false);
   });
 

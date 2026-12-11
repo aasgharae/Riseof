@@ -32,19 +32,19 @@ export function tribeLevelAt(distRatio){
 
 // ---- troops: 12 types, no gold in costs (gold is only for speed-ups) ----
 export const TROOPS={
-swordsman:{name:'شمشیرزن',icon:'🗡️',cost:{food:20,wood:5,iron:5},time:20,power:12,attack:12,defense:14,unlock:1},
-spearman:{name:'نیزه‌دار',icon:'🔱',cost:{food:18,wood:8},time:18,power:10,attack:10,defense:16,unlock:1},
-archer:{name:'کماندار',icon:'🏹',cost:{food:18,wood:12},time:22,power:14,attack:14,defense:8,unlock:1},
-axeman:{name:'تبرزن',icon:'🪓',cost:{food:22,wood:8,iron:4},time:24,power:16,attack:16,defense:10,unlock:3},
-guard:{name:'سپردار',icon:'🛡️',cost:{food:30,wood:10,stone:5,iron:10},time:35,power:20,attack:20,defense:24,unlock:5},
-cavalry:{name:'سواره‌نظام',icon:'🐎',cost:{food:45,wood:10,iron:15},time:55,power:28,attack:28,defense:18,unlock:7},
-camel:{name:'شترسوار',icon:'🐫',cost:{food:50,wood:8,iron:18},time:65,power:34,attack:34,defense:20,unlock:9},
-knight:{name:'شوالیه',icon:'⚜️',cost:{food:70,wood:15,stone:10,iron:30},time:90,power:44,attack:44,defense:32,unlock:11},
-royal:{name:'گارد سلطنتی',icon:'👑',cost:{food:90,wood:20,stone:20,iron:45},time:120,power:60,attack:60,defense:48,unlock:14},
-ram:{name:'دژکوب',icon:'🐏',cost:{wood:120,stone:40,iron:50},time:150,power:70,attack:70,defense:12,unlock:17},
-ballista:{name:'بالیستا',icon:'🎯',cost:{wood:100,stone:60,iron:70},time:180,power:82,attack:82,defense:18,unlock:20},
-catapult:{name:'منجنیق',icon:'💣',cost:{wood:180,stone:120,iron:90},time:220,power:105,attack:105,defense:15,unlock:24},
-spy:{name:'جاسوس',icon:'🕵️',cost:{food:25,wood:10,iron:5},time:30,power:0,attack:0,defense:0,unlock:4}};
+swordsman:{name:'شمشیرزن',icon:'🗡️',cost:{food:20,wood:5,iron:5},time:20,power:55,attack:55,defense:45,unlock:1},
+spearman:{name:'نیزه‌دار',icon:'🔱',cost:{food:18,wood:8},time:18,power:50,attack:50,defense:60,unlock:1},
+archer:{name:'کماندار',icon:'🏹',cost:{food:18,wood:12},time:22,power:70,attack:70,defense:35,unlock:1},
+axeman:{name:'تبرزن',icon:'🪓',cost:{food:22,wood:8,iron:4},time:24,power:75,attack:75,defense:40,unlock:3},
+guard:{name:'سپردار',icon:'🛡️',cost:{food:30,wood:10,stone:5,iron:10},time:35,power:55,attack:55,defense:65,unlock:5},
+cavalry:{name:'سواره‌نظام',icon:'🐎',cost:{food:45,wood:10,iron:15},time:55,power:80,attack:80,defense:45,unlock:7},
+camel:{name:'شترسوار',icon:'🐫',cost:{food:50,wood:8,iron:18},time:65,power:85,attack:85,defense:45,unlock:9},
+knight:{name:'شوالیه',icon:'⚜️',cost:{food:70,wood:15,stone:10,iron:30},time:90,power:90,attack:90,defense:60,unlock:11},
+royal:{name:'گارد سلطنتی',icon:'👑',cost:{food:90,wood:20,stone:20,iron:45},time:120,power:85,attack:85,defense:65,unlock:14},
+ram:{name:'دژکوب',icon:'🐏',cost:{wood:120,stone:40,iron:50},time:150,power:70,attack:70,defense:35,unlock:17},
+ballista:{name:'بالیستا',icon:'🎯',cost:{wood:100,stone:60,iron:70},time:180,power:90,attack:90,defense:30,unlock:20},
+catapult:{name:'منجنیق',icon:'💣',cost:{wood:180,stone:120,iron:90},time:220,power:100,attack:100,defense:25,unlock:24},
+spy:{name:'جاسوس',icon:'🕵️',cost:{food:25,wood:10,iron:5},time:30,power:0,attack:55,defense:40,unlock:4}};
 
 // ---- کلاس نیروها و تقابل: پیاده > نیزه‌دار > سواره > کماندار > پیاده (چرخه) ----
 export const TROOP_CLASS={swordsman:'inf',axeman:'inf',guard:'inf',spearman:'spear',archer:'archer',
@@ -53,11 +53,11 @@ export const CLASS_INFO={inf:{name:'پیاده',icon:'🗡️'},spear:{name:'ن�
  cav:{name:'سواره',icon:'🐎'},siege:{name:'محاصره',icon:'💣'},spy:{name:'جاسوس',icon:'🕵️'}};
 // COUNTER[مهاجم][مدافع] = ضریب قدرت مهاجم در برابر آن کلاس
 export const COUNTER={
- inf:{inf:1,spear:1.5,archer:0.75,cav:1,siege:1.3},
- spear:{inf:0.7,spear:1,archer:1,cav:1.6,siege:1.2},
- archer:{inf:1.5,spear:1,archer:1,cav:0.65,siege:1},
- cav:{inf:1,spear:0.6,archer:1.6,cav:1,siege:1.4},
- siege:{inf:1.2,spear:1,archer:1,cav:0.7,siege:1}};
+ inf:{inf:1.1,spear:1.65,archer:0.825,cav:1.1,siege:1.43},
+ spear:{inf:0.77,spear:1.1,archer:1.1,cav:1.76,siege:1.32},
+ archer:{inf:1.65,spear:1.1,archer:1.1,cav:0.715,siege:1.1},
+ cav:{inf:1.1,spear:0.66,archer:1.76,cav:1.1,siege:1.54},
+ siege:{inf:1.32,spear:1.1,archer:1.1,cav:0.77,siege:1.1}};
 
 // ---- buildings: gold mine removed in v13 ----
 export const BUILD_DEFS={
