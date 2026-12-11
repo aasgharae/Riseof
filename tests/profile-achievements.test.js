@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ACH,getStat} from '../quests.js';
+import {ACH,getStat,countClaimable} from '../quests.js';
 import {freshState,ensureDefaults} from '../state.js';
 
 test('v11 has a broad, uniquely identified achievement catalog',()=>{
@@ -23,4 +23,20 @@ test('profile and achievement-derived profile statistics survive defaults',()=>{
   assert.equal(getStat(s,'armyCount'),123);
   assert.equal(getStat(s,'goldStock'),456);
   assert.equal(getStat(s,'hideoutLevel'),7);
+});
+
+test('quest stats tolerate a missing player snapshot during startup',()=>{
+  assert.equal(getStat(undefined,'conquered'),0);
+  assert.equal(getStat(null,'kills'),0);
+});
+
+test('quest badge counting survives an unavailable conquest counter',()=>{
+  const broken=new Proxy({quests:{daily:[],weekly:[],ach:{}}},{
+    get(target,key,receiver){
+      if(key==='conquered')throw new TypeError("counter unavailable");
+      return Reflect.get(target,key,receiver);
+    }
+  });
+  assert.equal(countClaimable(broken),0);
+  assert.equal(countClaimable(undefined),0);
 });

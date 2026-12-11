@@ -18,7 +18,7 @@ export function weaknessAt(S,now=Date.now()){
   const nextIn=Math.max(0,(s.bossStart+(idx+1)*SEASON.rotHours*H)-now);
   return{weak:WEAK_ORDER[idx%5],resist:WEAK_ORDER[(idx+2)%5],nextIn};}
 
-// ضربه به غول: ضعف ×۱٫۶، مقاومت ×۰٫۷؛ غول تلفات سنگین می‌گیرد
+// سازگاری آفلاین تهاجم دریایی: ضعف ×۱٫۶، مقاومت ×۰٫۷؛ ناوگان تلفات سنگین می‌گیرد
 export function bossHit(S,army,fx,now=Date.now()){
   const {weak,resist}=weaknessAt(S,now),sh=classShares(army);
   let mult=0;for(const c in sh)mult+=sh[c]*(c===weak?1.6:c===resist?0.7:1);
@@ -66,7 +66,7 @@ export function finalizeSeason(S,now=Date.now()){
       cosmetics={hero:prize.hero,castle:prize.castle};
     }
     res={season:S.season.id,rank:me.rank,total:rows.length,dmg:me.dmg,...rw,cosmetics};}
-  else res={season:S.season.id,rank:null,total:rows.length,dmg:0,label:'بدون شرکت در نبرد با غول',gold:0,emblems:0};
+  else res={season:S.season.id,rank:null,total:rows.length,dmg:0,label:'بدون شرکت در تهاجم دریایی',gold:0,emblems:0};
   S.pastSeasons=S.pastSeasons||[];S.pastSeasons.unshift(res);S.pastSeasons.length=Math.min(S.pastSeasons.length,8);
   S.seasonHallOfFame=Array.isArray(S.seasonHallOfFame)?S.seasonHallOfFame:[];
   S.seasonHallOfFame.unshift({season:S.season.id,champions:rows.slice(0,10).map(r=>({id:r.id,name:r.name,rank:r.rank,dmg:r.dmg,avatarId:r.avatarId||'base-warrior-f'}))});
@@ -75,7 +75,7 @@ export function finalizeSeason(S,now=Date.now()){
   for(const k of ['food','wood','stone','iron'])S.resources[k]=SEASON_START_RESOURCES[k];
   S.season=newSeason(S.season.id+1,now);S.boss=null;
   return res;}
-// هر تیک: ساخت فصل، ظهور غول، پایان فصل
+// Offline compatibility: season clock and legacy local fallback; online event is server-owned.
 export function ensureSeason(S,now=Date.now()){
   const ev=[];
   if(!S.season)S.season=newSeason(1,now);

@@ -86,16 +86,16 @@ import {expeditionCap,hospitalCap,NPC as NPCCFG} from '../config.js';
 import {makeRng as mkRng} from '../js/noise.js';
 
 test('counters: spear beats cavalry, cavalry beats archers, archers beat infantry',()=>{
- assert.ok(counterMult({spearman:100},{cavalry:100})>1.3);
- assert.ok(counterMult({cavalry:100},{archer:100})>1.3);
- assert.ok(counterMult({archer:100},{swordsman:100})>1.25);
- assert.ok(counterMult({swordsman:100},{spearman:100})>1.25);
- assert.ok(counterMult({cavalry:100},{spearman:100})<0.8);
- const r1=battle({spearman:200},{army:{cavalry:100}});   // نیزه‌دار ۲۰۰۰ در برابر سواره ۲۸۰۰
- const r2=battle({swordsman:167},{army:{cavalry:100}});  // قدرت خام برابر، بدون برتری
+ assert.ok(counterMult({spearman:100},{cavalry:100})>1.1);
+ assert.ok(counterMult({cavalry:100},{archer:100})>1.1);
+ assert.ok(counterMult({archer:100},{swordsman:100})>1.1);
+ assert.ok(counterMult({swordsman:100},{spearman:100})>1.1);
+ assert.ok(counterMult({cavalry:100},{spearman:100})<0.95);
+ const r1=battle({spearman:210},{army:{cavalry:100}});   // نیزه‌دار ۲۰۰۰ در برابر سواره ۲۸۰۰
+ const r2=battle({swordsman:150},{army:{cavalry:100}});  // قدرت دفاعی برابر، بدون برتری
  assert.ok(r1.win&&!r2.win);
  assert.ok(bestCounters({cavalry:50})[0].cls==='spear');
- assert.ok(troopMultVs('archer',{swordsman:10})>1.25);
+ assert.ok(troopMultVs('archer',{swordsman:10})>1.1);
 });
 test('expedition cap reaches 70000 at muster level 30',()=>{
  assert.equal(expeditionCap({buildings:[{type:'muster',level:30}]}),70000);

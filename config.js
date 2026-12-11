@@ -32,19 +32,19 @@ export function tribeLevelAt(distRatio){
 
 // ---- troops: 12 types, no gold in costs (gold is only for speed-ups) ----
 export const TROOPS={
-swordsman:{name:'شمشیرزن',icon:'🗡️',cost:{food:60,iron:20},time:15,power:12,unlock:1},
-spearman:{name:'نیزه‌دار',icon:'🔱',cost:{food:50,wood:30},time:14,power:10,unlock:1},
-archer:{name:'کماندار',icon:'🏹',cost:{food:70,wood:50},time:18,power:14,unlock:1},
-axeman:{name:'تبرزن',icon:'🪓',cost:{food:80,wood:40},time:20,power:16,unlock:3},
-guard:{name:'سپردار',icon:'🛡️',cost:{food:90,wood:60,iron:30},time:24,power:20,unlock:5},
-cavalry:{name:'سواره‌نظام',icon:'🐎',cost:{food:120,iron:40},time:30,power:28,unlock:7},
-camel:{name:'شترسوار',icon:'🐫',cost:{food:130,wood:50,iron:45},time:34,power:34,unlock:9},
-knight:{name:'شوالیه',icon:'⚜️',cost:{food:160,iron:90,stone:40},time:42,power:44,unlock:11},
-royal:{name:'گارد سلطنتی',icon:'👑',cost:{food:220,iron:130,stone:80},time:55,power:60,unlock:14},
-ram:{name:'دژکوب',icon:'🐏',cost:{wood:260,iron:110,stone:120},time:60,power:70,unlock:17},
-ballista:{name:'بالیستا',icon:'🎯',cost:{wood:220,iron:130},time:65,power:82,unlock:20},
-catapult:{name:'منجنیق',icon:'💣',cost:{wood:280,stone:220,iron:100},time:80,power:105,unlock:24},
-spy:{name:'جاسوس',icon:'🕵️',cost:{food:90,wood:50,iron:15},time:22,power:1,unlock:4}};
+swordsman:{name:'شمشیرزن',icon:'🗡️',cost:{food:20,wood:5,iron:5},time:20,power:55,attack:55,defense:45,unlock:1},
+spearman:{name:'نیزه‌دار',icon:'🔱',cost:{food:18,wood:8},time:18,power:50,attack:50,defense:60,unlock:1},
+archer:{name:'کماندار',icon:'🏹',cost:{food:18,wood:12},time:22,power:70,attack:70,defense:35,unlock:1},
+axeman:{name:'تبرزن',icon:'🪓',cost:{food:22,wood:8,iron:4},time:24,power:75,attack:75,defense:40,unlock:3},
+guard:{name:'سپردار',icon:'🛡️',cost:{food:30,wood:10,stone:5,iron:10},time:35,power:55,attack:55,defense:65,unlock:5},
+cavalry:{name:'سواره‌نظام',icon:'🐎',cost:{food:45,wood:10,iron:15},time:55,power:80,attack:80,defense:45,unlock:7},
+camel:{name:'شترسوار',icon:'🐫',cost:{food:50,wood:8,iron:18},time:65,power:85,attack:85,defense:45,unlock:9},
+knight:{name:'شوالیه',icon:'⚜️',cost:{food:70,wood:15,stone:10,iron:30},time:90,power:90,attack:90,defense:60,unlock:11},
+royal:{name:'گارد سلطنتی',icon:'👑',cost:{food:90,wood:20,stone:20,iron:45},time:120,power:85,attack:85,defense:65,unlock:14},
+ram:{name:'دژکوب',icon:'🐏',cost:{wood:120,stone:40,iron:50},time:150,power:70,attack:70,defense:35,unlock:17},
+ballista:{name:'بالیستا',icon:'🎯',cost:{wood:100,stone:60,iron:70},time:180,power:90,attack:90,defense:30,unlock:20},
+catapult:{name:'منجنیق',icon:'💣',cost:{wood:180,stone:120,iron:90},time:220,power:100,attack:100,defense:25,unlock:24},
+spy:{name:'جاسوس',icon:'🕵️',cost:{food:25,wood:10,iron:5},time:30,power:0,attack:55,defense:40,unlock:4}};
 
 // ---- کلاس نیروها و تقابل: پیاده > نیزه‌دار > سواره > کماندار > پیاده (چرخه) ----
 export const TROOP_CLASS={swordsman:'inf',axeman:'inf',guard:'inf',spearman:'spear',archer:'archer',
@@ -53,11 +53,11 @@ export const CLASS_INFO={inf:{name:'پیاده',icon:'🗡️'},spear:{name:'ن�
  cav:{name:'سواره',icon:'🐎'},siege:{name:'محاصره',icon:'💣'},spy:{name:'جاسوس',icon:'🕵️'}};
 // COUNTER[مهاجم][مدافع] = ضریب قدرت مهاجم در برابر آن کلاس
 export const COUNTER={
- inf:{inf:1,spear:1.5,archer:0.75,cav:1,siege:1.3},
- spear:{inf:0.7,spear:1,archer:1,cav:1.6,siege:1.2},
- archer:{inf:1.5,spear:1,archer:1,cav:0.65,siege:1},
- cav:{inf:1,spear:0.6,archer:1.6,cav:1,siege:1.4},
- siege:{inf:1.2,spear:1,archer:1,cav:0.7,siege:1}};
+ inf:{inf:1.1,spear:1.65,archer:0.825,cav:1.1,siege:1.43},
+ spear:{inf:0.77,spear:1.1,archer:1.1,cav:1.76,siege:1.32},
+ archer:{inf:1.65,spear:1.1,archer:1.1,cav:0.715,siege:1.1},
+ cav:{inf:1.1,spear:0.66,archer:1.76,cav:1.1,siege:1.54},
+ siege:{inf:1.32,spear:1.1,archer:1.1,cav:0.77,siege:1.1}};
 
 // ---- buildings: gold mine removed in v13 ----
 export const BUILD_DEFS={
@@ -108,7 +108,7 @@ export const EXTRA_NAMES=['گرگ','شاهین','اژدها','پلنگ','عقا�
 
 // ---- NPC: رشد، جنگ بین خودشان، حمله به بازیکن ----
 // قدرت اثر تقابل: ۱ = جدول کامل، ۰ = بدون تقابل. ضریب نهایی = 1 + (ضریب جدول − 1) × این عدد
-export const COUNTER_STRENGTH=0.6;
+export const COUNTER_STRENGTH=0.35;
 // ظرفیت حمل غنیمت هر سرباز زنده‌ی مهاجم (مجموع همه‌ی منابع)
 export const CARRY_PER_UNIT=40;
 // قدرت پایه‌ی گارد هر قلعه/گنج = 150 × سطح^NPC_POWER_EXP (قبلاً ۱٫۷۵). سطح ۳۰ حدود ۶٫۵ برابر قوی‌تر از قبل است.
@@ -118,7 +118,7 @@ export const NPC_LOOT_EXP=1.45;
 export const NPC={buff:1.35,growCap:1.35,growStep:1.008,warEverySec:12,raidMinSec:150,raidMaxSec:330,firstRaidSec:240,raidSpeed:0.05,warSpeed:0.05,
  respawnMinSec:45,respawnMaxSec:120,siteCooldownSec:480};
 
-// ---- انرژی روزانه، فصل، غول، کمپ ----
+// ---- انرژی روزانه، فصل، تهاجم دریایی، کمپ ----
 export const ENERGY={max:100,move:5,spy:2};           // هر جابجایی لشکر ۵ واحد از ۱۰۰ واحد روزانه
 export const INTEL_TTL=600;                           // ثانیه اعتبار اطلاعات جاسوسی
 export const SEASON={days:CONFIG.seasonLength,bossHours:48,rotHours:6,itemPool:20,maxHits:16};

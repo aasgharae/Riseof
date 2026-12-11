@@ -16,7 +16,7 @@ test('raid loot never exceeds what survivors can carry',()=>{
   assert.equal(before-Object.values(S.resources).reduce((a,b)=>a+b,0),stolen);
 });
 test('a narrow raid win steals far less than a crushing one',()=>{
-  const narrow=mk({swordsman:1000},null),crush=mk({swordsman:10},null);
+  const narrow=mk({swordsman:850},null),crush=mk({swordsman:10},null);
   const rn=resolveRaid(narrow,{army:{swordsman:1100},from:'x'},()=>0.5);
   const rc=resolveRaid(crush,{army:{swordsman:1100},from:'x'},()=>0.5);
   const sn=Object.values(rn.loot).reduce((a,b)=>a+b,0),sc=Object.values(rc.loot).reduce((a,b)=>a+b,0);

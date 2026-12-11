@@ -181,7 +181,7 @@ export function drawCamp(c,x,y,s,t,col){
   c.fillStyle='rgba(255,170,60,'+f+')';c.beginPath();c.moveTo(fx-s*0.08,fy);c.quadraticCurveTo(fx,fy-s*0.3*f,fx+s*0.08,fy);c.fill();
   c.fillStyle='rgba(255,230,140,.9)';c.beginPath();c.moveTo(fx-s*0.04,fy);c.quadraticCurveTo(fx,fy-s*0.16*f,fx+s*0.04,fy);c.fill();
 }
-// ---------- غول سنگی آخر فصل ----------
+
 export function drawGiant(c,x,y,s,t){
   const br=Math.sin(t*1.6)*s*0.02,lv=0.55+0.45*Math.sin(t*3);
   const g=c.createRadialGradient(x,y-s*1.5,s*0.3,x,y-s*1.5,s*3);g.addColorStop(0,'rgba(255,90,40,'+(0.28*lv)+')');g.addColorStop(1,'rgba(255,90,40,0)');

@@ -1,0 +1,78 @@
+name: RISE Unified Canvas V2 CI
+on:
+  push:
+    branches: [unified-v2-canvas, fix/v2-release-hardening]
+    paths:
+      - "v2-next/**"
+      - "app.js"
+      - "index.html"
+      - "frontend-ts/runtime/online/**"
+      - "frontend-ts/runtime/cosmetics.js"
+      - "style.css"
+      - "js/**"
+      - "tests/**"
+      - ".github/workflows/unified-v2-canvas-ci.yml"
+      - ".github/workflows/deploy-v2-production.yml"
+      - "v2-next/wrangler.production.toml"
+  pull_request:
+    branches: [unified-v2-canvas, classic-canvas-high-detail, classic-gameplay-integration]
+    paths:
+      - "v2-next/**"
+      - "app.js"
+      - "index.html"
+      - "frontend-ts/runtime/online/**"
+      - ".github/workflows/unified-v2-canvas-ci.yml"
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: rise
+          POSTGRES_PASSWORD: rise_ci_password
+          POSTGRES_DB: rise_rewrite_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rise -d rise_rewrite_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: v2-next/package.json
+      - name: Install dependencies
+        working-directory: v2-next
+        run: npm install
+      - name: Validate production deployment workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-v2-production.yml"); puts "Production workflow YAML parses."'
+      - name: Check migration runner shell syntax
+        run: bash -n v2-next/scripts/migrate-database.sh
+      - name: Check integrated browser JavaScript syntax
+        run: |
+          node --check app.js
+          node --check frontend-ts/runtime/online/bootstrap-v2.js
+          node --check frontend-ts/runtime/cosmetics.js
+      - name: Run player syndicate capacity regression tests
+        run: node --test tests/clans.test.js
+      - name: Typecheck
+        working-directory: v2-next
+        run: npm run typecheck
+      - name: Unit tests
+        working-directory: v2-next
+        run: npm test
+      - name: Apply versioned migrations on clean PostgreSQL
+        env:
+          DATABASE_URL: postgresql://rise:rise_ci_password@127.0.0.1:5432/rise_rewrite_ci
+        run: bash v2-next/scripts/migrate-database.sh
+      - name: Verify foundation invariants
+        env:
+          PGPASSWORD: rise_ci_password
+        run: for test_file in v2-next/database/tests/*.sql; do echo "Testing $test_file"; psql -h 127.0.0.1 -U rise -d rise_rewrite_ci -v ON_ERROR_STOP=1 -f "$test_file"; done

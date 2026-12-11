@@ -10,6 +10,7 @@ const combat = createCombatRules({
   npcPowerExponent: NPC_POWER_EXP
 });
 export const armyPower = combat.armyPower;
+export const armyDefensePower = combat.armyDefensePower;
 export const armyCount = combat.armyCount;
 export const genGarrison = combat.genGarrison;
 export const classShares = combat.classShares;

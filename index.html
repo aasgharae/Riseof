@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>RISE v14 — Final Pre-Server Edition</title><link rel="stylesheet" href="style.css"></head><body><div id="onlineGate" aria-label="در حال بارگذاری بازی"><img class="boot-art" src="assets/ui/rise-loading.webp" alt="RISE OF CLANS — در حال بارگذاری" fetchpriority="high"><div class="boot-error" data-online-message hidden></div></div>
+<title>RISE OF CLANS — V2</title><link rel="stylesheet" href="style.css"></head><body><div id="onlineGate" aria-label="در حال بارگذاری بازی"><img class="boot-art" src="assets/ui/rise-loading.webp" alt="RISE OF CLANS — در حال بارگذاری" fetchpriority="high"><div class="boot-error" data-online-message hidden></div></div>
 <div id="game">
 <div id="mapWrap"><canvas id="cv"></canvas>
 <div id="topbar">
@@ -25,7 +25,7 @@
     <button data-menu="quests"><img src="assets/ui/quests.svg" alt=""><span>دستاوردها و مأموریت‌ها</span></button>
     <button data-menu="board"><img src="assets/ui/trophy.svg" alt=""><span>جدول رده‌بندی</span></button>
     <button data-menu="empire"><img src="assets/ui/empire.svg" alt=""><span>امپراتوری</span></button>
-    <button data-menu="clan"><img src="assets/ui/clan.svg" alt=""><span>قبیله و اتحادها</span></button>
+    <button data-menu="clan"><img src="assets/ui/clan.svg" alt=""><span>سندیکاها</span></button>
     <button data-menu="msgs"><img src="assets/ui/messages.svg" alt=""><span>پیام‌ها</span></button>
     <button data-menu="reports"><img src="assets/ui/reports.svg" alt=""><span>تاریخچه نبردها</span></button>
     <button data-menu="shop"><img src="assets/ui/shop.svg" alt=""><span>فروشگاه</span></button>
@@ -38,6 +38,7 @@
 <div id="admin" hidden><div id="adminCard"><div id="adminHead"><b>🛡 پنل مدیریت</b><button id="adminClose">✕</button></div><div id="admBody"></div></div></div>
 <div id="toast"></div></div><script src="https://telegram.org/js/telegram-web-app.js"></script><script>
 (function(){
+  window.RISE_V2_API_BASE='https://rise-online-api-v2-preview.aasgharae.workers.dev';
   const tg=window.Telegram&&window.Telegram.WebApp;
   try{tg&&tg.ready&&tg.ready();tg&&tg.expand&&tg.expand();}catch(e){}
   function showBootError(message){
@@ -46,12 +47,27 @@
     const gate=document.getElementById('onlineGate');
     if(gate)gate.classList.add('has-error');
   }
+  window.showBootError=showBootError;
+  // Capture module/import resource failures too; these errors often have no e.message.
   window.addEventListener('error',function(e){
-    if(e&&e.message) showBootError(e.message);
-  });
+    const target=e&&e.target;
+    if(target&&target!==window&&target.tagName){
+      const resource=target.src||target.href;
+      if(resource){showBootError('بارگذاری فایل بازی ناموفق بود: '+resource);return;}
+    }
+    if(e){const detail=e.error&&e.error.stack?e.error.stack:[e.message||'خطای جاوااسکریپت',e.filename?('at '+e.filename+':'+e.lineno+':'+e.colno):''].filter(Boolean).join('\n');showBootError(detail);}
+  },true);
   window.addEventListener('unhandledrejection',function(e){
     const reason=e&&e.reason;
-    showBootError(reason&&reason.message?reason.message:String(reason||'خطای ناشناخته'));
+    showBootError(reason&&reason.stack?reason.stack:(reason&&reason.message?reason.message:String(reason||'خطای ناشناخته')));
   });
+  // Never leave a silent splash if module startup stalls before app.js runs.
+  window.setTimeout(function(){
+    const gate=document.getElementById('onlineGate');
+    const node=document.querySelector('[data-online-message]');
+    if(gate&&!gate.classList.contains('is-hidden')&&node&&node.hidden){
+      showBootError('راه‌اندازی بازی بیش از ۲۵ ثانیه طول کشید؛ احتمالاً بارگذاری فایل‌های بازی یا پاسخ سرور متوقف شده است. صفحه را تازه‌سازی کن و اگر تکرار شد از صفحه عکس بفرست.');
+    }
+  },25000);
 })();
-</script><script type="module" src="app.js?v=boot-error-visible-20261206e"></script></body></html>
+</script><script type="module" src="./app.bundle.js?v=troop-stats-20261211"></script></body></html>

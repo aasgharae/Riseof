@@ -1,7 +1,7 @@
 import {WORLD_W, WORLD_H, BIOME, generateWorld} from './worldgen.js';
 import {makeRng, hash2} from './noise.js';
 import {drawCastle, drawTree, drawFlag, drawTower} from './castles.js';
-import {K,drawPine,drawOak,drawBush,drawHill,drawMountain,drawCave,drawChest,drawRuins,drawSquad,drawCamp,drawGiant} from './scenery.js';
+import {K,drawPine,drawOak,drawBush,drawHill,drawMountain,drawCave,drawChest,drawRuins,drawSquad,drawCamp} from './scenery.js';
 import {SITE_KINDS,siteReady} from '../sites.js';
 import {CastleScene} from './castleview.js';
 import {BOSS_POS} from '../config.js';
@@ -20,8 +20,9 @@ const COL=['#3d6a8f','#4a7fa5','#e5d5a0','#a8b06e','#9aa763','#7d8f4e','#5f7a42'
 
 const WORLD_TILE_PX=30; // پیکسل کنواس برای هر تایل در زوم ۱
 
-export function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=false){
-  const s=Math.max(18,size),r=s*.5;
+export function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=false,level=1){
+  const lv=Math.max(1,Math.min(30,Math.floor(Number(level)||1)));
+  const s=Math.max(18,size)*(1+Math.min(.10,Math.max(0,lv-1)*.003)),r=s*.5;
   const tribes=[
     {cloth:'#17191d',edge:'#8b8b91',ink:'#f5ead4',mark:'☠',roof:'#24262b',wood:'#3c3028',accent:'#b8b3a5'},
     {cloth:'#277448',edge:'#8acb87',ink:'#f4e8c9',mark:'♌',roof:'#397f4c',wood:'#65452b',accent:'#d7b76b'},
@@ -32,60 +33,56 @@ export function drawTribeMark(c,x,y,size,type=0,color='#25272d',time=0,owned=fal
   const f=tribes[((Number(type)||0)%5+5)%5];
   c.save();c.translate(x,y);
   c.fillStyle='rgba(0,0,0,.36)';c.beginPath();c.ellipse(0,r*.68,r*1.35,r*.34,0,0,Math.PI*2);c.fill();
-  // Defensive ring / palisade base
-  c.fillStyle=f.wood;c.strokeStyle='rgba(18,15,12,.9)';c.lineWidth=Math.max(1,s*.045);
-  c.beginPath();c.moveTo(-r*1.18,r*.42);c.lineTo(-r*1.05,-r*.18);c.lineTo(-r*.8,-r*.18);c.lineTo(-r*.65,r*.42);c.lineTo(-r*.5,-r*.26);c.lineTo(-r*.25,r*.42);c.lineTo(0,-r*.3);c.lineTo(r*.25,r*.42);c.lineTo(r*.5,-r*.26);c.lineTo(r*.65,r*.42);c.lineTo(r*.8,-r*.18);c.lineTo(r*1.05,-r*.18);c.lineTo(r*1.18,r*.42);c.closePath();c.fill();c.stroke();
-  // Three dimensional main war tent / command pavilion
-  const g=c.createLinearGradient(-r,-r, r,r);g.addColorStop(0,f.edge);g.addColorStop(.24,f.roof);g.addColorStop(1,f.cloth);
+  // A low camp perimeter: rope and timber stakes, never castle walls or battlements.
+  c.strokeStyle=f.wood;c.lineWidth=Math.max(1,s*.035);c.setLineDash([s*.12,s*.075]);
+  c.beginPath();c.ellipse(0,r*.34,r*1.12,r*.30,0,0,Math.PI*2);c.stroke();c.setLineDash([]);
+  for(let i=0;i<10;i++){
+    const a=i*Math.PI*2/10,px=Math.cos(a)*r*1.08,py=r*.34+Math.sin(a)*r*.29;
+    c.strokeStyle=f.accent;c.lineWidth=Math.max(1,s*.045);c.beginPath();
+    c.moveTo(px,py-s*.07);c.lineTo(px,py+s*.06);c.stroke();
+  }
+  // Main war tent / command pavilion.
+  const g=c.createLinearGradient(-r,-r,r,r);g.addColorStop(0,f.edge);g.addColorStop(.24,f.roof);g.addColorStop(1,f.cloth);
   c.fillStyle=g;c.beginPath();c.moveTo(-r*.98,r*.43);c.lineTo(-r*.78,-r*.22);c.lineTo(-r*.12,-r*1.04);c.lineTo(r*.76,-r*.24);c.lineTo(r*.98,r*.43);c.closePath();c.fill();
   c.strokeStyle='rgba(12,12,12,.9)';c.lineWidth=Math.max(1.2,s*.06);c.stroke();
   c.fillStyle='rgba(0,0,0,.22)';c.beginPath();c.moveTo(-r*.12,-r*1.04);c.lineTo(r*.76,-r*.24);c.lineTo(r*.98,r*.43);c.lineTo(r*.12,r*.43);c.closePath();c.fill();
   c.strokeStyle='rgba(255,235,195,.4)';c.lineWidth=Math.max(1,s*.025);c.beginPath();c.moveTo(-r*.12,-r*1.0);c.lineTo(-r*.12,r*.4);c.stroke();
-  // central gate and warm-lit entrance
   c.fillStyle='#17120e';c.beginPath();c.moveTo(-r*.25,r*.43);c.lineTo(-r*.25,-r*.02);c.quadraticCurveTo(0,-r*.48,r*.25,-r*.02);c.lineTo(r*.25,r*.43);c.closePath();c.fill();
   c.fillStyle='rgba(255,190,85,.28)';c.beginPath();c.ellipse(0,r*.25,r*.2,r*.12,0,0,7);c.fill();
-  // faction-specific insignia medallion
   c.fillStyle=f.edge;c.beginPath();c.arc(0,-r*.36,r*.23,0,Math.PI*2);c.fill();
   c.strokeStyle=f.wood;c.lineWidth=Math.max(1,s*.035);c.stroke();
   c.fillStyle=f.ink;c.font=`bold ${Math.max(10,r*.36)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
   c.textAlign='center';c.textBaseline='middle';c.fillText(f.mark,0,-r*.35);
-  // twin standards and moving pennants
+  // Twin standards.
   for(const side of[-1,1]){
     const px=side*r*.88,top=-r*1.18;
     c.strokeStyle='#d8c49c';c.lineWidth=Math.max(1.3,s*.045);c.beginPath();c.moveTo(px,r*.18);c.lineTo(px,top);c.stroke();
     c.fillStyle=f.cloth;c.beginPath();c.moveTo(px,top);c.lineTo(px+side*r*.5,top+r*.16+Math.sin(time*3+side)*r*.04);c.lineTo(px,top+r*.48);c.closePath();c.fill();
     c.strokeStyle=f.edge;c.lineWidth=Math.max(.7,s*.018);c.stroke();
   }
-  // owner crest
+  // Higher levels expand the camp with more tents, stores and a fire — not fortifications.
+  if(lv>=10){
+    for(const side of[-1,1]){
+      const tx=side*r*.83,ty=r*.27,tw=r*.30,th=r*.34;
+      c.fillStyle=f.roof;c.beginPath();c.moveTo(tx-tw,ty+th*.45);c.lineTo(tx,ty-th);c.lineTo(tx+tw,ty+th*.45);c.closePath();c.fill();
+      c.strokeStyle=f.edge;c.lineWidth=Math.max(1,s*.025);c.stroke();
+      c.fillStyle='rgba(20,14,9,.8)';c.beginPath();c.ellipse(tx,ty+th*.3,tw*.16,th*.18,0,0,Math.PI*2);c.fill();
+    }
+  }
+  if(lv>=19){
+    c.fillStyle='rgba(255,137,48,.85)';c.beginPath();c.arc(-r*.58,r*.48,r*.09,0,Math.PI*2);c.fill();
+    c.fillStyle='rgba(255,205,104,.8)';c.beginPath();c.arc(-r*.58,r*.48,r*.045,0,Math.PI*2);c.fill();
+    c.fillStyle=f.wood;c.fillRect(r*.48,r*.34,r*.24,r*.16);
+    c.strokeStyle=f.accent;c.lineWidth=Math.max(1,s*.02);c.strokeRect(r*.48,r*.34,r*.24,r*.16);
+  }
   if(owned){c.fillStyle='#f2d16d';c.beginPath();c.arc(-r*.72,-r*.65,r*.22,0,7);c.fill();c.fillStyle='#3a2915';c.font='bold '+Math.max(8,r*.25)+'px sans-serif';c.fillText('♛',-r*.72,-r*.65);}
-
   c.restore();
 }
 
-// NPC strongholds evolve visually with their actual level; presentation only.
+// NPC factions always remain camps at every level. Upgrades add tents and camp detail, never castles.
 export function drawNpcStronghold(c,x,y,size,type=0,color='#777777',time=0,level=1,owned=false){
   const lv=Math.max(1,Math.min(30,Math.floor(Number(level)||1)));
-  const faction=FACTIONS[((Number(type)||0)%FACTIONS.length+FACTIONS.length)%FACTIONS.length];
-  const palette={wall:lv>=19?'#8f9695':'#9b9282',keep:lv>=19?'#b8b2a1':'#aaa18f',roof:color||faction.color,shade:'#45494a'};
-  if(lv<=7){drawTribeMark(c,x,y,size,type,color,time,owned);return;}
-  const scale=lv>=19?1.13:1.0;
-  drawCastle(c,x,y,size*scale,color,time,0,lv,palette);
-  const emblem=['☠','♌','🦅','☾','☀'][((Number(type)||0)%5+5)%5];
-  const sealY=y-size*.19;
-  c.save();
-  c.fillStyle=lv>=19?'#d8c28c':'#d0bd91';c.strokeStyle='rgba(25,22,18,.9)';c.lineWidth=Math.max(1,size*.025);
-  c.beginPath();c.arc(x,sealY,size*.105,0,Math.PI*2);c.fill();c.stroke();
-  c.fillStyle='#25221e';c.font=`bold ${Math.max(9,size*.16)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-  c.textAlign='center';c.textBaseline='middle';c.fillText(emblem,x,sealY);c.restore();
-  if(lv>=19){
-    for(const side of[-1,1]){
-      const tx=x+side*size*.64,ty=y-size*.18;
-      drawTower(c,tx,ty,size*.3,{body:'#a9a18f',shade:'#55534e',roofColor:color});
-      drawFlag(c,tx,ty-size*.46,size*.22,size*.34,color,time+side*.2);
-    }
-    c.strokeStyle='rgba(242,220,174,.85)';c.lineWidth=Math.max(1,size*.035);
-    c.beginPath();c.moveTo(x-size*.46,y-size*.56);c.lineTo(x+size*.46,y-size*.56);c.stroke();
-  }
+  drawTribeMark(c,x,y,size,type,color,time,owned,lv);
 }
 // مختصات رویداد pointer برحسب CSS pixel هستند، اما Canvas با DPR=2 رسم می‌شود.
 export function isWithinHitRadius(pointerX,pointerY,targetX,targetY,radius){
@@ -185,7 +182,8 @@ export class Renderer{
     const test=(x,y,s)=>{const[px,py]=scr(x,y);s=Math.max(s,26);return isWithinHitRadius(cx*2,cy*2,px,py,s);};
     for(const player of this.otherPlayers||[]){if(test(player.x,player.y,ppu*1.5))return{kind:'onlinePlayer',player};}
     if(this.S.homePos&&test(this.S.homePos.x,this.S.homePos.y,ppu*1.6))return{kind:'home'};
-    if(this.bossOn&&test(BOSS_POS.x,BOSS_POS.y-ppu*1.5,ppu*3))return{kind:'boss'};
+    const landing=this.S?.pirateEvent?.event?.landing,bossPos=landing&&Number.isFinite(Number(landing.x))&&Number.isFinite(Number(landing.y))?landing:BOSS_POS;
+    if(this.bossOn&&test(bossPos.x,bossPos.y-ppu*1.5,ppu*3))return{kind:'boss'};
     for(const k of this.S.camps||[]){if(test(k.x,k.y,ppu*1.2))return{kind:'camp',camp:k};}
     for(const st of this.S.sites||[]){if(test(st.x,st.y,ppu*1.2))return{kind:'site',site:st};}
     for(const tr of this.S.tribes){if(test(tr.x,tr.y,ppu*1.5))return{kind:'tribe',tribe:tr};}
@@ -373,18 +371,19 @@ export class Renderer{
         c.restore();
         if(sz>=18&&this.zoom>=0.45)this._label2(c,SITE_KINDS[st.kind].icon+' '+st.name,ready?'⚔'+this._fmt(st.power)+' • Lv'+st.level:'💤 در حال بازسازی',px,py+sz*0.45,'#9be8ff',ppu);}
     }
-    // کمپ‌ها و غول آخر فصل
+    // کمپ‌ها و جبهه دریایی دزدان
     if(S0){
       for(const k of S0.camps||[]){const[px,py]=scr(k.x,k.y);if(px<-120||px>W+120||py<-120||py>H+120)continue;
         const sz=Math.max(14,ppu*1.3);
         if(ppu*1.3>=14){drawCamp(c,px,py,sz,this.t,'#3f8bd6');
-          if(this.zoom>=0.4)this._label2(c,(k.field?'🚩 موضع ':'⛺ کمپ ')+(k.cmdIcon||''),'👥'+this._fmt(Object.values(k.army).reduce((a,b)=>a+b,0)),px,py+sz*0.4,'#9bd0ff',ppu);}
+          if(this.zoom>=0.4){const campState=k.status==='deploying'?'⏳ در راه استقرار':k.status==='returning'?'↩ در حال بازگشت':'👥'+this._fmt(Object.values(k.army).reduce((a,b)=>a+b,0));this._label2(c,(k.field?'🚩 موضع ':'⛺ کمپ ')+(k.cmdIcon||''),campState,px,py+sz*0.4,'#9bd0ff',ppu);}}
         else{c.fillStyle='#3f8bd6';c.strokeStyle='#000';c.lineWidth=1.5;c.beginPath();c.moveTo(px,py-7);c.lineTo(px+7,py+5);c.lineTo(px-7,py+5);c.closePath();c.fill();c.stroke();}}
-      if(this.bossOn){const[px,py]=scr(BOSS_POS.x,BOSS_POS.y);
+      if(this.bossOn){const landing=this.S?.pirateEvent?.event?.landing,bossPos=landing&&Number.isFinite(Number(landing.x))&&Number.isFinite(Number(landing.y))?landing:BOSS_POS;const[px,py]=scr(bossPos.x,bossPos.y);
         if(px>-300&&px<W+300&&py>-300&&py<H+300){
-          if(ppu>=8){const sz=Math.max(40,ppu*2.2);drawGiant(c,px,py,sz,this.t);
-            if(this.zoom>=0.3)this._label2(c,'🗿 غول آخر فصل','نامیرا • ضربه بزن، امتیاز بگیر',px,py+sz*0.45,'#ff9d5c',ppu);}
-          else{c.fillStyle='#ff5a28';c.strokeStyle='#000';c.lineWidth=2;c.beginPath();c.arc(px,py,10,0,7);c.fill();c.stroke();c.font='bold 13px Vazirmatn';c.textAlign='center';c.fillStyle='#fff';c.fillText('☠',px,py+5);}}}
+          c.textAlign='center';c.textBaseline='middle';
+          if(ppu>=5){c.font='bold '+Math.max(28,Math.min(64,ppu*2.1))+'px sans-serif';c.fillText('🚢',px,py);
+            if(this.zoom>=0.3)this._label2(c,'🚢 ناوگان دزدان دریایی','جبهه ساحلی • برای حمله لمس کن',px,py+Math.max(22,ppu*1.1),'#ffbd70',ppu);}
+          else{c.fillStyle='#173b58';c.strokeStyle='#f0c27b';c.lineWidth=2;c.beginPath();c.moveTo(px-13,py-3);c.lineTo(px+13,py-3);c.lineTo(px+7,py+8);c.lineTo(px-8,py+8);c.closePath();c.fill();c.stroke();c.font='bold 12px sans-serif';c.fillStyle='#fff';c.fillText('⚓',px,py-13);}}}
     }
     // نام قلمروها وقتی دور هستیم
     if(this.zoom<0.55){
@@ -519,8 +518,8 @@ export class Renderer{
         c.fillStyle='#2a1c05';c.font='bold 14px Vazirmatn';c.textAlign='center';c.fillText('★',hx,hy+5);}}
     // لشکرهای در حرکت
     for(const m of this.S.marches||[]){
-      const prog=1-(m.travelLeft/m.travelTotal);
-      const pos=m.route?pointOnRoute(m.route,prog):{x:m.hx+(m.tx-m.hx)*prog,y:m.hy+(m.ty-m.hy)*prog};
+      const total=Math.max(1,Number(m.travelTotal)||Number(m.travelLeft)||1),left=Math.max(0,Number(m.travelLeft)||0),prog=Math.max(0,Math.min(1,1-left/total));
+      const pos=Array.isArray(m.route)&&m.route.length>1?pointOnRoute(m.route,prog):{x:m.hx+(m.tx-m.hx)*prog,y:m.hy+(m.ty-m.hy)*prog};
       const mx=pos.x,my=pos.y;
       const[px,py]=scr(mx,my),r=Math.max(7,ppu*0.3);
       c.fillStyle='rgba(0,0,0,.3)';c.beginPath();c.ellipse(px,py+4,r*1.3,r*0.45,0,0,7);c.fill();
@@ -528,7 +527,7 @@ export class Renderer{
       c.fillStyle='#fff';c.font=`bold ${Math.max(10,r*1.2)}px Vazirmatn`;c.textAlign='center';c.fillText(m.returning?'🏳':'⚔',px,py+r*0.4);}
     // دسته‌های سرباز در حال حرکت
     const squad=(x0,y0,x1,y1,prog,color,label,labelBg,route=null)=>{
-      const pos=route?pointOnRoute(route,prog):{x:x0+(x1-x0)*prog,y:y0+(y1-y0)*prog};
+      const pos=Array.isArray(route)&&route.length>1?pointOnRoute(route,prog):{x:x0+(x1-x0)*prog,y:y0+(y1-y0)*prog};
       const mx=pos.x,my=pos.y,[px,py]=scr(mx,my);
       if(px<-80||px>W+80||py<-80||py>H+80)return;
       if(ppu<6){c.fillStyle=color;c.strokeStyle='#000';c.lineWidth=1.5;c.beginPath();c.arc(px,py,6,0,7);c.fill();c.stroke();return;}
@@ -539,7 +538,7 @@ export class Renderer{
         c.fillStyle='#fff';c.textAlign='center';c.fillText(label,px,py+sz*0.3+13);}};
     // لشکرهای NPC بین خودشان روی نقشه عمومی رندر نمی‌شوند.
     for(const m of this.S.marches||[]){const lab=(m.returning?'🏳 ':'⚔ ')+this._fmt(Object.values(m.army).reduce((a,b)=>a+b,0));
-      squad(m.hx,m.hy,m.tx,m.ty,1-m.travelLeft/m.travelTotal,m.returning?'#46a758':'#f2b84b',lab,m.returning?'rgba(30,110,50,.85)':'rgba(120,80,10,.85)',m.route);}
+      squad(m.hx,m.hy,m.tx,m.ty,Math.max(0,Math.min(1,1-Math.max(0,Number(m.travelLeft)||0)/Math.max(1,Number(m.travelTotal)||Number(m.travelLeft)||1))),m.returning?'#46a758':'#f2b84b',lab,m.returning?'rgba(30,110,50,.85)':'rgba(120,80,10,.85)',m.route);}
     for(const r of this.S.incoming||[]){
       squad(r.fx,r.fy,this.S.homePos.x,this.S.homePos.y,1-r.left/r.total,'#e5484d','⚠ '+this._fmt(Object.values(r.army).reduce((a,b)=>a+b,0))+' • '+Math.ceil(r.left)+'ث','rgba(150,20,20,.9)',r.route);}
     if((this.S.incoming||[]).length&&this.S.homePos){

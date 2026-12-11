@@ -1,0 +1,42 @@
+name: Classic gameplay integration checks
+on:
+  push:
+    branches: [classic-gameplay-integration]
+    paths:
+      - "app.js"
+      - "online/**"
+      - "tests/**"
+      - "config.js"
+      - "combat.js"
+      - "package.json"
+      - "scripts/**"
+      - ".github/workflows/gameplay-integration-check.yml"
+  pull_request:
+    branches: [classic-canvas-high-detail]
+    paths:
+      - "app.js"
+      - "online/**"
+      - "tests/**"
+      - "config.js"
+      - "combat.js"
+      - "package.json"
+      - "scripts/**"
+      - ".github/workflows/gameplay-integration-check.yml"
+permissions:
+  contents: read
+jobs:
+  gameplay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax and root regression suite
+        run: npm run check
+      - name: Install Worker dependencies
+        working-directory: online
+        run: npm install --no-audit --no-fund
+      - name: Run Worker and gameplay tests
+        working-directory: online
+        run: npm test

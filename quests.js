@@ -39,10 +39,10 @@ export const ACH=[
  {id:'goldStock',key:'goldStock',ic:'🪙',name:'خزانه‌دار',cat:'اقتصادی',goals:[500,2500,10000,50000],t:n=>'موجودی سکه به '+n+' برسد'},
  {id:'commanderCount',key:'commanderCount',ic:'🎖️',name:'شورای فرماندهی',cat:'نظامی',goals:[1,2,3,4],t:n=>n+' فرمانده آزاد کن'},
  {id:'campCount',key:'campCount',ic:'⛺',name:'استاد کمین',cat:'اکتشاف',goals:[1,2,3,5],t:n=>'هم‌زمان '+n+' کمپ داشته باش'},
- {id:'bossDamage',key:'bossDamage',ic:'🗿',name:'شکارچی غول',cat:'قهرمانی',goals:[10000,100000,1000000,10000000],t:n=>'به غول '+n+' آسیب وارد کن'},
- {id:'bossHits',key:'bossHits',ic:'💥',name:'ضربه‌زن',cat:'قهرمانی',goals:[1,10,50,100],t:n=>n+' بار به غول ضربه بزن'},
+ {id:'bossDamage',key:'bossDamage',ic:'🚢',name:'شکارچی دزدان دریایی',cat:'قهرمانی',goals:[10000,100000,1000000,10000000],t:n=>'به ناوگان دزدان '+n+' آسیب وارد کن'},
+ {id:'bossHits',key:'bossHits',ic:'⚔️',name:'یورش دریایی',cat:'قهرمانی',goals:[1,10,50,100],t:n=>n+' حمله به ناوگان انجام بده'},
  {id:'spyCount',key:'spyCount',ic:'🕵️',name:'چشم پنهان',cat:'اطلاعاتی',goals:[10,50,250,1000],t:n=>'تعداد جاسوس‌ها به '+n+' برسد'},
- {id:'clanJoined',key:'clanJoined',ic:'🏳️',name:'هم‌پیمان',cat:'اجتماعی',goals:[1],t:()=> 'به یک قبیله بپیوند'},
+ {id:'clanJoined',key:'clanJoined',ic:'🏳️',name:'هم‌پیمان',cat:'اجتماعی',goals:[1],t:()=> 'به یک سندیکا بپیوند'},
  {id:'marcher',key:'marches',ic:'🚩',name:'راه‌پیمای بزرگ',cat:'اکتشاف',goals:[10,50,200,1000],t:n=>n+' لشکرکشی انجام بده'},
  {id:'builder',key:'upgraded',ic:'🔨',name:'سازنده',cat:'عمرانی',goals:[10,50,200,500],t:n=>n+' بار ساختمان ارتقا بده'},
  {id:'trainer',key:'trained',ic:'⚔️',name:'فرمانده سپاه',cat:'نظامی',goals:[5000,50000,250000,1000000],t:n=>n+' سرباز آموزش بده'},
@@ -59,6 +59,9 @@ export const ACH=[
 const ACH_GOLD=[150,400,1000,2500,6000];
 
 export function getStat(S,key){
+  // Quest rendering can be invoked during partial startup; never let a missing
+  // player snapshot crash the whole game while reading conquest counters.
+  S=S&&typeof S==='object'?S:{};
   if(key==='kills')return S.kills||0;
   if(key==='conquered')return S.conquered||0;
   if(key==='keepLevel')return S.buildings.find(b=>b.type==='keep')?.level||1;
@@ -93,6 +96,7 @@ function makeSet(S,pool,count,seed,mult){
 export function ensureQuests(S,now=Date.now()){
   S.stats=S.stats||{};
   const q=S.quests=S.quests||{day:'',week:'',daily:[],weekly:[],ach:{}};
+  if(q.serverAuthoritative)return q;
   if(q.day!==dayKey(now)){q.day=dayKey(now);q.daily=makeSet(S,DAILY,4,'d'+q.day,1);}
   if(q.week!==weekKey(now)){q.week=weekKey(now);q.weekly=makeSet(S,WEEKLY,4,'w'+q.week,6);}
   return q;}
@@ -110,15 +114,35 @@ export function claimAch(S,id){
   const rw={gold:ACH_GOLD[Math.min(tier,ACH_GOLD.length-1)],food:700*(tier+1),iron:250*(tier+1)};
   S.quests.ach[id]=tier+1;pay(S,rw);return rw;}
 export function countClaimable(S){
-  if(!S.quests)return 0;let n=0;
-  for(const l of['daily','weekly'])for(const q of S.quests[l])if(!q.claimed&&progress(S,q)>=q.goal)n++;
-  for(const a of ACH){const t=S.quests.ach[a.id]||0;if(a.goals[t]!=null&&getStat(S,a.key)>=a.goals[t])n++;}
-  return n;}
+  // Badge rendering must never take down the whole game if a partially hydrated
+  // player snapshot (or one of its counters) is unavailable during startup.
+  if(!S||typeof S!=='object')return 0;
+  const quests=S.quests;
+  if(!quests||typeof quests!=='object')return 0;
+  const safeStat=key=>{try{return Number(getStat(S,key))||0;}catch(_){return 0;}};
+  let n=0;
+  for(const list of['daily','weekly']){
+    const items=Array.isArray(quests[list])?quests[list]:[];
+    for(const q of items){
+      if(!q||q.claimed)continue;
+      const goal=Number(q.goal)||0;
+      const current=safeStat(q.key);
+      const base=Number(q.base)||0;
+      if(goal>0&&Math.max(0,Math.min(goal,current-base))>=goal)n++;
+    }
+  }
+  const achievements=quests.ach&&typeof quests.ach==='object'?quests.ach:{};
+  for(const a of ACH){
+    const tier=Number(achievements[a.id])||0;
+    if(a.goals[tier]!=null&&safeStat(a.key)>=a.goals[tier])n++;
+  }
+  return n;
+}
 
 // ---- HTML ----
 const rwStr=(rw,fmt)=>'🪙'+fmt(rw.gold)+' 🌾'+fmt(rw.food)+(rw.wood?' 🪵'+fmt(rw.wood):'')+(rw.iron?' ⛓️'+fmt(rw.iron):'');
 function timeLeft(ms){const m=Math.max(0,Math.floor(ms/60000));return m>=1440?Math.floor(m/1440)+' روز '+Math.floor(m%1440/60)+' ساعت':Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' ساعت';}
-export function questsHTML(S,tab,fmt,now=Date.now()){
+export function questsHTML(S,tab,fmt,now=Date.now(),online=false){
   const q=ensureQuests(S,now);
   const tabs='<div class="seg">'+[['daily','🌅 روزانه'],['weekly','📅 هفتگی'],['ach','🏅 دستاوردها']].map(([k,l])=>'<button class="'+(tab===k?'on':'')+'" onclick="setQTab(\''+k+'\')">'+l+'</button>').join('')+'</div>';
   const card=(it,list,i)=>{const p=progress(S,it),done=p>=it.goal,pct=Math.floor(p/it.goal*100);
@@ -131,8 +155,8 @@ export function questsHTML(S,tab,fmt,now=Date.now()){
       const rw={gold:ACH_GOLD[Math.min(t,ACH_GOLD.length-1)],food:700*(t+1),iron:250*(t+1)};
       return '<div class="achievement-card"><div class="ach-head"><span class="ach-icon">'+a.ic+'</span><b>'+a.name+'</b><span class="ach-cat">'+(a.cat||'افتخار')+'</span><span class="lvl">مرحله '+Math.min(t+1,a.goals.length)+'/'+a.goals.length+'</span></div>'
        +(max?'<div class="q">🏅 همه مراحل کامل شد</div>':'<div class="q">'+a.t(fmt(goal))+' — '+fmt(cur)+'/'+fmt(goal)+'</div><div class="bar"><i style="width:'+pct+'%"></i></div><div class="q">🎁 '+rwStr(rw,fmt)
-        +(cur>=goal?' <button class="btn sm gold" onclick="claimA(\''+a.id+'\')">🎁 دریافت</button>':'')+'</div>')+'</div>';}).join('');}
-  const d=new Date(now);const midnight=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
-  const wk=new Date(weekKey(now).split('-')[0],weekKey(now).split('-')[1]-1,+weekKey(now).split('-')[2]+7).getTime();
+        +(cur>=goal?' <button class="btn sm gold" onclick="claimA(\''+a.id+'\','+t+')">🎁 دریافت</button>':'')+'</div>')+'</div>';}).join('');}
+  const d=new Date(now);const midnight=q.serverAuthoritative?Date.UTC(...String(q.day).split('-').map((v,i)=>Number(v)-(i===1?1:0)))+86400000:new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
+  const wk=q.serverAuthoritative?Date.UTC(...String(q.week).split('-').map((v,i)=>Number(v)-(i===1?1:0)))+7*86400000:new Date(weekKey(now).split('-')[0],weekKey(now).split('-')[1]-1,+weekKey(now).split('-')[2]+7).getTime();
   const list=tab==='weekly'?q.weekly:q.daily;
   return tabs+'<div class="q">⏳ تا ریست: '+timeLeft((tab==='weekly'?wk:midnight)-now)+'</div>'+list.map((it,i)=>card(it,tab,i)).join('');}

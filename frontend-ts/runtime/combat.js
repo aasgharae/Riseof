@@ -9,8 +9,17 @@ export function createCombatRules(config) {
         }
         return power;
     }
+    function armyDefensePower(troops) {
+        let power = 0;
+        for (const id in troops) {
+            if (config.troopClass[id] === "spy") continue;
+            const troop = config.troops[id];
+            power += (troop?.defense ?? troop?.power ?? 0) * (troops[id] || 0);
+        }
+        return power;
+    }
     function armyCount(troops) { let count = 0; for (const id in troops)
-        count += troops[id] || 0; return count; }
+        if (id !== "spy") count += troops[id] || 0; return count; }
     function genGarrison(level, rng) {
         const maxUnlock = Math.max(1, Math.min(24, level + 2));
         const available = Object.keys(config.troops).filter(id => { const troop = config.troops[id]; return !!troop && troop.unlock <= maxUnlock && id !== "spy"; });
@@ -64,7 +73,7 @@ export function createCombatRules(config) {
                 multiplier += ax * dy * (config.counter[x]?.[y] || 0);
             }
         }
-        return multiplier > 0 ? damp(multiplier, config.counterStrength) : 1;
+        return multiplier > 0 ? Math.max(0.935, Math.min(1.32, damp(multiplier, config.counterStrength))) : 1;
     }
     function troopMultVs(troopId, army) {
         const shares = classShares(army), cls = config.troopClass[troopId];
@@ -91,6 +100,7 @@ export function createCombatRules(config) {
     function losses(army, fraction) {
         const result = {};
         for (const id in army) {
+            if (id === "spy") continue;
             const count = army[id] || 0, n = Math.floor(count * fraction + 0.5);
             if (n > 0)
                 result[id] = Math.min(n, count);
@@ -115,7 +125,10 @@ export function createCombatRules(config) {
             attackRaw *= 1.15;
         else if ((attacker.knight || 0) > 0)
             attackRaw *= 1.1;
-        const defenderBase = defender.power != null ? defender.power : armyPower(defenderArmy);
+        const hasDefenderTroops = Object.values(defenderArmy).some(count => Number(count) > 0);
+        const defenderBase = Number.isFinite(Number(defender.defensePower))
+            ? Number(defender.defensePower)
+            : hasDefenderTroops ? armyDefensePower(defenderArmy) : (Number(defender.power) || 0);
         const siege = classShares(attacker).siege;
         const wallBonus = wall * wallK * (1 - Math.min(0.7, siege * 0.9)) * (1 - (mods.wallIgnore || 0));
         const attackMultiplier = counterMult(attacker, defenderArmy), defenseMultiplier = counterMult(defenderArmy, attacker);
@@ -151,5 +164,5 @@ export function createCombatRules(config) {
             loot[resource] = Math.floor((want[resource] || 0) * scale);
         return { loot, cap, want: total, capped: total > cap };
     }
-    return { armyPower, armyCount, genGarrison, classShares, counterMult, troopMultVs, bestCounters, battle, resolveAttack, marginFactor, carryLimit };
+    return { armyPower, armyDefensePower, armyCount, genGarrison, classShares, counterMult, troopMultVs, bestCounters, battle, resolveAttack, marginFactor, carryLimit };
 }

@@ -72,9 +72,11 @@ test('empty map cells are selectable without camp mode and snap to cell centers'
   assert.doesNotMatch(hitTest,/if\(this\.campMode\)/);
   assert.match(app,/انتقال قلعه به این نقطه/);
   assert.match(app,/کمپ کردن در این نقطه/);
+  assert.match(app,/استقرار موضع میدانی/);
   assert.match(app,/ONLINE\.api\.setCastlePosition\(x,y\)/);
   assert.match(app,/S\.homePos=\{x,y\}/);
-  assert.doesNotMatch(app,/campDraftMode='move'/);
+  assert.match(app,/campDraftMode='move'/);
+  assert.match(app,/ONLINE\.api\.createCamp/);
 });
 
 test('gold spending is server-authoritative, idempotent, and ledger-backed',()=>{
@@ -158,8 +160,8 @@ test('castle relocation is persisted by the online API and worker with bounds an
   assert.match(worker,/invalid_castle_position/);
   assert.match(worker,/castle_location_occupied/);
   assert.match(worker,/jsonb_build_object\('x',\$2::double precision,'y',\$3::double precision\)/);
-  assert.match(app,/const savedHome=S\.homePos\|\|ownOnline\?\.state\?\.homePos/);
-  assert.match(app,/const saved=st\.homePos/);
+  assert.match(app,/const ownSpot=assignedPositions\.get\(ONLINE\.player\.id\)\|\|ownOnline\?\.state\?\.homePos\|\|home/);
+  assert.match(app,/S\.homePos=\{x:Number\(ownSpot\.x\),y:Number\(ownSpot\.y\)\}/);
 });
 
 test('player attacks create persistent server marches instead of resolving instantly in the browser',()=>{
@@ -239,7 +241,7 @@ test('player campaigns against NPC tribes use persistent server marches and reso
   assert.match(worker,/INSERT INTO marches\(world_id,attacker_player_id,target_npc_id/);
   assert.match(worker,/settleDueNpcMarches\(env\)/);
   assert.match(worker,/npc_changed AS \(UPDATE npc_settlements SET owner_player_id/);
-  assert.match(app,/ONLINE\.api\.attackNpc\(tr\.id,army,cmd\)/);
+  assert.match(app,/ONLINE\.api\.attackNpc\(tr\.serverId\|\|tr\.id,army,cmd\)/);
 });
 
 test('NPC victories persist settlement ownership and update faction territory control',()=>{
@@ -329,7 +331,7 @@ test('server battles split casualties into hospital wounds and permanent deaths'
   assert.match(worker,/attackerWounded/);
   assert.match(worker,/defenderWounded/);
   assert.match(worker,/locked_players AS MATERIALIZED/);
-  assert.match(app,/freshState=await ONLINE\.api\.snapshot\('main'\)/);
+  assert.match(app,/ONLINE\.api\.snapshot\('main'\)/);
 });
 
 test('NPC faction marches cannot target a settlement already under attack',()=>{
@@ -390,7 +392,7 @@ test('war fixes: dispatch keeps pending delta, NPC attacks share the PvP limits,
 test('client claims server loot once and only counts own marches against the queue limit',()=>{
   assert.match(app,/async function claimServerLoot\(\)/);
   assert.match(app,/S\.claimedReports/);
-  assert.match(app,/const ownMarchCount=\(\)=>\(S\.marches\|\|\[\]\)\.filter\(m=>!m\.incoming\)\.length/);
+  assert.match(app,/const ownMarchCount=\(\)=>\(S\.marches\|\|\[\]\)\.filter\(m=>!m\.incoming&&\(!m\.serverManaged\|\|m\.status==='marching'\|\|m\.status==='returning'\)\)\.length/);
   assert.doesNotMatch(app,/S\.marches\.length>=maxMarches\(S\)/);
 });
 

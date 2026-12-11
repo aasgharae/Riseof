@@ -1,9 +1,9 @@
 import{attachClassicNavigation}from'./frontend-ts/runtime/classic-navigation.js';
-import{connectRiseOnline}from'./online/client/bootstrap.js?v=boot-diagnostics-20261206a';
+import{connectRiseOnlineV2}from'./frontend-ts/runtime/online/bootstrap-v2.js?v=unified-v2-20261207';
 import{TROOPS,BUILD_DEFS,BATCH_OPTIONS,EXTRA_NAMES,FACTIONS,MAX_LEVEL,CLASS_INFO,TROOP_CLASS,COUNTER,NPC,hospitalCap,buildingProd,upgradeCost,upgradeTime,speedCost,expeditionCap,maxMarches,marchSpeed,factionAt,tribeLevelAt,WORLD_W,WORLD_H,CASTLE_COUNT,hideoutCap,formatDuration}from'./config.js';
 import{BASE_AVATARS,HERO_SKINS,CASTLE_SKINS,PROFILE_FRAMES,DEFAULT_AVATAR_ID,avatarById,castleSkinById}from'./cosmetics.js';
 import{SAVE_KEY,freshState,load,save,addLog,setPlayerStorageId}from'./state.js';
-import{armyPower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
+import{armyPower,armyDefensePower,armyCount,battle,genGarrison,troopMultVs,bestCounters,marginFactor,carryLimit}from'./combat.js';
 import{hospitalLevel,woundedCount,healingCount,addWounded,healCost,healTime}from'./hospital.js';
 import{buildTribe,scaleTribe,queueRespawn,processRespawns,npcGrow,startWar,resolveWar,maybeRaid,resolveRaid,TRIBE_ARCHETYPES,tribeTypeForId,tribeNameForId}from'./npc.js?v=five-iranian-tribes-20261202c';
 import{genSites,siteReady,lootSite,SITE_KINDS}from'./sites.js';
@@ -11,7 +11,7 @@ import{ensureQuests,questsHTML,claimQuest,claimAch,countClaimable,bump,ACH,getSt
 import{COMMANDERS,CMD,MAX_UNLOCK,MAX_CMD_LEVEL,TOKEN_LEVELS,ensureCmd,grantTokens,unlockCmd,upgradeCmd,upgradeCost as cmdUpCost,busyCmds,freeCmds,cmdFx,homeFx,battleMods,energyCost,armyCap,fxChips,scaleOf}from'./commanders.js';
 import{runSpy,getIntel,estPower,enemySpies}from'./spy.js';
 import{ensureEnergy,spendEnergy}from'./energy.js';
-import{ensureSeason,bossPhase,weaknessAt,bossHit,bossBoard,rewardFor,fmtDur,CLS_NAME}from'./season.js';
+import{ensureSeason,fmtDur}from'./season.js';
 import{campSpotError,campAmbush,campMods,campSpeed}from'./camps.js';
 import{ensurePlayers,others,playerById,threadOf,pushMsg,unreadFor,markRead,bumpUnread,totalUnread,addSys,ambientReply,ambientRandom}from'./social.js';
 import{initAdmin}from'./admin.js';
@@ -24,22 +24,39 @@ import{makeRng}from'./js/noise.js';
 import{rankBoard,factionBoard,npcKillsInit,npcTick,ownedArmy}from'./leaderboard.js';
 let ONLINE;
 try {
-  ONLINE = await connectRiseOnline();
+  ONLINE = await connectRiseOnlineV2();
   // Keep the loading artwork visible until the game UI and first map frame are ready.
 } catch (error) {
   const gate = document.getElementById('onlineGate');
   if (gate) {
     gate.hidden = false;
     const message = gate.querySelector('[data-online-message]');
-    if (message) { message.hidden = false; message.textContent = 'ورود به حساب آنلاین انجام نشد: ' + (error?.message || 'خطای اتصال'); }
+    if (message) {
+      message.hidden = false;
+      if (error?.payload?.error === 'channel_membership_required' && error?.channelUrl) {
+        message.textContent = '';
+        const title = document.createElement('p');
+        title.textContent = 'برای ورود به RISE ابتدا عضو کانال رسمی شو، سپس عضویتت را بررسی کن.';
+        const join = document.createElement('a');
+        join.href = error.channelUrl; join.target = '_blank'; join.rel = 'noopener noreferrer';
+        join.textContent = 'عضویت در کانال RISE';
+        const verify = document.createElement('button');
+        verify.type = 'button'; verify.textContent = 'عضو شدم؛ بررسی دوباره';
+        verify.addEventListener('click', () => window.location.reload());
+        message.append(title, join, verify);
+      } else {
+        message.textContent = 'ورود به حساب آنلاین انجام نشد: ' + (error?.message || 'خطای اتصال');
+      }
+    }
     gate?.classList.add('has-error');
   }
   throw error;
 }
 window.__RISE_PLAYER_ID__ = ONLINE.player.id;
+window.__RISE_ONLINE_API__ = ONLINE.api;
 ONLINE.api.adminOverview().then(data=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=!data?.owner;}).catch(()=>{const item=document.getElementById("adminMenuItem");if(item)item.hidden=true;});
 setPlayerStorageId(ONLINE.player.id);
-let S=load();const $=id=>document.getElementById(id);
+let S=load();S.pirateEvent=ONLINE.pirateEvent||S.pirateEvent||null;const $=id=>document.getElementById(id);
 if(ONLINE?.api?.seasonWinners){
   ONLINE.api.seasonWinners().then(({winners=[]}={})=>{
     const grouped=new Map();
@@ -60,7 +77,8 @@ if(ONLINE?.api?.seasonAchievements){
     S.accountAchievements=achievements;
   }).catch(()=>{});
 }
-function onlineLegacyStatePayload(state){
+function onlineLegacyStatePayload(state={}){
+  state=state&&typeof state==='object'?state:{};
   return{
     resources:state.resources,buildings:state.buildings,upgrades:state.upgrades,training:state.training,camps:state.camps,
     troops:state.troops,cmd:state.cmd,wounded:state.wounded,healing:state.healing,
@@ -69,7 +87,14 @@ function onlineLegacyStatePayload(state){
   };
 }
 function hydrateOnlinePlayerState(local,remote){
-  if(!remote||Number(remote.stateVersion)<1)return local;
+  if(!remote)return local;
+  if(Number(remote.stateVersion||0)<1)return {...local,
+    stats:remote.stats&&typeof remote.stats==='object'?remote.stats:{},
+    quests:remote.quests&&typeof remote.quests==='object'?remote.quests:(local.quests||{}),
+    kills:Math.max(0,Number(remote.kills)||0),
+    conquered:Math.max(0,Number(remote.conquered)||0),
+    factionKills:{},
+    ...(remote.energy?{energy:remote.energy}:{}),...(remote.intel?{intel:remote.intel}:{})};
   const seasonChanged=!!remote.seasonResetAt&&String(remote.seasonResetAt)!==String(local.seasonResetAt||'');
   const preserve={
     tribes:local.tribes,sites:local.sites,respawns:local.respawns,
@@ -83,7 +108,6 @@ function hydrateOnlinePlayerState(local,remote){
   const seasonReset=seasonChanged?{
     npcMarches:[],players:[],log:[],clans:[],chats:[],unread:{},sysMsgs:[],
     pastSeasons:[],seasonsList:[],mySeason:null,marches:[],camps:[],homePos:null,
-    stats:{},kills:0,quests:{daily:[],weekly:[],ach:{}},conquered:0,factionKills:{},
     wounded:{},healing:[]
   }:{};
   const now=Date.now(),upgrades=(remote.upgrades||[]).map(u=>{
@@ -95,13 +119,21 @@ function hydrateOnlinePlayerState(local,remote){
     const finish=Date.parse(q.finishAt),start=Date.parse(q.startedAt),total=Number(q.total)||Math.max(1,(finish-start)/1000);
     return {...q,total,left:Number.isFinite(finish)?(i===0?Math.max(0,(finish-now)/1000):total):Math.max(0,Number(q.left)||0)};
   });
-  const state={...local,...remote,...preserve,...seasonReset,
+  const defaultBuildings=freshState().buildings;
+  const buildingLayout=new Map(defaultBuildings.map(b=>[b.id,b]));
+  const buildingLayoutByType=new Map();
+  for(const building of defaultBuildings)if(!buildingLayoutByType.has(building.type))buildingLayoutByType.set(building.type,building);
+  // The V2 catalog includes a hospital that was not in the legacy starter layout.
+  buildingLayoutByType.set('hospital',{id:'hospital-1',type:'hospital',x:22,y:11,level:1});
+  const hydratedBuildings=(remote.buildings||[]).map(b=>{const layout=buildingLayout.get(b.id)||buildingLayoutByType.get(b.type)||{};return{...layout,...b,x:Number.isFinite(Number(b.x))?Number(b.x):layout.x,y:Number.isFinite(Number(b.y))?Number(b.y):layout.y};});
+  const state={...local,...remote,...preserve,...seasonReset,buildings:hydratedBuildings,
     resources:{...(local.resources||{}),...(remote.resources||{}),gold:Number(local.resources?.gold)||0},
-    upgrades,training,marches:seasonChanged?[]:(local.marches||[]).filter(m=>!m.serverManaged),
+    upgrades,training,marches:[],camps:[],
     lastTickAt:Date.parse(remote.lastTickAt)||now};
   return state;
 }
-function hasPlayerProgress(state,server=false){
+function hasPlayerProgress(state={},server=false){
+  state=state&&typeof state==='object'?state:{};
   const keep=Math.max(1,...(state.buildings||[]).filter(b=>b.type==='keep').map(b=>Number(b.level)||1));
   const troops=Object.values({...state.leaderboard?.troops,...state.troops}).reduce((sum,n)=>sum+(Number(n)||0),0);
   const resources=state.resources||{};
@@ -133,6 +165,7 @@ if(Number(serverState?.stateVersion)>0){
 }else{
   window.__RISE_PENDING_SAVE_WARNING__=true;
 }
+S.pirateEvent=ONLINE.pirateEvent||S.pirateEvent||null;
 window.__S=S;
 S.resources.gold = Math.max(0, Number(ONLINE.snapshot.gold) || 0);
 S.profile = S.profile || {};
@@ -181,7 +214,7 @@ R.worldMapPreview=false;
   // all valid NPC coordinates, IDs, stats and progress remain unchanged.
   const correctedNpcSpots=spots.slice(0,CASTLE_COUNT);
   for(const t of S.tribes){
-    const match=String(t.id||'').match(/^t(\\d+)$/),idx=match?Number(match[1]):-1;
+    const match=String(t.id||'').match(/^t(\d+)$/),idx=match?Number(match[1]):-1;
     const pos=correctedNpcSpots[idx];
     if(pos){t.x=pos.x;t.y=pos.y;}
   }
@@ -190,29 +223,17 @@ R.worldMapPreview=false;
     addLog(S,'info','💎 '+S.sites.length+' گنج و غار در قلب نقشه کشف شد');}
   for(const t of S.tribes)if(t.spies==null)t.spies=Math.floor(t.level*6*0.8);
   for(const x of S.sites){if(x.spies==null)x.spies=Math.floor(x.level*5*0.8);if(x.item==null)x.item=Math.random()<0.13;}
-  const onlinePlayers=ONLINE.map.players.slice().sort((a,b)=>Number(a.map_slot)-Number(b.map_slot));
+  const onlinePlayers=ONLINE.map.players.slice();
   const ownOnline=onlinePlayers.find(p=>p.player_id===ONLINE.player.id);
-  const savedHome=S.homePos||ownOnline?.state?.homePos;
-  const assignedPositions=new Map(),takenPositions=[];
+  const assignedPositions=new Map();
   const validHome=pos=>pos&&Number.isFinite(Number(pos.x))&&Number.isFinite(Number(pos.y))&&Number(pos.x)>=3&&Number(pos.x)<=WORLD_W-3&&Number(pos.y)>=3&&Number(pos.y)<=WORLD_H-3;
-  const isFree=pos=>validHome(pos)&&takenPositions.every(other=>Math.hypot(other.x-Number(pos.x),other.y-Number(pos.y))>=8);
+  // Coordinates returned by V2 are authoritative; never replace them with local map slots.
   for(const p of onlinePlayers){
-    const slot=Number(p.map_slot),slotSpot=Number.isInteger(slot)&&spots[CASTLE_COUNT+slot]?spots[CASTLE_COUNT+slot]:null;
-    const st=p.state&&typeof p.state==='object'?p.state:{};
-    const saved=st.homePos;
-    const savedPosition=p.player_id===ONLINE.player.id?(savedHome||saved):saved;
-    let chosen=validHome(savedPosition)&&isFree(savedPosition)?{x:Number(savedPosition.x),y:Number(savedPosition.y)}:slotSpot;
-    if(!isFree(chosen)){
-      chosen=spots.slice(CASTLE_COUNT+onlinePlayers.length).find(candidate=>isFree(candidate))||null;
-    }
-    if(chosen){const point={x:Number(chosen.x),y:Number(chosen.y)};assignedPositions.set(p.player_id,point);takenPositions.push(point);}
+    const pos={x:Number(p.x??p.state?.homePos?.x),y:Number(p.y??p.state?.homePos?.y)};
+    if(validHome(pos))assignedPositions.set(p.player_id,pos);
   }
-  const ownSpot=assignedPositions.get(ONLINE.player.id)||home;
-  S.homePos={x:ownSpot.x,y:ownSpot.y};
-  const ownSaved=ownOnline?.state?.homePos;
-  if(ONLINE.api?.setCastlePosition&&(!validHome(ownSaved)||Math.hypot(Number(ownSaved.x)-ownSpot.x,Number(ownSaved.y)-ownSpot.y)>=0.01)){
-    ONLINE.api.setCastlePosition(ownSpot.x,ownSpot.y).catch(error=>console.warn('Could not persist allocated castle position:',error?.message||error));
-  }
+  const ownSpot=assignedPositions.get(ONLINE.player.id)||ownOnline?.state?.homePos||home;
+  S.homePos={x:Number(ownSpot.x),y:Number(ownSpot.y)};
   const ownClan=ownOnline?.clan_id?{id:ownOnline.clan_id,emblem:ownOnline.clan_emblem||'🏳️',color:ownOnline.clan_color||'#d4af37'}:null;
   R.myClanIdentity=ownClan;
   R.otherPlayers=onlinePlayers.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
@@ -230,8 +251,8 @@ R.worldMapPreview=false;
       clanName:p.clan_name||'',clanId:p.clan_id||null,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,garrison:troops,online:!!p.online,blocked:false,chatBanned:false,season:1};
   });
   S.players=[...(S.players||[]).filter(p=>p.me||!p.isRealPlayer),...realBoardPlayers];
-  ensureQuests(S);ensureCmd(S);ensureEnergy(S);ensureSeason(S);
-  R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=bossPhase(S)==='active';save(S);
+  ensureQuests(S);ensureCmd(S);ensureEnergy(S);if(!ONLINE?.api)ensureSeason(S);else S.boss=null;
+  R.setState(S);R.centerOn(S.homePos.x,S.homePos.y);R.bossOn=ONLINE?.pirateEvent?.event?.phase==='active';save(S);
 })();
 ensurePlayers(S);if(!S.profile)S.profile={name:playerById(S,'me')?.name||'فرمانروا',avatarId:DEFAULT_AVATAR_ID,flag:'🏰',title:'فرمانروای قلمرو',bio:'',unlockedHeroSkins:[],unlockedCastleSkins:[]};
 S.profile.avatarId=BASE_AVATARS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:(HERO_SKINS.some(a=>a.id===S.profile.avatarId)?S.profile.avatarId:DEFAULT_AVATAR_ID);S.profile.unlockedHeroSkins=Array.isArray(S.profile.unlockedHeroSkins)?S.profile.unlockedHeroSkins:[];S.profile.unlockedCastleSkins=Array.isArray(S.profile.unlockedCastleSkins)?S.profile.unlockedCastleSkins:[];for(const id of ['castle-dragon','castle-ice','castle-gold'])if(!S.profile.unlockedCastleSkins.includes(id))S.profile.unlockedCastleSkins.push(id);ensureShield(S);initAdmin(S);R.setView('world'); // ورود: دوربین روی قلعه خودت، زوم نزدیک
@@ -244,8 +265,9 @@ function origin(){const k=detailCamp&&S.camps.find(x=>x.id===detailCamp);return 
 function dist(t){const o=origin();return Math.hypot(t.x-o.x,t.y-o.y);}
 function legSpeed(cmd){const o=origin();return o.camp&&!o.camp.field?campSpeed(S,o.camp.cmd):marchSpeed()*(1+(cmdFx(S,cmd).speed||0));}
 function eta(t){return Math.ceil(dist(t)/legSpeed(selCmd));}
-const intelOf=t=>getIntel(S,t.id,Date.now(),homeFx(S,'spy'));
-const powTxt=t=>intelOf(t)?'⚔'+fmt(t.power):'⚔≈'+fmt(estPower(t))+' ؟';
+function pvpEta(t){const o=origin(),speed=.12*(1+(cmdFx(S,selCmd).speed||0));return Math.max(45,Math.ceil(Math.hypot(Number(t.x)-o.x,Number(t.y)-o.y)/Math.max(.001,speed)));}
+const intelOf=t=>getIntel(S,t.serverId||t.id,Date.now(),homeFx(S,'spy'));
+const powTxt=t=>intelOf(t)?'🛡'+fmt(armyDefensePower(t.garrison||{})):'🛡≈'+fmt(estPower(t))+' ؟';
 function updBadges(){
   const cb=document.querySelector('#dock [data-act=train] .badge');if(cb){const t=ensureCmd(S).tokens,ok=t>0&&S.cmd.unlocked.length<MAX_UNLOCK;cb.hidden=!ok;cb.textContent=t;}
   const en=$('res-energy');if(en&&S.energy)en.innerHTML='<img src="assets/ui/energy.svg" alt="">'+S.energy.v+'/'+ENERGY.max;
@@ -257,11 +279,11 @@ function updBadges(){
     const u=totalUnread(S)+unreadClan(S)+(S.log||[]).filter(l=>l.t>rd.rep).length+(S.sysMsgs||[]).filter(m=>m.t>rd.sys).length+(S.unreadOnlineBattleReports||[]).length;
     mb.hidden=!u;mb.textContent=u>9?'9+':u;}
   if(al){if(inc.length){const r=inc.reduce((a,b)=>a.left<b.left?a:b);al.hidden=false;
-    al.textContent='⚠️ حمله '+r.name+' — '+formatDuration(r.left)+' تا رسیدن • ⚔'+fmt(r.power)+' در برابر دفاع شما ⚔'+fmt(armyPower(S.troops));}else al.hidden=true;}}
+    al.textContent='⚠️ حمله '+r.name+' — '+formatDuration(r.left)+' تا رسیدن • ⚔'+fmt(r.power)+' در برابر دفاع شما ⚔'+fmt(armyDefensePower(S.troops));}else al.hidden=true;}}
 function updTop(){updBadges();
 if($('res-food')){$('res-food').innerHTML='<img src="assets/ui/food.svg" alt="">'+fmt(S.resources.food);$('res-wood').innerHTML='<img src="assets/ui/wood.svg" alt="">'+fmt(S.resources.wood);$('res-stone').innerHTML='<img src="assets/ui/stone.svg" alt="">'+fmt(S.resources.stone);$('res-iron').innerHTML='<img src="assets/ui/iron.svg" alt="">'+fmt(S.resources.iron);$('res-gold').innerHTML='<img src="assets/ui/gold.svg" alt="">'+fmt(S.resources.gold);
 const keepLv=S.buildings.find(b=>b.type==='keep')?.level||1;
-$('dayLabel').textContent='🏰Lv'+keepLv+' • ⚔'+fmt(armyPower(S.troops))+' • 👥'+fmt(armyCount(S.troops));}}
+$('dayLabel').textContent='🏰Lv'+keepLv+' • ⚔'+fmt(armyPower(S.troops))+' / 🛡'+fmt(armyDefensePower(S.troops))+' • 👥'+fmt(armyCount(S.troops));}}
 
 function setViewUI(v){R.setView(v);const b=$('btnView');if(b)b.innerHTML='<img src="assets/ui/'+(v==='world'?'castle':'world')+'.svg" alt="">';if(typeof setDock==='function')setDock();}
 window.toggleView=()=>{setViewUI(R.view==='world'?'castle':'world');};
@@ -324,11 +346,16 @@ window.upg=async(id)=>{const b=S.buildings.find(x=>x.id===id);if(!b)return;
   pay(c);S.upgrades.push({id,type:b.type,left:upgradeTime(b.type,b.level),total:upgradeTime(b.type,b.level)});
   save(S);renderSheet();toast('⚒ ارتقای '+BUILD_DEFS[b.type].name+' شروع شد');};
 async function applyOnlineGameCommand(request,successText){
-  try{const result=await request,remote=result?.snapshot?.state;if(!remote)throw new Error('game_state_missing');
-    serverState=remote;S=hydrateOnlinePlayerState(S,remote);S.resources.gold=Math.max(0,Number(result.snapshot.gold)||0);
+  try{
+    await request;
+    const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+    if(!remote)throw new Error('game_state_missing');
+    serverState=remote;onlineStateVersion=Number(remote.stateVersion)||onlineStateVersion;
+    onlineSyncedResources={...(remote.resources||{})};
+    S=hydrateOnlinePlayerState(S,remote);S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
     window.__S=S;R.setState(S);save(S);updTop();renderSheet();if(successText)toast(successText);return true;
   }catch(error){const code=error?.payload?.error||error?.message||'game_command_failed';
-    const messages={insufficient_resources:'منابع کافی نیست',insufficient_gold:'سکه کافی نیست',training_queue_full:'صف سربازسازی پر است',
+    const messages={insufficient_resources:'منابع کافی نیست',insufficient_gold:'سکه کافی نیست',training_queue_full:'صف سربازسازی پر است',troop_locked:'برای آزادسازی این سرباز، لول همین سربازخانه کافی نیست',
       training_queue_empty:'صف سربازسازی خالی است',training_item_not_found:'این مورد در صف پیدا نشد',upgrade_not_found:'ارتقای موردنظر پیدا نشد',
       no_upgrades:'ارتقایی در جریان نیست',troop_locked:'این سرباز هنوز آزاد نشده',barracks_not_found:'سربازخانه پیدا نشد',
       invalid_train_count:'تعداد سرباز نامعتبر است',building_busy:'این ساختمان در حال ارتقاست',building_max_level:'ساختمان به بیشترین سطح رسیده'};
@@ -364,64 +391,137 @@ window.finishQ=async(barId)=>{const q=S.training[barId];if(!q||!q.length)return;
   if(ONLINE?.api)return applyOnlineGameCommand(ONLINE.api.speedTraining(barId,'main'),'⚡ کل صف سربازسازی تکمیل شد');
   let tLeft=0;for(const j of q)tLeft+=j.left;const gc=speedCost(tLeft),balance=await spendOnlineGold(gc,'finish_training');if(balance===null)return;S.resources.gold=balance;
   for(const j of q){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'trained',j.count);}S.training[barId]=[];save(S);renderSheet();updTop();toast('⚡ کل صف فوری تحویل شد (-'+gc+'🪙)');};
-window.heal=(tid,count)=>{const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
+async function refreshOnlineHospitalState(){
+  if(!ONLINE?.api)return;
+  const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+  if(!remote)return;
+  serverState=remote;onlineStateVersion=Number(remote.stateVersion)||onlineStateVersion;
+  onlineSyncedResources={...(remote.resources||{})};
+  S=hydrateOnlinePlayerState(S,remote);
+  S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+  window.__S=S;R.setState(S);save(S);updTop();renderSheet();
+}
+window.heal=async(tid,count)=>{
+  const n=Math.min(count,S.wounded[tid]||0);if(n<=0)return;
+  if(ONLINE?.api?.heal){
+    try{await ONLINE.api.heal(tid,n);await refreshOnlineHospitalState();toast('🏥 صف درمان '+n+'× '+TROOPS[tid].name+' در سرور ثبت شد');}
+    catch(error){toast('درمان ثبت نشد: '+(error?.message||'خطای سرور'));}return;
+  }
   const cost=healCost(tid,n,homeFx(S,'heal')*1.2);if(!canPay(cost))return toast('منابع کافی نیست');
   pay(cost);S.wounded[tid]-=n;if(S.wounded[tid]<=0)delete S.wounded[tid];
   const total=healTime(tid,n,hospitalLevel(S));S.healing.push({tid,count:n,left:total,total});
-  save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('🏥 درمان '+n+'× '+TROOPS[tid].name+' شروع شد');};
-window.healAll=()=>{const tids=Object.keys(S.wounded);if(!tids.length)return;
-  const tot={};for(const t of tids){const c=healCost(t,S.wounded[t],homeFx(S,'heal')*1.2);for(const k in c)tot[k]=(tot[k]||0)+c[k];}
+  save(S);renderSheet();updTop();toast('🏥 درمان '+n+'× '+TROOPS[tid].name+' شروع شد');
+};
+window.healAll=async()=>{
+  const tids=Object.keys(S.wounded);if(!tids.length)return;
+  if(ONLINE?.api?.heal){
+    try{for(const tid of tids){const n=Number(S.wounded[tid])||0;if(n>0)await ONLINE.api.heal(tid,n);}
+      await refreshOnlineHospitalState();toast('🏥 درمان همه مجروحان در سرور ثبت شد');}
+    catch(error){await refreshOnlineHospitalState().catch(()=>{});toast('درمان کامل نشد: '+(error?.message||'خطای سرور'));}return;
+  }
+  const tot={};for(const t of tids){const cost=healCost(t,S.wounded[t],homeFx(S,'heal')*1.2);for(const k in cost)tot[k]=(tot[k]||0)+cost[k];}
   if(!canPay(tot))return toast('منابع کافی نیست');pay(tot);
   for(const t of tids){const n=S.wounded[t];S.healing.push({tid:t,count:n,left:healTime(t,n,hospitalLevel(S)),total:healTime(t,n,hospitalLevel(S))});}
-  S.wounded={};save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('🏥 درمان همه مجروحان شروع شد');};
-window.finishHeal=async()=>{if(!S.healing.length)return;let left=0;for(const j of S.healing)left+=j.left;
+  S.wounded={};save(S);renderSheet();updTop();toast('🏥 درمان همه مجروحان شروع شد');
+};
+window.finishHeal=async()=>{
+  if(!S.healing.length)return;
+  if(ONLINE?.api?.speedHealing){
+    try{await ONLINE.api.speedHealing('main');await refreshOnlineHospitalState();toast('⚡ صف درمان با سکه تکمیل شد');}
+    catch(error){toast('تکمیل فوری درمان انجام نشد: '+(error?.message||'خطای سرور'));}return;
+  }
+  let left=0;for(const j of S.healing)left+=j.left;
   const gc=speedCost(left);const balance=await spendOnlineGold(gc,'finish_heal');if(balance===null)return;S.resources.gold=balance;
   for(const j of S.healing){S.troops[j.tid]=(S.troops[j.tid]||0)+j.count;bump(S,'healed',j.count);}
-  S.healing=[];save(S);renderSheet();updTop();if(ONLINE?.api)syncHospitalOnline();toast('⚡ همه مجروحان فوری تحویل شدند (-'+gc+'🪙)');};window.cancelHeal=(i)=>{const j=S.healing[i];if(!j)return;
-  const c=healCost(j.tid,j.count);for(const k in c)S.resources[k]+=Math.floor(c[k]*0.7);
-  S.wounded[j.tid]=(S.wounded[j.tid]||0)+j.count;S.healing.splice(i,1);save(S);renderSheet();if(ONLINE?.api)syncHospitalOnline();};
+  S.healing=[];save(S);renderSheet();updTop();toast('⚡ همه مجروحان فوری تحویل شدند (-'+gc+'🪙)');
+};
+window.cancelHeal=async i=>{
+  const j=S.healing[i];if(!j)return;
+  if(ONLINE?.api?.cancelHealing){
+    try{await ONLINE.api.cancelHealing(i);await refreshOnlineHospitalState();toast('درخواست درمان لغو شد؛ مجروحان حفظ شدند');}
+    catch(error){toast('لغو درمان ناموفق بود: '+(error?.message||'خطای سرور'));}return;
+  }
+  const cost=healCost(j.tid,j.count);for(const k in cost)S.resources[k]+=Math.floor(cost[k]*0.7);
+  S.wounded[j.tid]=(S.wounded[j.tid]||0)+j.count;S.healing.splice(i,1);save(S);renderSheet();
+};
 
 // ================= EXPEDITIONS =================
 let selTroops={},detailId=null;
 const getTarget=id=>S.tribes.find(t=>t.id===id)||(S.sites||[]).find(s=>s.id===id)||(()=>{const p=(R.otherPlayers||[]).find(x=>x.id===id);if(!p)return null;const row=(S.players||[]).find(x=>x.id===id);return{...(row||{}),...p,id,playerId:id,isRealPlayer:true,name:p.name||row?.name||'فرمانروا',x:p.x,y:p.y,garrison:p.garrison||row?.garrison||{},power:Number(p.power??row?.power)||0,level:Number(p.level??row?.level)||1,wall:Number(p.wall??row?.wall)||0,clanId:p.clanId||row?.clanId||null,clanEmoji:p.clanEmoji||row?.clanEmoji||'🏳️',clanColor:p.clanColor||row?.clanColor||'#d4af37'};})();
-window.setSel=(tid,n)=>{n=Math.max(0,Math.min(S.troops[tid]||0,parseInt(n||0)||0));selTroops[tid]=n;updateDetailTotals();};
-window.selMax=(tid)=>{selTroops[tid]=Math.min(S.troops[tid]||0,Math.max(0,armyCap(S,expeditionCap(S),selCmd)-selCount()+(selTroops[tid]||0)));renderSheet();};
+// No per-type troop cap; the total expedition capacity remains 70,000.
+const MAX_TROOPS_PER_TYPE=70000;
+window.setSel=(tid,n)=>{n=Math.max(0,Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,parseInt(n||0)||0));selTroops[tid]=n;updateDetailTotals();};
+window.selMax=(tid)=>{selTroops[tid]=Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,Math.max(0,armyCap(S,expeditionCap(S),selCmd)-selCount()+(selTroops[tid]||0)));renderSheet();};
 const selCount=()=>Object.values(selTroops).reduce((a,b)=>a+(b||0),0);
 window.selAll=()=>{const cap=armyCap(S,expeditionCap(S),selCmd);let room=cap;selTroops={};
-  for(const tid of Object.keys(TROOPS)){if(tid==='spy')continue;const take=Math.min(S.troops[tid]||0,room);if(take>0)selTroops[tid]=take;room-=take;}
+  for(const tid of Object.keys(TROOPS)){if(tid==='spy')continue;const take=Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0,room);if(take>0)selTroops[tid]=take;room-=take;}
   renderSheet();};
 window.selClear=()=>{selTroops={};renderSheet();};
 window.openDetail=(id)=>{detailId=id;selTroops={};if(getTarget(id)?.isRealPlayer)detailCamp=null;openSheet('detail');};
 window.backToAttack=()=>{detailId=null;openSheet('attack');};
-const BOSS_T={id:'boss',name:'غول آخر فصل',x:BOSS_POS.x,y:BOSS_POS.y};
+const BOSS_T={id:'boss',name:'ناوگان دزدان دریایی',x:Number(ONLINE?.pirateEvent?.event?.landing?.x)||BOSS_POS.x,y:Number(ONLINE?.pirateEvent?.event?.landing?.y)||BOSS_POS.y};
 window.setSelCmd=id=>{selCmd=selCmd===id?null:id;selTroops={};renderSheet();};
-// اعزام: حمله عادی، حمله به غول، یا حمله‌ی غافلگیرانه از کمپ
-const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming).length;
+// اعزام: حمله عادی، نبرد با ناوگان دزدان، یا حمله‌ی غافلگیرانه از کمپ
+const ownMarchCount=()=>(S.marches||[]).filter(m=>!m.incoming&&(!m.serverManaged||m.status==='marching'||m.status==='returning')).length;
 const ERR_FA={army_capacity_exceeded:'ظرفیت لشکر پر است',march_limit_reached:'همه صف‌های لشکر پر است',not_enough_troops:'نیروی کافی در قلعه نداری',
-  commander_busy:'این فرمانده همین حالا در مأموریت است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
-  already_owned:'این قبیله همین حالا در اختیار توست',npc_protected:'این قلعه پس از تصرف تا پایان محافظت ۶ ساعته قابل حمله نیست',cannot_attack_ally:'حمله به هم‌قبیله‌ای ممنوع است',cannot_attack_self:'نمی‌توانی به خودت حمله کنی',
-  march_conflict_retry:'همزمان تغییری ثبت شد؛ دوباره امتحان کن',castle_position_unavailable:'موقعیت قلعه ثبت نشده؛ یک‌بار قلعه را روی نقشه تنظیم کن',
-  target_not_found:'هدف پیدا نشد',npc_not_found:'قبیله پیدا نشد',march_not_recallable:'این لشکر دیگر قابل فراخوانی نیست',empty_attack:'سربازی انتخاب نشده',
+  commander_busy:'این فرمانده همین حالا در مأموریت یا کمپ دیگری است',commander_not_unlocked:'این فرمانده هنوز آزاد نشده',commander_required_for_camp:'برای برپایی کمپ باید فرمانده انتخاب کنی',insufficient_energy:'انرژی کافی نیست',idempotency_key_reused:'درخواست تکراری با اطلاعات متفاوت بود؛ صفحه را تازه کن',site_cooldown:'این غار یا گنج هنوز در حال بازسازی است',site_not_found:'این مکان دیگر در نقشه وجود ندارد',settlement_owned_by_player:'این قبیله قبلاً توسط یک بازیکن تصرف شده',
+  already_owned:'این قبیله همین حالا در اختیار توست',npc_protected:'این قلعه پس از تصرف تا پایان محافظت ۶ ساعته قابل حمله نیست',cannot_attack_ally:'حمله به هم‌سندیکایی ممنوع است',cannot_attack_self:'نمی‌توانی به خودت حمله کنی',
+  march_conflict_retry:'همزمان تغییری ثبت شد؛ دوباره امتحان کن',camp_not_ready:'کمپ هنوز به مقصد نرسیده است؛ کمی صبر کن.',camp_not_found:'کمپ پیدا نشد یا دیگر در اختیار تو نیست.',castle_position_unavailable:'موقعیت قلعه ثبت نشده؛ یک‌بار قلعه را روی نقشه تنظیم کن',
+  target_not_found:'هدف پیدا نشد',npc_not_found:'قبیله پیدا نشد',march_not_recallable:'این لشکر دیگر قابل فراخوانی نیست',insufficient_energy:'انرژی کافی نیست',empty_attack:'سربازی انتخاب نشده',
   unauthorized:'نشست تو منقضی شده؛ بازی را دوباره باز کن',pvp_sync_conflict:'همگام‌سازی همزمان شد؛ چند ثانیه بعد دوباره امتحان کن'};
 const errFa=e=>ERR_FA[e?.message]||e?.message||'خطای سرور';
 window.launch=async(targetId)=>{
   const isBoss=targetId==='boss',tr=isBoss?BOSS_T:getTarget(targetId);if(!tr)return;
-  if(tr.isRealPlayer&&detailCamp)return toast('در نسخه آزمایشی، حمله به بازیکن فقط از قلعه اصلی انجام می‌شود.');
-  if(isBoss&&bossPhase(S)!=='active')return toast('غول هنوز ظاهر نشده');
+  
+  if(isBoss&&ONLINE?.pirateEvent?.event?.phase!=='active')return toast('ناوگان هنوز به جبهه ساحلی نرسیده یا رویداد پایان یافته است.');
   if(tr.kind&&!siteReady(tr,Date.now()))return toast('این مکان در حال بازسازی است');
-  if(allied(S,targetId))return toast('🏳 حمله به هم‌قبیله‌ای ممنوع است');
+  
+  if(allied(S,targetId))return toast('🏳 حمله به هم‌سندیکایی ممنوع است');
   if(tr.serverManaged&&tr.ownerPlayerId===ONLINE?.player?.id)return toast('این قبیله همین حالا در اختیار توست؛ نمی‌توانی به خودت حمله کنی');
   const camp=detailCamp?S.camps.find(k=>k.id===detailCamp):null;
   // Online player/NPC marches are validated by the Worker; local S.marches may be stale.
   const serverMarchTarget=!!tr.isRealPlayer||(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&!!ONLINE?.api?.attackNpc);
-  if(!serverMarchTarget&&ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
+  if(!isBoss&&!serverMarchTarget&&ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است (سطح لشکر را بالا ببرید)');
   let army={},count=0,cmd=null;
-  if(camp){army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
+  if(camp){if(camp.status&&camp.status!=='active')return toast(camp.status==='deploying'?'⛺ نیروها هنوز در مسیر استقرارند.':'⛺ نیروها در حال بازگشت‌اند.');army={...camp.army};count=armyCount(army);cmd=camp.cmd;if(!count)return toast('کمپ لشکری ندارد');}
   else{
-    cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;
-    for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
+    cmd=isBoss?null:(selCmd&&freeCmds(S).includes(selCmd)?selCmd:null);
+    for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,MAX_TROOPS_PER_TYPE,S.troops[tid]||0);count+=army[tid];}}
     if(!count)return toast('سربازی انتخاب نشده');
     const cap=armyCap(S,expeditionCap(S),cmd);if(count>cap)return toast('ظرفیت لشکر: '+fmt(cap)+' سرباز');
+  }
+  if(tr.kind&&ONLINE?.api){
+    if(camp)return toast('برای غارت غار یا گنج، لشکر را از قلعه اصلی اعزام کن.');
+    try{
+      if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ عملیات متوقف شد.');
+      const result=await ONLINE.api.lootSite(tr.id,army);
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){S.troops=remote.troops||S.troops;S.wounded=remote.wounded||S.wounded;S.resources=remote.resources||S.resources;S.stats=remote.stats||S.stats;S.quests=remote.quests||S.quests;}
+      await refreshOnlineMap();save(S);updTop();selTroops={};openSheet('attack');
+      toast(result?.win?'💎 غارت موفق؛ منابع به خزانه اضافه شد. تلفات در سرور ثبت شد.':'⚔️ نگهبانان مقاومت کردند؛ تلفات در سرور ثبت شد.');
+    }catch(error){toast('غارت ناموفق بود: '+errFa(error));}
+    return;
+  }
+  if(isBoss){
+    const event=ONLINE?.pirateEvent?.event||S.pirateEvent?.event;
+    if(event?.phase!=='active')return toast('ناوگان هنوز به جبهه ساحلی نرسیده یا رویداد پایان یافته است.');
+    if(camp)return toast('برای حمله به ناوگان باید نیرو را از قلعه اصلی اعزام کنی.');
+    if(!ONLINE?.api?.attackPirates)return toast('اتصال رویداد دریایی در دسترس نیست.');
+    try{
+      const result=await ONLINE.api.attackPirates(army);
+      if(!result?.marchId)return toast('حمله به ناوگان در سرور ثبت نشد.');
+      addLog(S,'info','🚢 لشکر برای نبرد با ناوگان مهاجم اعزام شد — '+formatDuration(result.durationSeconds||60));
+      save(S);selTroops={};openSheet('attack');
+      await refreshOnlineMap();
+      ONLINE.pirateEvent=await ONLINE.api.pirateEvent();
+      S.pirateEvent=ONLINE.pirateEvent;
+      BOSS_T.x=Number(ONLINE.pirateEvent?.event?.landing?.x)||BOSS_T.x;
+      BOSS_T.y=Number(ONLINE.pirateEvent?.event?.landing?.y)||BOSS_T.y;
+      R.bossOn=ONLINE.pirateEvent?.event?.phase==='active';
+      save(S);updTop();
+      toast('🚢 حمله ثبت شد؛ نتیجه و تلفات پس از رسیدن لشکر در سرور محاسبه می‌شود.');
+    }catch(error){toast('حمله به ناوگان ناموفق بود: '+errFa(error));}
+    return;
   }
   const o=origin(),path=tr.isRealPlayer?{ok:true,points:[{x:o.x,y:o.y},{x:tr.x,y:tr.y}]}:findPath(R.terr,{x:o.x,y:o.y},{x:tr.x,y:tr.y});
   if(!path.ok)return toast('⛔ مسیر زمینی قابل عبور تا این قلعه پیدا نشد');
@@ -432,9 +532,9 @@ window.launch=async(targetId)=>{
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
       if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ حمله فعلاً متوقف شد.');
-      const result=await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y},cmd);
+      const result=camp?await ONLINE.api.createMarchFromCamp(camp.id,tr.playerId||tr.id,null,army,cmd):await ONLINE.api.createMarch(tr.playerId||tr.id,army,{x:o.x,y:o.y},{x:tr.x,y:tr.y},cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی ثبت نشد');
-      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
+      if(!camp)for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
       spendEnergy(S,cost);
       if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
       const m=result.march;
@@ -450,14 +550,13 @@ window.launch=async(targetId)=>{
     return;
   }
   if(!tr.isRealPlayer&&Number.isInteger(Number(tr.tribeType))&&ONLINE?.api?.attackNpc){
-    if(detailCamp)return toast('برای لشکرکشی آنلاین به قبایل، فعلاً باید از قلعه اصلی اعزام کنی.');
     if((S.energy?.v||0)<cost)return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
     if(shieldActive(S)&&!confirm('🛡 با حمله، محافظتت از بین می‌رود. ادامه می‌دهی؟'))return;
     try{
       if(!await syncOnlineProgress())return toast('ذخیره بازی روی سرور انجام نشد؛ حمله فعلاً متوقف شد.');
-      const result=await ONLINE.api.attackNpc(tr.id,army,cmd);
+      const result=camp?await ONLINE.api.createMarchFromCamp(camp.id,null,tr.serverId||tr.id,army,cmd):await ONLINE.api.attackNpc(tr.serverId||tr.id,army,cmd);
       if(!result?.ok||!result.march?.id)return toast('لشکرکشی به قبیله ثبت نشد');
-      for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
+      if(!camp)for(const tid of Object.keys(army))S.troops[tid]=Math.max(0,(S.troops[tid]||0)-(army[tid]||0));
       spendEnergy(S,cost);
       if(breakShield(S))addLog(S,'info','🛡 محافظت با آغاز لشکرکشی از بین رفت');
       const m=result.march,seconds=Number(m.seconds_left)||60;
@@ -485,13 +584,23 @@ window.startCamp=()=>{
   if(S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر '+maxCamps(S)+' کمپ (با سطح لشکر بیشتر می‌شود)');
   $('sheet').hidden=true;R.campMode=false;R.setView('world');setViewUI('world');toast('خانه‌ی خالی نقشه را لمس کن و «کمپ کردن» را انتخاب کن');};
 window.cancelCamp=()=>{R.campMode=false;$('modeBar').hidden=true;};
-window.deployCamp=()=>{
+window.deployCamp=async()=>{
   if(!campDraft)return;const err=campSpotError(S,R.terr,campDraft.x,campDraft.y);if(err)return toast(err);
-  if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field).length>=maxCamps(S))return toast('حداکثر کمپ پر است');
+  if(campDraftMode==='camp'&&S.camps.filter(k=>!k.field&&k.status!=='returning').length>=maxCamps(S))return toast('حداکثر کمپ پر است');
   if(ownMarchCount()>=maxMarches(S))return toast('همه صف‌های لشکر پر است');
   const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null;if(campDraftMode==='camp'&&!cmd)return toast('برای برپایی کمپ باید یک فرمانده ارشد انتخاب کنی');
-  const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,S.troops[tid]||0);count+=army[tid];}}
+  const army={};let count=0;for(const tid in selTroops){const n=parseInt(selTroops[tid]||0);if(n>0&&tid!=='spy'){army[tid]=Math.min(n,MAX_TROOPS_PER_TYPE,S.troops[tid]||0);count+=army[tid];}}
   if(!count)return toast('سربازی انتخاب نشده');if(count>armyCap(S,expeditionCap(S),cmd))return toast('بیش از ظرفیت لشکر');
+  if(ONLINE?.api){
+    try{
+      const deployResult=await ONLINE.api.createCamp(campDraft.x,campDraft.y,army,cmd,campDraftMode==='camp'?'camp':'field');
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){S.troops=remote.troops||S.troops;S.wounded=remote.wounded||S.wounded;S.resources=remote.resources||S.resources;S.energy=remote.energy||S.energy;}
+      campDraft=null;selTroops={};detailCamp=null;await refreshOnlineMap();save(S);updTop();openSheet('attack');
+      toast((campDraftMode==='camp'?'⛺ نیروها برای استقرار کمپ حرکت کردند.':'🚩 نیروها برای استقرار موضع حرکت کردند.')+' • '+formatDuration(Number(deployResult?.durationSeconds)||20));
+    }catch(error){toast('استقرار ناموفق بود: '+errFa(error));}
+    return;
+  }
   const path=findPath(R.terr,{x:S.homePos.x,y:S.homePos.y},{x:campDraft.x,y:campDraft.y});if(!path.ok)return toast('⛔ مسیر زمینی تا محل کمپ وجود ندارد');
   const cost=energyCost(S,cmd);if(!spendEnergy(S,cost))return toast('⚡ انرژی کافی نیست ('+cost+' لازم)');
   for(const tid in army)S.troops[tid]-=army[tid];
@@ -500,17 +609,65 @@ window.deployCamp=()=>{
   bump(S,'marches');addLog(S,'info',campDraftMode==='camp'?'⛺ لشکر برای برپایی کمپ حرکت کرد':'🚩 لشکر برای جابه‌جایی به نقطه‌ی انتخابی حرکت کرد');const mode=campDraftMode;campDraft=null;selTroops={};save(S);updTop();openSheet('attack');toast((mode==='camp'?'⛺ در راه برپایی کمپ':'🚩 لشکر در حال جابه‌جایی')+' — ⚡-'+cost);};
 window.useCamp=(id)=>{detailCamp=id;openSheet('attack');};
 window.homeMode=()=>{detailCamp=null;openSheet('attack');};
-window.recallCamp=(id)=>{const k=S.camps.find(x=>x.id===id);if(!k)return;
+window.recallCamp=async(id)=>{if(ONLINE?.api){try{const result=await ONLINE.api.recallCamp(id);await refreshOnlineMap();save(S);renderSheet();toast(result?.status==='returning'?'⛺ فراخوان ثبت شد؛ نیروها در مسیر بازگشت‌اند.':'⛺ وضعیت کمپ به‌روزرسانی شد.');}catch(error){toast('فراخوان کمپ ناموفق بود: '+errFa(error));}return;}const k=S.camps.find(x=>x.id===id);
   S.camps=S.camps.filter(x=>x!==k);
   if(armyCount(k.army)>0){const path=findPath(R.terr,{x:k.x,y:k.y},{x:S.homePos.x,y:S.homePos.y});if(path.ok){const d=path.cost/(!k.field?campSpeed(S,k.cmd):marchSpeed()*(1+(cmdFx(S,k.cmd).speed||0)));
     S.marches.push({army:k.army,target:null,returning:true,cmd:k.cmd,tx:S.homePos.x,ty:S.homePos.y,hx:k.x,hy:k.y,route:path.points,travelLeft:d,travelTotal:d});}else addLog(S,'lose','⛔ مسیر بازگشت کمپ پیدا نشد');}
   detailCamp=null;save(S);renderSheet();toast('⛺ کمپ جمع شد و لشکر برمی‌گردد');};
+function renderSpyReportCard(t){
+  if(!spyReport)return '';
+  const r=spyReport, intel=r.intel||null, rows=[];
+  const number=v=>fmt(Math.max(0,Number(v)||0));
+  rows.push(['🎯 هدف عملیات',safeHtml(r.targetName||t.name||'هدف')]);
+  rows.push(['🕵️ جاسوس اعزامی',number(r.sent)]);
+  rows.push(['⚰️ تلفات جاسوسی',number(r.lost)]);
+  rows.push(['⚔️ قدرت جاسوسان ما',number(r.mine)]);
+  rows.push(['🛡 قدرت جاسوسان دشمن',number(r.theirs)]);
+  rows.push(['📡 نتیجه',r.ok?'<b style="color:var(--green)">موفق — اطلاعات دریافت شد</b>':'<b style="color:var(--red)">لو رفت — عملیات ناموفق</b>']);
+  if(intel){
+    rows.push(['🏰 سطح قلعه',number(intel.level)]);
+    rows.push(['⚔️ قدرت رزمی مدافع',number(intel.power)]);
+    rows.push(['🧱 سطح دیوار',number(intel.wall)]);
+    rows.push(['🕵️ جاسوس دشمن',number(intel.spies)]);
+    const g=Object.entries(intel.garrison||{}).filter(([k,v])=>k!=='spy'&&Number(v)>0)
+      .map(([k,v])=>(TROOPS[k]?.icon||'•')+' '+safeHtml(TROOPS[k]?.name||k)+': '+number(v)).join(' • ');
+    rows.push(['🛡 پادگان رزمی',g||'اطلاعاتی ثبت نشده']);
+    const loot=Object.entries(intel.loot||{}).filter(([,v])=>Number(v)>0)
+      .map(([k,v])=>safeHtml(k)+': '+number(v)).join(' • ');
+    rows.push(['💰 منابع',loot||'اطلاعاتی ثبت نشده']);
+    rows.push(['⏳ اعتبار اطلاعات',r.intelExpiresAt?new Date(r.intelExpiresAt).toLocaleString():'۱۰ دقیقه از زمان عملیات']);
+  }
+  return '<div class="card"><div class="bhead"><b>📋 گزارش محرمانهٔ جاسوسی</b><span class="lvl">'+(r.ok?'موفق':'ناموفق')+'</span></div>'
+    +'<table style="width:100%;border-collapse:collapse;font-size:12px"><tbody>'
+    +rows.map(([k,v])=>'<tr><th style="text-align:right;padding:8px 5px;border-bottom:1px solid var(--line);color:var(--dim);font-weight:600;width:42%">'+k+'</th><td style="text-align:right;padding:8px 5px;border-bottom:1px solid var(--line)">'+v+'</td></tr>').join('')
+    +'</tbody></table><div class="q" style="margin-top:8px">این گزارش فقط اطلاعات شناسایی‌شده را نشان می‌دهد؛ جاسوس‌ها در قدرت و تلفات نبرد عادی محاسبه نمی‌شوند.</div></div>';
+}
 // جاسوسی
-window.setSpyN=n=>{spyN=Math.max(1,parseInt(n)||1);};
-window.doSpy=(id)=>{const t=getTarget(id);if(!t)return;
-  const have=S.troops.spy||0,n=Math.min(spyN,have);if(n<1)return toast('جاسوس نداری — در سربازخانه (فیلتر 🕵️ جاسوس) بساز');
+window.setSpyN=n=>{const have=Math.max(0,Number(S.troops.spy)||0);spyN=Math.max(1,Math.min(70000,have,parseInt(n)||1));};
+window.doSpy=async(id)=>{const t=getTarget(id);if(!t)return;
+  const have=Math.max(0,Number(S.troops.spy)||0),n=Math.min(spyN,have,70000);if(n<1)return toast('جاسوس نداری — در سربازخانه (فیلتر 🕵️ جاسوس) بساز');
+  if(ONLINE?.api?.scout){
+    try{
+      const targetId=t.isRealPlayer?(t.playerId||t.id):(t.serverId||t.id);
+      const result=await ONLINE.api.scout(targetId,n,t.isRealPlayer?'player':'npc','main');
+      spyReport={...result,targetId:String(targetId),targetName:t.name,sent:n,intelExpiresAt:result.ok?Date.now()+(homeFx(S,'spy')>=0.9?1200000:600000):null};
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){
+        S=hydrateOnlinePlayerState(S,remote);
+        if(remote.troops)S.troops={...S.troops,...remote.troops};
+        if(remote.intel)S.intel=remote.intel;
+        if(remote.energy)S.energy=remote.energy;
+        window.__S=S;R.setState(S);save(S);
+      }
+      if(result.ok){addLog(S,'info','🕵️ جاسوسی از '+t.name+' موفق بود — اطلاعات تا ۱۰ دقیقه معتبر'+(result.lost?' ('+result.lost+' جاسوس از دست رفت)':''));toast('🕵️ جاسوسی موفق: اطلاعات '+t.name+' آشکار شد');}
+      else{addLog(S,'lose','🕵️ جاسوسی از '+t.name+' لو رفت — جاسوس‌های دشمن قوی‌تر بودند ('+result.lost+' جاسوس کشته شد)');toast('🕵️ جاسوس‌هایت لو رفتند! جاسوس بیشتر یا قوی‌تر بفرست');}
+      updTop();renderSheet();
+    }catch(error){const code=error?.payload?.error||error?.message||'scout_failed';const msg={insufficient_spies:'جاسوس کافی نداری',insufficient_energy:'انرژی کافی نیست',settlement_owned_by_player:'این سکونتگاه در اختیار بازیکن دیگری است',target_not_found:'هدف جاسوسی پیدا نشد یا دیگر در دسترس نیست',cross_season_scout_forbidden:'این بازیکن در فصل دیگری است',cannot_scout_self:'نمی‌توانی از قلعه خودت جاسوسی کنی',invalid_scout_payload:'تعداد جاسوس انتخاب‌شده معتبر نیست'};toast('جاسوسی انجام نشد: '+(msg[code]||code));}
+    return;
+  }
   if(!spendEnergy(S,ENERGY.spy))return toast('⚡ انرژی کافی نیست');
   const r=runSpy(S,t,n,homeFx(S,'spy'),Math.random);S.troops.spy-=r.lost;
+  spyReport={...r,targetId:String(t.serverId||t.id),targetName:t.name,sent:n,intelExpiresAt:r.ok?Date.now()+(homeFx(S,'spy')>=0.9?1200000:600000):null};
   if(r.ok){addLog(S,'info','🕵️ جاسوسی از '+t.name+' موفق بود — اطلاعات تا ۱۰ دقیقه معتبر'+(r.lost?' ('+r.lost+' جاسوس از دست رفت)':''));toast('🕵️ جاسوسی موفق: اطلاعات '+t.name+' آشکار شد');}
   else{addLog(S,'lose','🕵️ جاسوسی از '+t.name+' لو رفت — جاسوس‌های دشمن قوی‌تر بودند ('+r.lost+' جاسوس کشته شد)');toast('🕵️ جاسوس‌هایت لو رفتند! جاسوس بیشتر یا قوی‌تر بفرست');}
   save(S);updTop();renderSheet();};
@@ -535,18 +692,9 @@ function sendBack(army,hx,hy,m){
 const sendHome=(army,hx,hy)=>sendBack(army,hx,hy,null);
 function takeLosses(army,losses){const sv={};for(const k in army){const n=army[k]-(losses[k]||0);if(n>0)sv[k]=n;}return sv;}
 function resolveBoss(m){
-  if(bossPhase(S)!=='active'){addLog(S,'info','🗿 غول دیگر در نقشه نیست — لشکر برگشت');sendBack(m.army,m.tx,m.ty,m);return;}
-  const fx=cmdFx(S,m.cmd),h=bossHit(S,m.army,fx),losses={};
-  for(const k in m.army){const n=Math.min(m.army[k],Math.floor(m.army[k]*h.lossFrac+0.5));if(n>0)losses[k]=n;}
-  const hurt=addWounded(S,losses,fx.heal||homeFx(S,'heal'));
-  S.boss.dmg+=h.damage;S.boss.hits++;bump(S,'bossDamage',h.damage);bump(S,'bossHits',1);
-  const me=bossBoard(S).find(r=>r.me);
-  const lostTxt=armyCount(losses)?' — 🩹'+fmt(hurt.wounded)+' مجروح • ☠'+fmt(hurt.dead)+' کشته':'';
-  addLog(S,'win','🗿 ضربه به غول: '+fmt(h.damage)+' امتیاز (تقابل ×'+h.mult.toFixed(2)+')'+lostTxt+' — رتبه شما: #'+(me?me.rank:'؟'),
-    {type:'boss',win:true,damage:h.damage,mult:h.mult,rank:me?me.rank:null,cmd:m.cmd?CMD[m.cmd].icon+' '+CMD[m.cmd].name:null,
-     ours:{sent:{...m.army},lost:losses,wounded:hurt.wounded,dead:hurt.dead,survivors:takeLosses(m.army,losses)}});
-  toast('🗿 <b>'+fmt(h.damage)+'</b> امتیاز به غول زدی • رتبه #'+(me?me.rank:'؟'));
-  sendBack(takeLosses(m.army,losses),m.tx,m.ty,m);}
+  addLog(S,'info','🚢 نبرد با ناوگان فقط از مسیر آنلاین و با تأیید سرور انجام می‌شود؛ لشکر به مبدأ بازمی‌گردد.');
+  sendBack(m.army,m.tx,m.ty,m);
+}
 function resolveMarch(m){
   const now=Date.now();
   if(m.deployCamp||m.deployField){const field=!!m.deployField,k={id:(field?'f':'c')+now,x:m.tx,y:m.ty,army:m.army,cmd:m.cmd||null,cmdIcon:m.cmd?CMD[m.cmd].icon:'',since:now,field};
@@ -621,7 +769,7 @@ let mapMenuTarget=null,mapMenuPath=null;
 let mapCellDraft=null;
 function renderMapCellMenu(){const B=$('sheetBody');if(!mapCellDraft){B.innerHTML='<div class="card">نقطه‌ای انتخاب نشده.</div>';return;}
  const c=mapCellDraft.cell;B.innerHTML='<div class="card hero"><div class="bhead">📍 <b>خانه‌ی خالی نقشه</b></div><div class="q">مختصات: '+c.col+' ، '+c.row+' • شناسه: #'+c.id+'</div></div>'
- +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🏰<br>انتقال قلعه به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button></div>'
+ +'<div class="map-actions"><button class="map-action" onclick="beginCellMove()">🏰<br>انتقال قلعه به این نقطه</button><button class="map-action" onclick="beginCellCamp()">⛺<br>کمپ کردن در این نقطه</button><button class="map-action" onclick="beginCellField()">🚩<br>استقرار موضع میدانی</button></div>'
  +'<div class="q">انتقال قلعه، فوری و مستقل از اعزام لشکر است؛ کمپ‌کردن همچنان یک عملیات جداگانه است.</div>'; }
 function castleSpotError(x,y){
   if(!Number.isFinite(x)||!Number.isFinite(y)||x<3||y<3||x>WORLD_W-3||y>WORLD_H-3)return'این نقطه خارج از محدوده امن نقشه است';
@@ -640,26 +788,27 @@ window.beginCellMove=async()=>{if(!mapCellDraft)return;const{x,y}=mapCellDraft,e
   try{await ONLINE.api.setCastlePosition(x,y);S.homePos={x,y};R.setState(S);R.centerOn(x,y);save(S);$('sheet').hidden=true;mapCellDraft=null;toast('🏰 قلعه با موفقیت به مختصات جدید منتقل شد');await refreshOnlineMap();}
   catch(error){const code=error?.message||'';const message=code==='castle_location_occupied'?'این نقطه توسط قلعه دیگری اشغال شده است':code==='invalid_castle_position'?'مختصات مقصد معتبر نیست':'انتقال قلعه انجام نشد: '+(code||'خطای سرور');toast(message);}};
 window.beginCellCamp=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='camp';selTroops={};detailCamp=null;openSheet('campSetup');};
+window.beginCellField=()=>{if(!mapCellDraft)return;campDraft={x:mapCellDraft.x,y:mapCellDraft.y};campDraftMode='move';selTroops={};detailCamp=null;openSheet('campSetup');};
 function renderMapMenu(){const B=$('sheetBody'),t=getTarget(mapMenuTarget);
   if(!t){cur='attack';renderSheet();return;}
   const isAlly=!!(t.playerId&&t.clanId&&t.clanId===R.myClanIdentity?.id)||allied(S,mapMenuTarget),isPlayer=!!t.playerId;
-  const menuEta=t.isRealPlayer?'فوری':(mapMenuPath?.ok?Math.ceil(mapMenuPath.cost/legSpeed(selCmd)):'—');
+  const menuEta=t.isRealPlayer?formatDuration(pvpEta(t)):(mapMenuPath?.ok?formatDuration(Math.ceil(mapMenuPath.cost/legSpeed(selCmd))):'—');
   B.innerHTML='<div class="card hero"><div class="bhead"><span class="fdot" style="background:'+(t.color||'#b08a5a')+'"></span><b>'+(t.isRealPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
     +'<div class="q">⚔ پاور '+powTxt(t)+' • 📏'+Math.round(dist(t))+' • ⏱'+menuEta+'ث</div></div>'
     +'<div class="map-actions">'
     +'<button class="map-action" '+(isAlly?'disabled':'')+' onclick="openDetail(\''+t.id+'\')">🚩<br>حمله</button>'
     +'<button class="map-action" onclick="quickSpy(\''+t.id+'\')">🕵️<br>جاسوسی</button>'
     +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="openThreadByTribe(\''+t.id+'\')">✉️<br>پیام</button>'
-    +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="inviteClan(\''+t.id+'\')">🏳️<br>دعوت به قبیله</button>'
+    +'<button class="map-action" '+(!isPlayer?'disabled':'')+' onclick="inviteClan(\''+t.id+'\')">🏳️<br>دعوت به سندیکا</button>'
     +'<button class="map-action" onclick="openTargetProfile(\''+t.id+'\')">👤<br>پروفایل</button></div>'
-    +'<div class="q" style="justify-content:center;margin-top:10px">'+(isAlly?'این قلعه هم‌قبیله‌ای توست؛ حمله غیرفعال است':!isPlayer?'اطلاعات این قبیله و جنگجویانش را مشاهده کن':'یک عملیات انتخاب کن')+'</div>';}
-window.quickSpy=(id)=>{const t=getTarget(id);if(!t)return;spyN=Math.max(spyN,10);doSpy(id);};
+    +'<div class="q" style="justify-content:center;margin-top:10px">'+(isAlly?'این قلعه متعلق به هم‌سندیکایی توست؛ حمله غیرفعال است':!isPlayer?'اطلاعات این قبیله و جنگجویانش را مشاهده کن':'یک عملیات انتخاب کن')+'</div>';}
+window.quickSpy=(id)=>{const t=getTarget(id);if(!t)return;detailId=id;detailCamp=null;openSheet('detail');};
 window.openThreadByTribe=(id)=>{const t=getTarget(id);
   if(t&&t.playerId){msgsPeer=t.playerId;msgsTab='thread';markRead(S,t.playerId);openSheet('msgs');}
   else toast('این قبیله NPC است و پیام خصوصی ندارد');};
 window.inviteClan=async(id)=>{const t=getTarget(id);if(!t?.playerId)return toast('قبایل NPC قابل دعوت نیستند — فقط بازیکنان');
-  if(ONLINE){try{const d=window.__onlineClanData||await ONLINE.api.clans('main'),c=(d.clans||[]).find(x=>x.id===d.myClanId);if(!c)return toast('اول قبیله بساز یا به یکی بپیوند');if(c.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(c.member_count>=CLAN_MAX_CASTLES)return toast('ظرفیت ۱۵ قلعه پر است');await ONLINE.api.clanAction(c.id,'invite',{playerId:t.playerId});toast('🏳 '+t.name+' به قبیله اضافه شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('دعوت ناموفق بود: '+e.message);}return;}
-  const c=myClan(S);if(!c)return toast('اول قبیله بساز یا به یکی بپیوند (منوی 🏳️)');if(c.owner!=='me')return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(castleCount(S,c)>=CLAN_MAX_CASTLES)return toast('ظرفیت ۱۵ قلعه پر است');if(joinClan(S,c.id,t.playerId)){toast('🏳 '+t.name+' به قبیله پیوست');renderSheet();}};
+  if(ONLINE){try{const d=window.__onlineClanData||await ONLINE.api.clans('main'),c=(d.clans||[]).find(x=>x.id===d.myClanId);if(!c)return toast('اول سندیکا تأسیس کن یا به یکی بپیوند');if(c.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(c.member_count>=CLAN_MAX_CASTLES)return toast('ظرفیت ۷ نفره سندیکا پر است');await ONLINE.api.clanAction(c.id,'invite',{playerId:t.playerId});toast('🏳 '+t.name+' به سندیکا اضافه شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('دعوت ناموفق بود: '+e.message);}return;}
+  const c=myClan(S);if(!c)return toast('اول سندیکا تأسیس کن یا به یکی بپیوند (منوی 🏳️)');if(c.owner!=='me')return toast('فقط بنیان‌گذار می‌تواند دعوت کند');if(castleCount(S,c)>=CLAN_MAX_CASTLES)return toast('ظرفیت ۷ نفره سندیکا پر است');if(joinClan(S,c.id,t.playerId)){toast('🏳 '+t.name+' به سندیکا پیوست');renderSheet();}};
 
 // ---------- قبیله ----------
 // درخواست‌های اجتماعی محدود می‌شوند تا رابط کاربری روی پاسخ کند سرور قفل نماند.
@@ -677,7 +826,7 @@ async function renderOnlineClan(){
   const seq=++onlineClanRenderSeq;
   const B=$('sheetBody');
   if(!B||cur!=='clan'||$('sheet').hidden)return;
-  B.innerHTML='<div class="card">در حال دریافت قبیله‌های جهان…</div>';
+  B.innerHTML='<div class="card">در حال دریافت سندیکاهای جهان…</div>';
   try{
     const data=await waitOnlineSocial(ONLINE.api.clans('main'));
     if(seq!==onlineClanRenderSeq||cur!=='clan'||$('sheet').hidden)return;
@@ -685,48 +834,48 @@ async function renderOnlineClan(){
     const mine=(data.clans||[]).find(x=>x.id===data.myClanId);
     let h='';
     if(!mine){
-      h+='<div class="card hero"><div class="bhead">🏳 <b>ساخت قبیله</b><span class="lvl">رایگان</span></div><div class="q">حداکثر ۱۵ عضو • اتحاد واقعی بین بازیکنان • چت مشترک سروری</div><div class="row"><input id="onlineClanName" class="sinput" maxlength="24" placeholder="نام قبیله"><button id="onlineClanCreateBtn" class="btn" onclick="onlineClanCreate()">تأسیس</button></div></div>';
-      h+='<div class="bhead">🏰 قبیله‌های جهان ('+(data.clans||[]).length+')</div>';
-      h+=(data.clans||[]).length?(data.clans||[]).map(x=>'<div class="res"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(x.color||'#d4af37')+';border-radius:7px;padding:5px 8px">'+escSocial(x.emblem||'🏳️')+'</span><div><b>'+escSocial(x.name)+'</b><br><span style="color:var(--dim);font-size:11px">👑 '+escSocial(x.owner_name||'—')+' • '+x.member_count+'/15 عضو</span></div><div class="meta">'+(x.is_member?'<span class="chip">عضو</span>':x.member_count>=15?'<span class="chip">تکمیل</span>':'<button class="btn sm" onclick="onlineClanRequest(\''+x.id+'\')">درخواست عضویت</button>')+'</div></div>').join(''):'<div class="card">هنوز قبیله‌ای ساخته نشده؛ اولین قبیله را تو بساز.</div>';
+      h+='<div class="card hero"><div class="bhead">🏳 <b>تأسیس سندیکا</b><span class="lvl">رایگان</span></div><div class="q">حداکثر ۷ عضو، با احتساب بنیان‌گذار • پیمان همکاری و چت اختصاصی</div><div class="row"><input id="onlineClanName" class="sinput" maxlength="24" placeholder="نام سندیکا"><button id="onlineClanCreateBtn" class="btn" onclick="onlineClanCreate()">تأسیس</button></div></div>';
+      h+='<div class="bhead">🏴 سندیکاهای جهان ('+(data.clans||[]).length+')</div>';
+      h+=(data.clans||[]).length?(data.clans||[]).map(x=>'<div class="res"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(x.color||'#d4af37')+';border-radius:7px;padding:5px 8px">'+escSocial(x.emblem||'🏳️')+'</span><div><b>'+escSocial(x.name)+'</b><br><span style="color:var(--dim);font-size:11px">👑 '+escSocial(x.owner_name||'—')+' • '+x.member_count+'/7 عضو</span></div><div class="meta">'+(x.is_member?'<span class="chip">عضو</span>':x.member_count>=7?'<span class="chip">تکمیل</span>':'<button class="btn sm" onclick="onlineClanRequest(\''+x.id+'\')">درخواست عضویت</button>')+'</div></div>').join(''):'<div class="card">هنوز سندیکایی ساخته نشده؛ اولین سندیکا را تو تأسیس کن.</div>';
     }else{
-      h+='<div class="card hero"><div class="bhead"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(mine.color||'#d4af37')+';border-radius:8px;padding:5px 9px">'+escSocial(mine.emblem||'🏳️')+'</span><b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/15 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده قبیله</button>'+(mine.owner_player_id===data.playerId?'<button class="btn wide ghost" onclick="onlineClanDisband()">🗑 انحلال قبیله</button>':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از قبیله</button>')+'</div>';
+      h+='<div class="card hero"><div class="bhead"><span style="display:inline-flex;align-items:center;justify-content:center;background:'+escSocial(mine.color||'#d4af37')+';border-radius:8px;padding:5px 9px">'+escSocial(mine.emblem||'🏳️')+'</span><b>'+escSocial(mine.name)+'</b><span class="lvl">'+mine.member_count+'/7 عضو</span></div><div class="q">👑 بنیان‌گذار: '+escSocial(mine.owner_name||'—')+'</div><button class="btn wide" onclick="openSheet(\'clanchat\')">💬 گفتگوی زنده سندیکا</button>'+(mine.owner_player_id===data.playerId?'<button class="btn wide ghost" onclick="onlineClanDisband()">🗑 انحلال سندیکا</button>':'<button class="btn wide ghost" onclick="onlineClanLeave()">🚪 خروج از سندیکا</button>')+'</div>';
       if(mine.owner_player_id===data.playerId){
-        h+='<div class="card"><b>🎨 هویت اختصاصی قبیله</b><div class="q">نام، نماد و رنگ پرچم برای تمام قلعه‌های اعضا روی نقشه جهان نمایش داده می‌شود.</div><label class="q">نام قبیله</label><input id="onlineClanEditName" class="sinput" maxlength="24" value="'+escSocial(mine.name)+'"><label class="q">ایموجی پرچم</label><input id="onlineClanEditEmblem" class="sinput" maxlength="8" value="'+escSocial(mine.emblem||'🏳️')+'" placeholder="مثلاً 🐉"><label class="q">رنگ پرچم</label><input id="onlineClanEditColor" type="color" value="'+escSocial(mine.color||'#d4af37')+'" style="width:100%;height:44px;border:0;background:transparent"><button class="btn wide" onclick="onlineClanCustomize()">💾 ذخیره نشان قبیله</button></div>';
+        h+='<div class="card"><b>🎨 هویت اختصاصی سندیکا</b><div class="q">نام، نماد و رنگ پرچم برای تمام قلعه‌های اعضا روی نقشه جهان نمایش داده می‌شود.</div><label class="q">نام سندیکا</label><input id="onlineClanEditName" class="sinput" maxlength="24" value="'+escSocial(mine.name)+'"><label class="q">ایموجی پرچم</label><input id="onlineClanEditEmblem" class="sinput" maxlength="8" value="'+escSocial(mine.emblem||'🏳️')+'" placeholder="مثلاً 🐉"><label class="q">رنگ پرچم</label><input id="onlineClanEditColor" type="color" value="'+escSocial(mine.color||'#d4af37')+'" style="width:100%;height:44px;border:0;background:transparent"><button class="btn wide" onclick="onlineClanCustomize()">💾 ذخیره نشان سندیکا</button></div>';
       }
       if(mine.owner_player_id===data.playerId){
         h+='<div class="card"><b>📨 درخواست‌های عضویت ('+(data.requests||[]).length+')</b>';
         h+=(data.requests||[]).length?data.requests.map(q=>'<div class="res"><b>'+escSocial(q.display_name)+'</b><div class="meta"><button class="btn sm" onclick="onlineClanReview(\''+q.id+'\',\'approve\')">تأیید</button> <button class="btn sm ghost" onclick="onlineClanReview(\''+q.id+'\',\'reject\')">رد</button></div></div>').join(''):'<div class="q">درخواستی در انتظار نیست.</div>';h+='</div>';
       }
-      h+='<div class="bhead">اعضای قبیله</div>'+(data.members||[]).map(m=>'<div class="res"><div><b>'+escSocial(m.display_name)+'</b><br><span style="font-size:11px;color:var(--dim)">'+(m.role==='owner'?'👑 بنیان‌گذار':'عضو')+'</span></div>'+(mine.owner_player_id===data.playerId&&m.player_id!==data.playerId?'<div class="meta"><button class="btn sm" onclick="onlineClanTransfer(\''+m.player_id+'\')">انتقال مالکیت</button> <button class="btn sm ghost" onclick="onlineClanKick(\''+m.player_id+'\')">اخراج</button></div>':'')+'</div>').join('');
+      h+='<div class="bhead">اعضای سندیکا</div>'+(data.members||[]).map(m=>'<div class="res"><div><b>'+escSocial(m.display_name)+'</b><br><span style="font-size:11px;color:var(--dim)">'+(m.role==='owner'?'👑 بنیان‌گذار':'عضو')+'</span></div>'+(mine.owner_player_id===data.playerId&&m.player_id!==data.playerId?'<div class="meta"><button class="btn sm" onclick="onlineClanTransfer(\''+m.player_id+'\')">انتقال مالکیت</button> <button class="btn sm ghost" onclick="onlineClanKick(\''+m.player_id+'\')">اخراج</button></div>':'')+'</div>').join('');
     }
     if(seq===onlineClanRenderSeq&&cur==='clan'&&!$('sheet').hidden)B.innerHTML=h;
   }catch(e){
     if(seq===onlineClanRenderSeq&&cur==='clan'&&!$('sheet').hidden)
-      B.innerHTML='<div class="card">خطا در دریافت قبیله‌ها: '+escSocial(e.message)+'</div>';
+      B.innerHTML='<div class="card">خطا در دریافت سندیکاها: '+escSocial(e.message)+'</div>';
   }
 }
-window.onlineClanCreate=async()=>{if(window.__onlineClanCreating)return;const input=$('onlineClanName'),btn=$('onlineClanCreateBtn'),name=input?.value.trim();if(!name)return toast('نام قبیله را وارد کن');const body=$('sheetBody'),card=$('sheetCard'),bodyTop=body?.scrollTop||0,cardTop=card?.scrollTop||0;window.__onlineClanCreating=true;if(btn){btn.disabled=true;btn.textContent='در حال ساخت…';}input?.blur();try{await ONLINE.api.createClan(name);toast('قبیله ساخته شد');await renderOnlineClan();refreshOnlineMap();}catch(e){if(String(e.message).includes('already_in_clan')){toast('عضویت قبلی قبیله بازیابی شد');await renderOnlineClan();refreshOnlineMap();}else{toast('خطا: '+e.message+(e.stage?' • مرحله: '+e.stage:''));}}finally{window.__onlineClanCreating=false;const nextBtn=$('onlineClanCreateBtn');if(nextBtn){nextBtn.disabled=false;nextBtn.textContent='تأسیس';}requestAnimationFrame(()=>{if(body)body.scrollTop=bodyTop;if(card)card.scrollTop=cardTop;});}};
-window.onlineClanCustomize=async()=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m||m.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند نشان قبیله را تغییر دهد');const name=$('onlineClanEditName')?.value.trim(),emblem=$('onlineClanEditEmblem')?.value.trim(),color=$('onlineClanEditColor')?.value;if(!name||!emblem||!color)return toast('نام، نماد و رنگ را کامل کن');try{await ONLINE.api.clanAction(m.id,'customize',{name,emblem,color});toast('🎨 نشان قبیله ذخیره شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('ذخیره نشان ناموفق بود: '+e.message);}};
+window.onlineClanCreate=async()=>{if(window.__onlineClanCreating)return;const input=$('onlineClanName'),btn=$('onlineClanCreateBtn'),name=input?.value.trim();if(!name)return toast('نام سندیکا را وارد کن');const body=$('sheetBody'),card=$('sheetCard'),bodyTop=body?.scrollTop||0,cardTop=card?.scrollTop||0;window.__onlineClanCreating=true;if(btn){btn.disabled=true;btn.textContent='در حال ساخت…';}input?.blur();try{await ONLINE.api.createClan(name);toast('سندیکا تأسیس شد');await renderOnlineClan();refreshOnlineMap();}catch(e){if(String(e.message).includes('already_in_clan')){toast('عضویت قبلی سندیکا بازیابی شد');await renderOnlineClan();refreshOnlineMap();}else{toast('خطا: '+e.message+(e.stage?' • مرحله: '+e.stage:''));}}finally{window.__onlineClanCreating=false;const nextBtn=$('onlineClanCreateBtn');if(nextBtn){nextBtn.disabled=false;nextBtn.textContent='تأسیس';}requestAnimationFrame(()=>{if(body)body.scrollTop=bodyTop;if(card)card.scrollTop=cardTop;});}};
+window.onlineClanCustomize=async()=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m||m.owner_player_id!==d.playerId)return toast('فقط بنیان‌گذار می‌تواند نشان سندیکا را تغییر دهد');const name=$('onlineClanEditName')?.value.trim(),emblem=$('onlineClanEditEmblem')?.value.trim(),color=$('onlineClanEditColor')?.value;if(!name||!emblem||!color)return toast('نام، نماد و رنگ را کامل کن');try{await ONLINE.api.clanAction(m.id,'customize',{name,emblem,color});toast('🎨 نشان سندیکا ذخیره شد');await renderOnlineClan();await refreshOnlineMap();}catch(e){toast('ذخیره نشان ناموفق بود: '+e.message);}};
 window.onlineClanRequest=async id=>{try{await ONLINE.api.clanAction(id,'request');toast('درخواست عضویت ثبت شد');renderOnlineClan();}catch(e){toast('خطا: '+e.message);}};
 window.onlineClanReview=async(id,action)=>{const d=window.__onlineClanData,m=(d?.clans||[]).find(x=>x.id===d.myClanId);if(!m)return;try{await ONLINE.api.clanAction(m.id,action,{requestId:id});renderOnlineClan();toast(action==='approve'?'عضویت تأیید شد':'درخواست رد شد');}catch(e){toast('خطا: '+e.message);}};
-window.onlineClanLeave=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('از قبیله خارج می‌شوی؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'leave');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
-window.onlineClanKick=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('این بازیکن از قبیله اخراج شود؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'kick',{playerId});renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
-window.onlineClanTransfer=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('مالکیت قبیله به این عضو منتقل شود؟ پس از انتقال، دیگر مالک نخواهی بود.'))return;try{await ONLINE.api.clanAction(d.myClanId,'transfer',{playerId});toast('مالکیت قبیله منتقل شد');await renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
-window.onlineClanDisband=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('قبیله و عضویت همه اعضا حذف شود؟ این کار برگشت‌پذیر نیست.'))return;try{await ONLINE.api.clanAction(d.myClanId,'disband');toast('قبیله منحل شد');await renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanLeave=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('از سندیکا خارج می‌شوی؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'leave');renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanKick=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('این بازیکن از سندیکا اخراج شود؟'))return;try{await ONLINE.api.clanAction(d.myClanId,'kick',{playerId});renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanTransfer=async playerId=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('رهبری سندیکا به این عضو منتقل شود؟ پس از انتقال، دیگر مالک نخواهی بود.'))return;try{await ONLINE.api.clanAction(d.myClanId,'transfer',{playerId});toast('رهبری سندیکا منتقل شد');await renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
+window.onlineClanDisband=async()=>{const d=window.__onlineClanData;if(!d?.myClanId||!confirm('سندیکا و عضویت همه اعضا حذف شود؟ این کار برگشت‌پذیر نیست.'))return;try{await ONLINE.api.clanAction(d.myClanId,'disband');toast('سندیکا منحل شد');await renderOnlineClan();refreshOnlineMap();}catch(e){toast('خطا: '+e.message);}};
 function renderClan(){if(ONLINE){renderOnlineClan();return;}const B=$('sheetBody');const c=myClan(S);
   let h='';
   if(!c){
-    h+='<div class="card hero"><div class="bhead">🏳 <b>ساخت قبیله</b><span class="lvl">رایگان</span></div>'
-      +'<div class="q">• هر قبیله حداکثر ۱۵ قلعه دارد<br>• اعضای قبیله متحدند و حمله به هم ممنوع<br>• چت گروهی مخصوص قبیله داری</div>'
-      +'<div class="row"><input id="clanName" class="sinput" style="flex:1" placeholder="نام قبیله…" maxlength="20"><button class="btn" onclick="doCreateClan()">🏳 تأسیس</button></div></div>';
+    h+='<div class="card hero"><div class="bhead">🏳 <b>تأسیس سندیکا</b><span class="lvl">رایگان</span></div>'
+      +'<div class="q">• هر سندیکا حداکثر ۷ عضو دارد، با احتساب بنیان‌گذار<br>• اعضای سندیکا متحدند و حمله به هم ممنوع است<br>• گفتگوی اختصاصی سندیکا</div>'
+      +'<div class="row"><input id="clanName" class="sinput" style="flex:1" placeholder="نام سندیکا…" maxlength="20"><button class="btn" onclick="doCreateClan()">🏳 تأسیس</button></div></div>';
     const open=S.clans.filter(x=>x.members.length<CLAN_MAX_CASTLES&&x.owner!=='me');
-    if(open.length)h+='<div class="q"><b>قبیله‌های موجود</b></div>'+open.map(x=>'<div class="res"><div><b>'+x.name+'</b><br><span style="color:var(--dim);font-size:11.5px">'+x.members.length+'/'+CLAN_MAX_CASTLES+' قلعه</span></div><div class="meta"><button class="btn sm" onclick="doJoinClan(\''+x.id+'\')">درخواست عضویت</button></div></div>').join('');
+    if(open.length)h+='<div class="q"><b>سندیکاهای موجود</b></div>'+open.map(x=>'<div class="res"><div><b>'+x.name+'</b><br><span style="color:var(--dim);font-size:11.5px">'+x.members.length+'/'+CLAN_MAX_CASTLES+' عضو</span></div><div class="meta"><button class="btn sm" onclick="doJoinClan(\''+x.id+'\')">درخواست عضویت</button></div></div>').join('');
     B.innerHTML=h;return;}
   const members=clanMembers(S,c);
-  h+='<div class="card hero"><div class="bhead">🏳 <b>'+c.name+'</b><span class="lvl">'+c.members.length+'/'+CLAN_MAX_CASTLES+' قلعه</span></div>'
+  h+='<div class="card hero"><div class="bhead">🏳 <b>'+c.name+'</b><span class="lvl">'+c.members.length+'/'+CLAN_MAX_CASTLES+' عضو</span></div>'
     +'<div class="q">👑 بنیان‌گذار: '+(playerById(S,c.owner)?.name||'—')+'</div>'
     +(S.shieldUntilTxt?'':'')
-    +'<div class="q">گفتگوی اختصاصی اعضای قبیله</div><button class="btn wide" onclick="openSheet(\'clanchat\')">ورود به گفتگوی قبیله</button></div>';
+    +'<div class="q">گفتگوی اختصاصی اعضای سندیکا</div><button class="btn wide" onclick="openSheet(\'clanchat\')">ورود به گفتگوی سندیکا</button></div>';
   const pending=(S.clanRequests||[]).filter(r=>r.clanId===c.id&&r.status==='pending');
   if(c.owner==='me'){h+='<div class="card"><b>📨 درخواست‌های عضویت ('+pending.length+')</b>';
     h+=pending.length?pending.map(r=>{const p=playerById(S,r.playerId);return '<div class="res"><div><b>'+(p?.name||r.playerId)+'</b><br><span class="q">درخواست عضویت</span></div><div class="meta"><button class="btn sm" onclick="approveClanJoin(\''+r.id+'\')">تأیید</button> <button class="btn sm ghost" onclick="rejectClanJoin(\''+r.id+'\')">رد</button></div></div>';}).join(''):'<div class="q">درخواستی در انتظار نیست</div>';
@@ -734,14 +883,14 @@ function renderClan(){if(ONLINE){renderOnlineClan();return;}const B=$('sheetBody
   h+='<div class="q"><b>اعضا (همه با هم متحدند)</b></div>';
   h+=members.map(p=>'<div class="res"><span class="fdot" style="background:'+p.color+'"></span><div><b>'+p.name+'</b>'+(p.id===c.owner?' 👑':'')+'<br><span style="color:var(--dim);font-size:11.5px">⚔'+fmt(p.power||0)+'</span></div>'
     +(c.owner==='me'&&p.id!=='me'?'<div class="meta"><button class="btn sm ghost" onclick="doKickClan(\''+p.id+'\')">اخراج</button></div>':'')+'</div>').join('');
-  h+='<button '+(!ONLINE?.snapshot?.resourceAuthority?'disabled ':'')+'class="btn wide ghost" onclick="doLeaveClan()">🚪 خروج از قبیله</button>';
+  h+='<button '+(!ONLINE?.snapshot?.resourceAuthority?'disabled ':'')+'class="btn wide ghost" onclick="doLeaveClan()">🚪 خروج از سندیکا</button>';
   B.innerHTML=h;}
-window.doCreateClan=()=>{const n=$('clanName')?.value.trim();if(!n)return toast('نام قبیله را بنویس');
-  if(createClan(S,n)){updTop();renderSheet();toast('🏳 قبیله «'+n+'» تاسیس شد!');}};
-window.doJoinClan=id=>{const r=requestClan(S,id,'me');if(!r.ok)return toast(r.msg);renderSheet();toast('درخواست عضویت برای مدیر قبیله ارسال شد');};
+window.doCreateClan=()=>{const n=$('clanName')?.value.trim();if(!n)return toast('نام سندیکا را بنویس');
+  if(createClan(S,n)){updTop();renderSheet();toast('🏳 سندیکای «'+n+'» تأسیس شد!');}};
+window.doJoinClan=id=>{const r=requestClan(S,id,'me');if(!r.ok)return toast(r.msg);renderSheet();toast('درخواست عضویت برای بنیان‌گذار سندیکا ارسال شد');};
 window.approveClanJoin=id=>{const r=approveClanRequest(S,id,'me');if(!r.ok)return toast(r.msg);updTop();renderSheet();toast('درخواست عضویت تأیید شد');};
 window.rejectClanJoin=id=>{const r=rejectClanRequest(S,id,'me');if(!r.ok)return toast(r.msg);renderSheet();toast('درخواست رد شد');};
-window.doLeaveClan=()=>{if(confirm('قبیله را ترک می‌کنی؟')){leaveClan(S,'me');renderSheet();}};
+window.doLeaveClan=()=>{if(confirm('سندیکا را ترک می‌کنی؟')){leaveClan(S,'me');renderSheet();}};
 window.doKickClan=id=>{kickClan(S,id);renderSheet();};
 
 // ---------- فروشگاه ----------
@@ -869,7 +1018,9 @@ function renderServerBattleReportDetail(r){
    +'<div class="card hero"><div class="bhead"><b>⚔ '+(mine?'گزارش حمله':'گزارش دفاع')+'</b><span class="lvl">'+(won?'پیروزی مهاجم':'دفاع موفق')+'</span></div>'
    +row('🕒 زمان نبرد',fmtT(r.created_at))+row('🚩 مهاجم',escSocial(attacker))+row('🛡 مدافع / هدف',escSocial(defender))
    +row('🎯 نوع هدف',npc?'سکونتگاه قبیله‌ای / NPC':(r.target_npc_id?'حمله قبیله به قلعه بازیکن':'قلعه بازیکن'))+row('📌 نتیجه نهایی',result)
-   +row('⚖️ قدرت مهاجم',fmt(d.attackerPower||0))+row('⚖️ قدرت مدافع',fmt(d.defenderPower||0))+'</div>';
+   +row('⚖️ قدرت حمله مهاجم',fmt(d.attackerPower||0))+row('🛡 قدرت دفاع مدافع',fmt(d.defenderPower||0))
+   +(d.attackerCounter!=null?row('🎯 ضریب تقابل مهاجم','×'+Number(d.attackerCounter).toFixed(2)):'')
+   +(d.defenderCounter!=null?row('🎯 ضریب دفاع مدافع','×'+Number(d.defenderCounter).toFixed(2)):'')+'</div>';
   const addArmies=(...armies)=>{const out={};for(const army of armies)for(const [k,v] of Object.entries(army||{}))out[k]=(out[k]||0)+(Number(v)||0);return out;};
   const atkSent=r.attacker_sent||addArmies(atkSurv,atkW,atkD),defSent=addArmies(defSurv,defW,defD);
   const fullTable=(label,sent,surv,wounded,dead)=>{
@@ -886,7 +1037,7 @@ function renderServerBattleReportDetail(r){
   return h;
 }
 function renderReportDetail(e){const d=e.d||{};
-  const title={attack:'🏰 حمله به قلعه',site:'💎 غارت گنج/غار',raid:'🔥 حمله دشمن به قلعه‌ی تو',boss:'🗿 ضربه به غول آخر فصل',ambush:'⛺ کمین کمپ'}[d.type]||'⚔ نبرد';
+  const title={attack:'🏰 حمله به قلعه',site:'💎 غارت گنج/غار',raid:'🔥 حمله دشمن به قلعه‌ی تو',boss:'🚢 نبرد با ناوگان دزدان دریایی',ambush:'⛺ کمین کمپ'}[d.type]||'⚔ نبرد';
   const res=d.type==='boss'?'<span style="color:var(--gold)">💥 '+fmt(d.damage)+' امتیاز</span>':d.win?'<span style="color:var(--green)">✅ پیروزی</span>':'<span style="color:var(--red)">❌ شکست</span>';
   const row=(a,b)=>'<div class="q"><span>'+a+'</span><b>'+b+'</b></div>';
   let h='<button class="btn sm ghost" onclick="closeReport()">‹ بازگشت به گزارش‌ها</button>'
@@ -901,32 +1052,32 @@ function renderReportDetail(e){const d=e.d||{};
    +(d.atkMul!=null?row('🎯 ضریب تقابل ('+(d.type==='raid'?'مهاجم':'ما')+')','×'+d.atkMul.toFixed(2)):'')
    +(d.defMul!=null?row('🎯 ضریب تقابل ('+(d.type==='raid'?'ما':'دشمن')+')','×'+d.defMul.toFixed(2)):'')
    +(d.wall!=null?row('🧱 سطح دیوار '+(d.type==='raid'?'ما':'دشمن'),'Lv'+d.wall):'')+'</div>';
-  if(d.type==='boss')h+='<div class="card"><div class="bhead">🗿 ضربه</div>'+row('💥 امتیاز ضربه',fmt(d.damage))+row('🎯 ضریب نقطه‌ضعف','×'+(d.mult||1).toFixed(2))+(d.rank?row('🏆 رتبه شما بعد از ضربه','#'+d.rank):'')+'</div>';
+  if(d.type==='boss')h+='<div class="card"><div class="bhead">🚢 مشارکت در تهاجم دریایی</div>'+row('💥 امتیاز ثبت‌شده',fmt(d.damage))+row('🏆 رتبه هنگام ثبت','#'+(d.rank||'—'))+'</div>';
   const ours=d.ours||{};
   h+=localTroopBattleTable('🏳️ نیروهای ما',ours.sent,ours.lost,ours.survivors||takeLosses(ours.sent||{},ours.lost||{}),ours.wounded,ours.dead);
   if(d.enemy)h+=localTroopBattleTable(d.type==='raid'?'🔥 لشکر مهاجم':'🏴 دشمن',d.enemy.army,d.enemy.lost,d.enemy.survivors||takeLosses(d.enemy.army||{},d.enemy.lost||{}),0,d.enemy.kills);
   if(d.loot)h+='<div class="card"><div class="bhead">'+(d.type==='raid'&&!d.win?'💔 غارت‌شده از تو':'🎁 غنیمت')+'</div><div class="q">'+lootList(d.loot)+'</div>'+(d.emblem?'<div class="q">🎖 نشان ارتقای فرمانده پیدا شد!</div>':'')+'</div>';
   if(d.notes&&d.notes.length)h+='<div class="card">'+d.notes.map(n=>'<div class="q">'+n+'</div>').join('')+'</div>';
   return h;}
-// ---------- چت گروهی قبیله ----------
+// ---------- چت گروهی سندیکا ----------
 async function renderOnlineClanChat(){
-  const input=$('clanChatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length;const wasFocused=input===document.activeElement;const B=$('sheetBody');B.innerHTML='<div class="card">در حال بارگذاری گفتگوی قبیله…</div>';
+  const input=$('clanChatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length;const wasFocused=input===document.activeElement;const B=$('sheetBody');B.innerHTML='<div class="card">در حال بارگذاری گفتگوی سندیکا…</div>';
   try{
-    const d=await waitOnlineSocial(ONLINE.api.clans('main'));if(!d.myClanId){B.innerHTML='<div class="card">ابتدا عضو یک قبیله شو.</div>';return;}
+    const d=await waitOnlineSocial(ONLINE.api.clans('main'));if(!d.myClanId){B.innerHTML='<div class="card">ابتدا عضو یک سندیکا شو.</div>';return;}
     window.__onlineClanData=d;const mine=(d.clans||[]).find(x=>x.id===d.myClanId);
     const result=await waitOnlineSocial(ONLINE.api.chatHistory({clanId:d.myClanId}));
     const messages=result.messages||[];
-    B.innerHTML='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به قبیله</button><div class="q">🔐 اطلاعیه: همه پیام‌های این گفتگو برای آرشیو به گروه خصوصی تلگرام بازی ارسال می‌شوند.</div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">هنوز پیامی نیست؛ شروع‌کننده باش.</div>')+'</div><div class="chatbar"><input id="clanChatIn" maxlength="500" placeholder="پیام به اعضای قبیله…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
+    B.innerHTML='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به سندیکا</button><div class="q">🔐 پیام‌ها فقط در حافظه موقت گفتگوی همین فصل نگهداری می‌شوند و حداکثر پس از ۴۸ ساعت خودکار حذف می‌شوند؛ متن پیام‌ها در دیتابیس بازی ذخیره نمی‌شود.</div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">هنوز پیامی نیست؛ شروع‌کننده باش.</div>')+'</div><div class="chatbar"><input id="clanChatIn" maxlength="500" placeholder="پیام به اعضای سندیکا…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
     const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('clanChatIn');if(ci){ci.value=draft;ci.onkeydown=e=>{if(e.key==='Enter')window.sendClanChat();};if(wasFocused){ci.focus();ci.setSelectionRange(caret,caret);}}
-  }catch(e){B.innerHTML='<div class="card">خطا در چت قبیله: '+escSocial(e.message)+'</div>';}
+  }catch(e){B.innerHTML='<div class="card">خطا در چت سندیکا: '+escSocial(e.message)+'</div>';}
 }
 function renderClanChat(){if(ONLINE){renderOnlineClanChat();return;}const B=$('sheetBody');const c=myClan(S);
-  if(!c){B.innerHTML='<div class="card">برای استفاده از گفتگوی قبیله ابتدا عضو یک قبیله شو.</div>';return;}
+  if(!c){B.innerHTML='<div class="card">برای استفاده از گفتگوی سندیکا ابتدا عضو یک سندیکا شو.</div>';return;}
   const L=clanChatOf(S,c.id);
-  let h='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به قبیله</button><div class="chatwrap"><div class="chatlog">'
+  let h='<button class="btn sm ghost" onclick="openSheet(\'clan\')">بازگشت به سندیکا</button><div class="chatwrap"><div class="chatlog">'
     +(L.length?L.map(m=>'<div class="msg'+(m.me?' me':'')+'">'+(m.me?'':'<div class="who">'+m.from+'</div>')+m.text+'<div class="who time">'+new Date(m.t).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join('')
-      :'<div class="card">چت گروهی قبیله «'+c.name+'» — اولین پیام را بفرست!</div>')
-    +'</div><div class="chatbar"><input id="clanChatIn" maxlength="200" placeholder="پیام به قبیله…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
+      :'<div class="card">چت سندیکای «'+c.name+'» — اولین پیام را بفرست!</div>')
+    +'</div><div class="chatbar"><input id="clanChatIn" maxlength="200" placeholder="پیام به سندیکا…"><button class="btn" onclick="sendClanChat()">ارسال</button></div></div>';
   B.innerHTML=h;S.unreadClan=0;const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;
   const ci=$('clanChatIn');if(ci){ci.onkeydown=e=>{if(e.key==='Enter')window.sendClanChat();};ci.focus();}}
 window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await ONLINE.api.clans('main');if(!d.myClanId)return;const ci=$('clanChatIn'),message=(ci?.value||'').trim();if(!message)return;try{await ONLINE.api.sendChat({clanId:d.myClanId,message});if(ci)ci.value='';pollOnlineSocialChats();}catch(e){toast('ارسال ناموفق: '+e.message);}return;}const c=myClan(S);if(!c)return;
@@ -940,7 +1091,7 @@ window.sendClanChat=async()=>{if(ONLINE){const d=window.__onlineClanData||await 
   save(S);renderSheet();};
 
 // ================= UI =================
-let msgsTab='inbox',msgsPeer=null,cur='build',atkSort='near',searchQ='',boardTab='power',trainBar='bar-1',trainCls='all',trainQty=100,qTab='daily',selCmd=null,detailCamp=null,spyN=10,campDraft=null,campDraftMode='camp',profileTargetTribeId=null,profileTargetId=null;
+let msgsTab='inbox',msgsPeer=null,cur='build',atkSort='near',searchQ='',boardTab='power',trainBar='bar-1',trainCls='all',trainQty=100,qTab='daily',selCmd=null,detailCamp=null,spyN=10,spyReport=null,campDraft=null,campDraftMode='camp',profileTargetTribeId=null,profileTargetId=null;
 function costStr(c){return Object.entries(c).map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+' '+fmt(v)).join('  ');}
 function prodStr(t,l){const p=buildingProd(t,l);const e=Object.entries(p);if(!e.length)return'—';
   return e.map(([k,v])=>({food:'🌾',wood:'🪵',stone:'🪨',iron:'⛓️',gold:'🪙'})[k]+'+'+fmt(v*20)+'/د').join('  ');}
@@ -965,24 +1116,94 @@ function troopCard(tid,lvl){
   const t=Math.ceil(T.time*Math.pow(qty,0.7)/(1+lvl*0.22)*10),mx=maxAfford(tid),ok=canPay(cost);
   return '<div class="tcard'+(locked?' lock':'')+'"><div class="trow"><b>'+T.icon+' '+T.name+' <span class="chip">'+CLASS_INFO[cls].icon+' '+CLASS_INFO[cls].name+'</span></b><span class="tpow">👥 '+fmt(S.troops[tid]||0)+'</span></div>'
    +(locked?'<div class="q">🔒 نیاز به سربازخانه Lv'+T.unlock+'</div>'
-   :'<div class="q">⚔ قدرت '+T.power+' • ⏱ '+'زمان '+formatDuration(t)+' برای '+fmt(qty)+'</div>'
+   :'<div class="q">⚔ حمله '+T.power+' • 🛡 دفاع '+(T.defense??T.power)+' • ⏱ '+'زمان '+formatDuration(t)+' برای '+fmt(qty)+'</div>'
    +(cls==='spy'?'<div class="q">🕵️ غیرجنگی — برای جاسوسی از قلعه‌ها و گنج‌ها. جاسوس بیشتر یا قوی‌تر از جاسوس‌های دشمن = جاسوسی موفق</div>':'')
    +'<div class="q">'+(beats?'✅ قوی در برابر: '+beats:'')+(weak?' &nbsp; ⚠️ ضعیف در برابر: '+weak:'')+'</div>'
    +'<div class="q">'+costChips(cost)+'</div>'
    +'<div class="row"><button class="btn sm" '+(ok?'':'disabled')+' onclick="train(\''+trainBar+'\',\''+tid+'\','+qty+')">⚔ ساخت '+fmt(qty)+'</button>'
    +'<button class="btn sm ghost" '+(mx<1?'disabled':'')+' onclick="trainMax(\''+trainBar+'\',\''+tid+'\')">MAX ('+fmt(mx)+')</button>'
    +'<button class="btn sm gold" '+(ok?'':'disabled')+' onclick="instantTrain(\''+trainBar+'\',\''+tid+'\','+qty+')">⚡ '+speedCost(T.time*Math.pow(qty,0.7)/(1+lvl*0.22)*10)+'🪙</button></div>')+'</div>';}
-window.pickCmd=id=>{const c=CMD[id];if(!confirm('«'+c.name+'» را با ۱ توکن باز کنی؟ بازگشت ندارد.'))return;
-  if(unlockCmd(S,id)){addLog(S,'info','🎖 فرمانده '+c.name+' باز شد');save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🎖 '+c.icon+' '+c.name+' به لشکرت پیوست');}else toast('توکن یا جای خالی نداری');};
-window.upCmd=id=>{if(upgradeCmd(S,id)){save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('⬆ '+CMD[id].name+' به Lv'+S.cmd.levels[id]+' رسید');}else toast('نشان ارتقا کافی نیست');};
+window.pickCmd=async id=>{const cm=CMD[id];if(!cm||!confirm('«'+cm.name+'» را با ۱ توکن باز کنی؟ بازگشت ندارد.'))return;
+  try{
+    if(ONLINE?.api?.unlockCommander){
+      await ONLINE.api.unlockCommander(id);
+      const fresh=await ONLINE.api.snapshot('main');S.cmd=fresh?.snapshot?.state?.cmd||S.cmd;
+    }else if(!unlockCmd(S,id))return toast('توکن یا جای خالی نداری');
+    addLog(S,'info','🎖 فرمانده '+cm.name+' باز شد');save(S);updTop();renderSheet();toast('🎖 '+cm.icon+' '+cm.name+' به لشکرت پیوست');
+  }catch(error){toast('آزادسازی فرمانده انجام نشد: '+(error?.message||'خطای سرور'));}
+};
+window.upCmd=async id=>{try{
+  if(ONLINE?.api?.upgradeCommander){
+    const result=await ONLINE.api.upgradeCommander(id);
+    const fresh=await ONLINE.api.snapshot('main');S.cmd=fresh?.snapshot?.state?.cmd||S.cmd;
+  }else if(!upgradeCmd(S,id))return toast('نشان ارتقا کافی نیست');
+  save(S);updTop();renderSheet();toast('⬆ '+CMD[id].name+' به Lv'+S.cmd.levels[id]+' رسید');
+}catch(error){toast('ارتقای فرمانده انجام نشد: '+(error?.message||'نشان ارتقا کافی نیست'));}};
 window.setTrainBar=id=>{trainBar=id;renderSheet();};
 window.setTrainCls=k=>{trainCls=k;renderSheet();};
 window.setTrainQty=n=>{trainQty=Math.max(1,Math.min(100000,parseInt(n)||1));renderSheet();};
 window.trainMax=(barId,tid)=>{const n=maxAfford(tid);if(n<1)return toast('منابع کافی نیست');train(barId,tid,n);};
 window.setQTab=k=>{qTab=k;renderSheet();};
-window.claimQ=(list,i)=>{const rw=claimQuest(S,list,i);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');};
-window.claimA=id=>{const rw=claimAch(S,id);if(!rw)return;save(S);if(ONLINE?.api)syncOnlineProgress();updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');};
+window.claimQ=async(list,i)=>{
+  if(ONLINE?.api?.claimQuest){
+    try{
+      const result=await ONLINE.api.claimQuest(list,i);
+      const fresh=await ONLINE.api.snapshot('main');
+      if(fresh?.snapshot?.state){
+        S=hydrateOnlinePlayerState(S,fresh.snapshot.state);
+        S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+        window.__S=S;R.setState(S);save(S);
+      }
+      updTop();renderSheet();
+      if(result?.alreadyClaimed)return toast('این جایزه قبلاً دریافت شده است.');
+      const rw=result?.reward||{};
+      toast('🎁 جایزه مأموریت دریافت شد: +'+fmt(rw.gold||0)+'🪙 +'+fmt(rw.food||0)+'🌾 +'+fmt(rw.wood||0)+'🪵 +'+fmt(rw.iron||0)+'⛓️');
+    }catch(error){
+      const code=error?.payload?.error||error?.message||'quest_claim_failed';
+      toast(String(code).includes('quest_not_complete')?'هنوز به حدنصاب این مأموریت نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
+    }
+    return;
+  }
+  if(ONLINE?.api)return toast('اتصال دریافت آنلاین مأموریت در دسترس نیست.');
+  const rw=claimQuest(S,list,i);if(!rw)return;save(S);updTop();renderSheet();toast('🎁 جایزه دریافت شد: +'+fmt(rw.gold)+'🪙');
+};
+window.claimA=async(id,tier=0)=>{
+  if(ONLINE?.api?.claimAchievement){
+    try{
+      const result=await ONLINE.api.claimAchievement(id,tier);
+      const fresh=await ONLINE.api.snapshot('main');
+      if(fresh?.snapshot?.state){
+        S=hydrateOnlinePlayerState(S,fresh.snapshot.state);
+        S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+        window.__S=S;R.setState(S);save(S);
+      }
+      updTop();renderSheet();
+      if(result?.alreadyComplete)return toast('🏅 همه مراحل این دستاورد قبلاً تکمیل شده‌اند.');
+      if(result?.alreadyClaimed)return toast('این جایزه قبلاً دریافت شده است.');
+      const rw=result?.reward||{};
+      toast('🏅 جایزه دستاورد دریافت شد: +'+fmt(rw.gold||0)+'🪙 +'+fmt(rw.food||0)+'🌾 +'+fmt(rw.iron||0)+'⛓️');
+    }catch(error){
+      const code=error?.payload?.error||error?.message||'achievement_claim_failed';
+      toast(String(code).includes('achievement_not_complete')?'هنوز به حدنصاب این دستاورد نرسیده‌ای.':'دریافت جایزه ناموفق بود: '+errFa(error));
+    }
+    return;
+  }
+  if(ONLINE?.api)return toast('اتصال دریافت آنلاین دستاورد در دسترس نیست.');
+  const rw=claimAch(S,id);if(!rw)return;save(S);updTop();renderSheet();toast('🏅 دستاورد! +'+fmt(rw.gold)+'🪙');
+};
 window.openSheet=k=>openSheet(k);
+window.refreshPirateEvent=async()=>{
+  if(!ONLINE?.api?.pirateEvent)return;
+  try{
+    ONLINE.pirateEvent=await ONLINE.api.pirateEvent();
+    S.pirateEvent=ONLINE.pirateEvent;
+    BOSS_T.x=Number(ONLINE.pirateEvent?.event?.landing?.x)||BOSS_T.x;
+    BOSS_T.y=Number(ONLINE.pirateEvent?.event?.landing?.y)||BOSS_T.y;
+    R.bossOn=ONLINE.pirateEvent?.event?.phase==='active';
+    R.setState(S);save(S);renderSheet();
+    toast('وضعیت تهاجم دریایی و رتبه‌بندی به‌روز شد.');
+  }catch(error){toast('به‌روزرسانی رویداد ناموفق بود: '+errFa(error));}
+};
 window.upgradeHospitalFromHere=()=>{const b=S.buildings.find(x=>x.type==='hospital');if(!b)return toast('ساختمان بیمارستان پیدا نشد');upg(b.id);};
 
 function renderSheet(){const els=[$('sheetBody'),$('sheetCard')],st=els.map(e=>e?e.scrollTop:0);
@@ -994,7 +1215,7 @@ if(cur==='mapmenu'){renderMapMenu();return;}
 if(cur==='profile'){renderProfile();return;}
 if(cur==='settings'){renderSettings();return;}
 if(cur==='admin'){renderAdminHub();return;}
-if(cur==='help'){B.innerHTML='<div class="card"><b>📖 راهنمای RISE</b><div class="q">در نقشه جهان قلعه‌ها و مکان‌ها را انتخاب کن؛ در نقشه قلعه ساختمان‌ها را مدیریت کن. از منوی سه‌خطی به پروفایل، دستاوردها، رتبه‌بندی، قبیله، پیام‌ها و گزارش‌ها دسترسی داری.</div></div>';return;}
+if(cur==='help'){B.innerHTML='<div class="card"><b>📖 راهنمای RISE</b><div class="q">در نقشه جهان قلعه‌ها و مکان‌ها را انتخاب کن؛ در نقشه قلعه ساختمان‌ها را مدیریت کن. از منوی سه‌خطی به پروفایل، دستاوردها، رتبه‌بندی، سندیکا، پیام‌ها و گزارش‌ها دسترسی داری.</div></div>';return;}
 if(cur==='clan'){renderClan();return;}
 if(cur==='clanchat'){renderClanChat();return;}
 if(cur==='shop'){renderShop();return;}
@@ -1044,13 +1265,13 @@ if(cur==='hospital'){
        +'<div class="row"><button class="btn sm" '+(own?'':'disabled')+' onclick="heal(\''+t+'\','+n+')">🩹 درمان همه</button>'
        +(n>10?'<button class="btn sm ghost" onclick="heal(\''+t+'\','+Math.ceil(n/2)+')">نیمی</button>':'')+'</div></div>';}).join('');}
   B.innerHTML=h;}
-if(cur==='quests'){B.innerHTML=questsHTML(S,qTab,fmt);}
+if(cur==='quests'){B.innerHTML=questsHTML(S,qTab,fmt,Date.now(),!!ONLINE?.api);}
 if(cur==='attack'){
   const cap=expeditionCap(S),mm=maxMarches(S),wl=S.buildings.find(b=>b.type==='wall')?.level||0;
   let h='<div class="card hero"><div class="bhead">🚩 <b>لشکر</b> <span class="lvl">ظرفیت '+fmt(cap)+' • '+S.marches.length+'/'+mm+' صف</span></div>'
     +'<div class="q">🛡 دفاع قلعه: ⚔'+fmt(armyPower(S.troops))+' • 🧱 دیوار Lv'+wl+' • 🩹 مجروح: '+fmt(woundedCount(S))+'</div></div>';
   h+='<div class="card"><div class="q">⚡ انرژی امروز: <b>'+S.energy.v+'/'+ENERGY.max+'</b> (هر حرکت لشکر '+ENERGY.move+'، جاسوسی '+ENERGY.spy+') • فردا دوباره ۱۰۰</div><div class="bar"><i style="width:'+S.energy.v+'%"></i></div></div>';
-  if(bossPhase(S)==='active')h+='<div class="card danger" onclick="openSheet(\'boss\')"><b>🗿 غول آخر فصل ظاهر شده!</b><div class="q">نامیرا — ضربه بزن و امتیاز بگیر ›</div></div>';
+  if(ONLINE?.pirateEvent?.event){const ev=ONLINE.pirateEvent.event;h+='<div class="card danger" onclick="openSheet(\'boss\')"><b>🚢 ناوگان دزدان دریایی</b><div class="q">'+(ev.phase==='active'?'تهاجم آغاز شده؛ به جبهه ساحلی حمله کن.':ev.phase==='upcoming'?'ورود ناوگان در روز ۴۲ فصل.':'رویداد این فصل پایان یافته.')+' ›</div></div>';}
   const campNow=detailCamp&&S.camps.find(k=>k.id===detailCamp);
   if(campNow)h+='<div class="card hero"><b>'+(campNow.field?'🚩 موضع میدانی ':'⛺ حمله‌ی غافلگیرانه از کمپ ')+campNow.cmdIcon+'</b><div class="q">👥 '+fmt(armyCount(campNow.army))+' • '+(campNow.field?'حمله عادی از موضع انتخابی':'سریع‌تر، +۲۰٪ قدرت، نادیده‌گرفتن بخشی از دیوار')+' <button class="btn sm ghost" onclick="homeMode()">حالت عادی</button></div></div>';
   h+='<div class="card"><div class="bhead">🚩 <b>مواضع و کمپ‌ها</b><span class="lvl">'+S.camps.filter(k=>!k.field).length+'/'+maxCamps(S)+' کمپ</span><button class="btn sm" onclick="startCamp()">+ برپایی کمپ</button></div>'
@@ -1089,18 +1310,23 @@ if(cur==='detail'||cur==='campSetup'){
   if(isSetup){
     const d=Math.hypot(campDraft.x-S.homePos.x,campDraft.y-S.homePos.y);
     h+='<div class="card hero"><div class="bhead">'+(campDraftMode==='camp'?'⛺ <b>برپایی کمپ</b>':'🚩 <b>جابه‌جایی لشکر</b>')+'<span class="lvl">'+(campDraftMode==='camp'?S.camps.filter(k=>!k.field).length+'/'+maxCamps(S):'استقرار میدانی')+'</span></div>'
-      +'<div class="q">📍 '+Math.round(campDraft.x)+' ، '+Math.round(campDraft.y)+' • فاصله '+Math.round(d)+' • ⏱ '+Math.ceil(d/legSpeed(selCmd))+'ث • ⚡'+energyCost(S,selCmd)+' انرژی</div>'
+      +'<div class="q">📍 '+Math.round(campDraft.x)+' ، '+Math.round(campDraft.y)+' • فاصله '+Math.round(d)+' • ⏱ حدود '+formatDuration(Math.max(20,Math.ceil(d*2)))+' حرکت سروری</div>'
       +'<div class="q">'+(campDraftMode==='camp'?'نیروها در این نقطه کمپ می‌سازند و قابلیت کمین و حمله‌ی غافلگیرانه خواهند داشت.':'نیروها تا نقطه‌ی انتخابی حرکت می‌کنند و آنجا موضع می‌گیرند؛ بدون مزایای کمین کمپ.')+'</div></div>';
   }else if(isBoss){
-    const w=weaknessAt(S,now);
-    h+='<div class="card hero"><div class="bhead">🗿 <b>غول آخر فصل</b><span class="lvl">نامیرا</span></div>'
-      +'<div class="q">🎯 نقطه‌ضعف الان: <b>'+CLS_NAME[w.weak]+'</b> (×1.6) • مقاوم: '+CLS_NAME[w.resist]+' (×0.7) • تغییر تا '+fmtDur(w.nextIn)+'</div>'
-      +'<div class="q">💥 امتیاز شما تا الان: <b>'+fmt(S.boss?.dmg||0)+'</b> در '+(S.boss?.hits||0)+' ضربه • غول تلفات سنگین می‌گیرد 🩹</div></div>';
+    const ev=ONLINE?.pirateEvent||S.pirateEvent||{},event=ev.event||{},score=ev.myScore||{},board=ev.leaderboards?.players||[],clans=ev.leaderboards?.clans||[],winners=ev.winners||[],raids=ev.myRaids||[];
+    h+='<div class="card hero"><div class="bhead">🚢 <b>تهاجم دریایی دزدان</b><span class="lvl">'+(event.phase==='active'?'فعال':event.phase==='upcoming'?'در راه':'پایان‌یافته')+'</span></div>'
+      +'<div class="q">📍 جبهه ساحلی: '+(event.landing?.x??'—')+' ، '+(event.landing?.y??'—')+' • ورود: روز ۴۲ • عقب‌نشینی: آغاز روز ۴۵</div>'
+      +'<div class="q">⚔️ امتیاز تو: <b>'+fmt(score.damage_score||0)+'</b> • ☠️ نابودی دزدان: '+fmt(score.pirates_killed||0)+' • حمله‌ها: '+fmt(score.attacks||0)+'</div>'
+      +(event.phase==='active'?'<div class="q">ناوگان مهاجم نیروی نامحدود دارد؛ با اعزام نیرو به جبهه ساحلی برای خودت و سندیکایت امتیاز جمع کن.</div>':'<div class="q">رویداد فقط در بازه پایانی فصل فعال می‌شود. نتیجه‌ها پس از پایان روز ۴۴ ثبت می‌شوند.</div>')+'<button class="btn sm" onclick="refreshPirateEvent()">↻ به‌روزرسانی وضعیت و رتبه‌ها</button></div>'
+      +(board.length?'<div class="card"><b>🏆 برترین مهاجمان</b>'+board.slice(0,10).map((p,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(p.display_name||'فرمانروا')+'</b><div class="meta">☠ '+fmt(p.pirates_killed||0)+' • 💥 '+fmt(p.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
+      +(clans.length?'<div class="card"><b>🏴 برترین سندیکاها</b>'+clans.slice(0,10).map((c,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(c.name||'سندیکا')+'</b><div class="meta">☠ '+fmt(c.pirates_killed||0)+' • 💥 '+fmt(c.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
+      +(raids.length?'<div class="card"><b>🏰 حمله‌های دزدان به قلعه تو</b>'+raids.map(r=>'<div class="res"><div><b>روز '+fmt(r.raid_day)+'</b><div class="meta">'+(r.status==='warning'?'⚠️ هشدار؛ زمان حمله '+new Date(r.warning_until).toLocaleString():(r.outcome==='repelled'?'🛡 حمله دفع شد':'⚔️ دزدان از دفاع عبور کردند'))+'</div></div><div class="meta">'+(r.status==='resolved'?'تلفات: '+safeHtml(JSON.stringify(r.troop_losses||{})):'۱۰ دقیقه فرصت آماده‌سازی')+'</div></div>').join('')+'</div>':'')
+      +(winners.length?'<div class="card"><b>🎁 برندگان و پاداش‌های قطعی رویداد</b>'+winners.slice(0,20).map(w=>{const clan=w.winner_kind==='clan',name=clan?(w.clan_name||'سندیکا'):(w.display_name||'فرمانروا'),gold=Number(w.reward_payload?.goldPerRecipient)||0,status=w.reward_status==='paid'?'پرداخت شد':w.reward_status==='pending'?'در صف پرداخت':'در انتظار تنظیم';return '<div class="res"><span class="rank">#'+fmt(w.rank)+'</span><div><b>'+safeHtml(name)+'</b><div class="meta">'+(clan?'🏴 سندیکا':'👑 بازیکن')+' • '+status+'</div></div><div class="meta">'+(gold?'🪙 '+fmt(gold)+(clan?' برای هر عضو واجدشرایط':''):'—')+'</div></div>';}).join('')+'</div>':'');
   }else{
     const def=t.power+(t.wall||0)*15;
     h+='<div class="card hero"><div class="bhead">'+(site?'<span style="font-size:20px">'+SITE_KINDS[t.kind].icon+'</span>':'<span class="fdot" style="background:'+(t.color||'#e5484d')+'"></span>')+'<b>'+(t.isRealPlayer?'🏰 ':((t.tribeIcon||'⚑')+' '))+t.name+'</b><span class="lvl">Lv'+t.level+'</span></div>'
       +'<div class="q">'+(site?SITE_KINDS[t.kind].note:(t.factionName||''))+' • ⚔ پاور دفاع: '+(it?fmt(def)+(t.wall?' (🧱 دیوار Lv'+t.wall+')':''):'<b>≈'+fmt(estPower(t))+'</b> (تخمینی)')+'</div>'
-      +'<div class="q">📏 فاصله: '+Math.round(dist(t))+(t.isRealPlayer?' • ⚔️ نبرد فوری آزمایشی':' • ⏱ رسیدن: '+formatDuration(eta(t)))+'</div>'
+      +'<div class="q">📏 فاصله: '+Math.round(dist(t))+(t.isRealPlayer?' • ⏱ رسیدن: '+formatDuration(pvpEta(t)):' • ⏱ رسیدن: '+formatDuration(eta(t)))+'</div>'
       +'<div class="q">💰 غنیمت: '+(it?costStr(site?t.loot:Object.fromEntries(Object.entries(t.loot||{}).filter(([k])=>k!=='gold'))):'❓ ناشناخته')+'</div>'
       +'<div class="q">🛡 گارد: '+(it?Object.entries(t.garrison||{}).map(([k,v])=>TROOPS[k].icon+fmt(v)).join(' ')+' • 🕵️ '+fmt(it.spies)+' جاسوس':'❓ ناشناخته — جاسوسی کن')+'</div>';
     if(it){const best=bestCounters(t.garrison||{});
@@ -1108,32 +1334,37 @@ if(cur==='detail'||cur==='campSetup'){
       if(site&&it.aura!==null)h+='<div class="q">🔮 هاله‌ی آیتم: '+(it.aura?'<b style="color:var(--gold)">احتمالاً نشان ارتقا دارد ✨</b>':'احتمالاً ندارد')+' (دقت '+(spyB>=0.9?'۱۰۰':'۶۰')+'٪)</div>';
       h+='<div class="q" style="color:var(--dim)">🕵️ اطلاعات '+Math.floor((now-S.intel[t.id].t)/60000)+' دقیقه پیش — پس از ۱۰ دقیقه منقضی می‌شود</div>';}
     h+='</div>';
-    if(t.isRealPlayer)h+='<div class="card">⚔️ نبرد آزمایشی بازیکن‌به‌بازیکن فعال است. نتیجه و تلفات در سرور ثبت می‌شود؛ حمله فوری است و فعلاً غنیمت یا تصرف قلعه ندارد.</div>';
-    if(!t.isRealPlayer)h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
+    if(t.isRealPlayer)h+='<div class="card">⚔️ لشکرکشی آزمایشی بازیکن‌به‌بازیکن فعال است. نیروها با زمان حرکت به مقصد می‌رسند؛ نتیجه و تلفات در سرور ثبت می‌شود. فعلاً غنیمت یا تصرف قلعه ندارد.</div>';
+    h+='<div class="card"><div class="bhead">🕵️ <b>جاسوسی</b><span class="lvl">'+fmt(S.troops.spy||0)+' جاسوس</span></div>'
       +'<div class="q">اگر جاسوس‌های دشمن بیشتر یا قوی‌تر باشند، جاسوسی لو می‌رود و جاسوس‌هایت کشته می‌شوند. هزینه: ⚡'+ENERGY.spy+'</div>'
-      +'<div class="row"><input class="qin" type="number" min="1" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
+      +'<div class="row"><input class="qin" type="number" min="1" max="'+Math.max(1,S.troops.spy||1)+'" value="'+Math.min(spyN,Math.max(1,S.troops.spy||1))+'" onchange="setSpyN(this.value)"><button class="btn sm" onclick="doSpy(\''+t.id+'\')">🕵️ جاسوسی</button></div></div>';
   }
+  if(spyReport&&spyReport.targetId===String(t.serverId||t.playerId||t.id))h+=renderSpyReportCard(t);
   if(site&&!siteReady(t,now)){h+='<div class="card">💤 در حال بازسازی — '+Math.ceil((t.cd-now)/1000)+' ثانیه دیگر با نگهبانان قوی‌تر برمی‌گردد.</div>';B.innerHTML=h;return;}
   if(camp){
-    h+='<div class="card"><div class="bhead">⛺ <b>لشکر کمپ</b> '+camp.cmdIcon+' '+(camp.cmd?CMD[camp.cmd].name:'')+'</div><div class="q">👥 '+fmt(armyCount(camp.army))+' • ⚔'+fmt(armyPower(camp.army))+' • ⚡'+energyCost(S,camp.cmd)+'</div>'
-      +'<div class="q">حمله‌ی غافلگیرانه: سریع‌تر، +۲۰٪ قدرت و بخشی از دیوار نادیده گرفته می‌شود.</div>'
-      +'<button class="btn wide" onclick="launch(\''+t.id+'\')">🚀 حمله‌ی غافلگیرانه به '+t.name+'</button></div>';
+    const campState=camp.status==='deploying'?'در مسیر استقرار':camp.status==='returning'?'در مسیر بازگشت':'مستقر',campEta=camp.status==='deploying'?camp.arrivesAt:camp.status==='returning'?camp.returningAt:null;
+    h+='<div class="card"><div class="bhead">⛺ <b>لشکر کمپ</b> '+camp.cmdIcon+' '+(camp.cmd?CMD[camp.cmd].name:'')+'<span class="lvl">'+campState+'</span></div><div class="q">👥 '+fmt(armyCount(camp.army))+' • ⚔'+fmt(armyPower(camp.army))+'</div>'
+      +(campEta?'<div class="q">⏳ زمان باقی‌مانده: '+formatDuration(Math.max(0,new Date(campEta).getTime()-Date.now())/1000)+'</div>':'<div class="q">نیروها از این موضع به هدف اعزام می‌شوند؛ نبرد و تلفات در سرور محاسبه می‌شود.</div>')
+      +(camp.status==='active'?'<button class="btn wide" onclick="launch(\''+t.id+'\')">🚀 حمله‌ی غافلگیرانه به '+t.name+'</button>':'')
+      +(camp.status!=='returning'?'<button class="btn sm ghost" onclick="recallCamp(\''+camp.id+'\')">↩ فراخوان نیروها</button>':'')+'</div>';
     B.innerHTML=h;return;}
-  // فرمانده ارشد
+  // فرمانده ارشد در حمله دریایی استفاده نمی‌شود.
+  if(!isBoss&&!site){
   h+='<div class="card"><div class="bhead">🎖 <b>فرمانده ارشد</b></div>'
     +(free.length?'<div class="seg">'+free.map(id=>'<button class="'+(selCmd===id?'on':'')+'" onclick="setSelCmd(\''+id+'\')">'+CMD[id].icon+' '+CMD[id].name+' Lv'+S.cmd.levels[id]+'</button>').join('')+'</div>'
       :'<div class="q">'+(S.cmd.unlocked.length?'همه‌ی فرمانده‌ها مشغول‌اند':'هنوز فرمانده‌ای باز نکرده‌ای — از دکمه‌ی 🎖 پایین انتخاب کن')+'</div>')
     +(selCmd?'<div class="q">'+fxChips(CMD[selCmd].fx,S.cmd.levels[selCmd]).join(' • ')+'</div>':'')+'</div>';
+  }
   const owned=Object.keys(TROOPS).filter(tid=>tid!=='spy'&&(S.troops[tid]||0)>0);
   if(!owned.length)h+='<div class="card">سربازی نداری! از منوی ⚔️ سرباز، نیرو بساز.</div>';
   else{
     h+='<div class="row"><button class="btn sm" onclick="selAll()">✚ انتخاب همه (تا ظرفیت '+fmt(armyCap(S,expeditionCap(S),selCmd))+')</button><button class="btn sm ghost" onclick="selClear()">✕ پاک کردن</button></div>';
     h+=owned.map(tid=>{const T=TROOPS[tid],known=it&&!isBoss&&!isSetup,m=known?troopMultVs(tid,t.garrison||{}):1,col=m>1.15?'var(--green)':m<0.88?'var(--red)':'var(--dim)';
       return '<div class="armyrow"><span>'+T.icon+'</span><b>'+T.name+'</b><span class="cnt">'+CLASS_INFO[TROOP_CLASS[tid]].icon+' موجود: '+fmt(S.troops[tid])+' • ⚔'+T.power+(known?' • <b style="color:'+col+'">🎯×'+m.toFixed(2)+'</b>':'')+'</span>'
-      +'<input type="number" min="0" max="'+S.troops[tid]+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
+      +'<input type="number" min="0" max="'+Math.min(MAX_TROOPS_PER_TYPE,S.troops[tid]||0)+'" value="'+(selTroops[tid]||0)+'" onchange="setSel(\''+tid+'\',this.value)">'
       +'<button class="btn sm ghost" onclick="selMax(\''+tid+'\')">MAX</button></div>';}).join('');
     h+='<div class="card"><div id="selTotals"></div>'
-      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🗿 حمله به غول':t.isRealPlayer?'⚔️ حمله آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
+      +(isSetup?'<button class="btn wide" onclick="deployCamp()">'+(campDraftMode==='camp'?'⛺ برپایی کمپ':'🚩 حرکت و استقرار نیروها')+'</button>':'<button class="btn wide" onclick="launch(\''+t.id+'\')">'+(isBoss?'🚢 حمله به ناوگان دزدان':t.isRealPlayer?'🚩 لشکرکشی آزمایشی به '+t.name:'🚩 اعزام لشکر به '+t.name)+'</button>')+'</div>';}
   B.innerHTML=h;updateDetailTotals();return;}
 if(cur==='cmd'){
   const c=ensureCmd(S),lv=S.buildings.find(b=>b.type==='keep')?.level||1,busy=busyCmds(S),nextTok=TOKEN_LEVELS.find(L=>!c.granted.includes(L));
@@ -1153,28 +1384,27 @@ if(cur==='cmd'){
   h+='<div class="q"><b>'+(c.tokens>0?'یکی را انتخاب کن — بازگشت ندارد':'فرماندهان قابل انتخاب')+'</b></div>'+COMMANDERS.filter(x=>!c.unlocked.includes(x.id)).map(x=>card(x,false)).join('');
   B.innerHTML=h;}
 if(cur==='boss'){
-  const s=S.season,now=Date.now(),ph=bossPhase(S,now);
-  const done=Math.min(100,Math.floor((now-s.start)/(s.end-s.start)*100));
-  let h='<div class="card hero"><div class="bhead">🏁 <b>فصل '+s.id+' • فصل ۴۵ روزه</b><span class="lvl">'+done+'٪</span></div><div class="bar"><i style="width:'+done+'%"></i></div>'
-    +'<div class="q">⏳ پایان فصل: '+fmtDur(s.end-now)+'</div></div>';
-  if(ph==='before'){
-    h+='<div class="card"><b>🗿 غول آخر فصل</b><div class="q">در <b>'+fmtDur(s.bossStart-now)+'</b> دیگر در مرکز نقشه ظاهر می‌شود و ۴۸ ساعت می‌ماند.</div>'
-      +'<div class="q">• نامیرا است؛ هر ضربه به اندازه‌ی حجمش امتیاز می‌دهد و بالاترین امتیازها برنده‌اند<br>• هر ۶ ساعت نقطه‌ضعف عوض می‌شود (×1.6) و یک کلاس هم مقاوم می‌شود (×0.7)<br>• هر ضربه تلفات و مجروح سنگین دارد 🩹<br>• هر ضربه ⚡ انرژی می‌خواهد (روزی ۱۰۰ واحد)<br>• فرماندهان، نشان‌ها و ارتش بزرگ‌تر امتیاز را بالا می‌برند — از الان آماده شو</div></div>';
-  }else{
-    const w=weaknessAt(S,now),rows=bossBoard(S,now),me=rows.find(r=>r.me),total=rows.reduce((a,r)=>a+r.dmg,0);
-    h+='<div class="card danger"><div class="bhead">🗿 <b>غول در مرکز نقشه است!</b><span class="lvl">نامیرا</span></div>'
-      +'<div class="q">🎯 نقطه‌ضعف الان: <b>'+CLS_NAME[w.weak]+'</b> (×1.6) • مقاوم: '+CLS_NAME[w.resist]+' (×0.7)</div><div class="q">🔄 تغییر نقطه‌ضعف تا '+fmtDur(w.nextIn)+'</div>'
-      +'<div class="q">💥 امتیاز شما: <b>'+fmt(S.boss.dmg)+'</b> • '+S.boss.hits+' ضربه • '+(me?'رتبه <b>#'+me.rank+'</b> از '+rows.length:'هنوز ضربه‌ای نزده‌ای')+'</div>'
-      +'<div class="q">🌍 مجموع ضربه‌ی جهان: '+fmt(total)+' • ⚡ انرژی: '+S.energy.v+'</div>'
-      +'<button class="btn wide" onclick="openDetail(\'boss\')">🗿 اعزام لشکر به غول</button></div>';
-    h+='<div class="q"><b>🏆 برترین‌ها</b></div>'+rows.slice(0,10).map(r=>{const av=avatarById(r.avatarId||DEFAULT_AVATAR_ID);return '<div class="res'+(r.me?' me':'')+'"><span class="rank">'+(['🥇','🥈','🥉'][r.rank-1]||'#'+r.rank)+'</span>'+(av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>')+'<span class="fdot" style="background:'+r.color+'"></span><div><b>'+r.name+'</b></div><div class="meta"><b style="color:var(--gold)">💥'+fmt(r.dmg)+'</b></div></div>';}).join('')
-      +(me&&me.rank>10?'<div class="q" style="justify-content:center">⋯</div><div class="res me"><span class="rank">#'+me.rank+'</span>'+(avatarById(me.avatarId||DEFAULT_AVATAR_ID).image?'<img class="rank-avatar" src="'+avatarById(me.avatarId||DEFAULT_AVATAR_ID).image+'" alt="آواتار">':'<span class="rank-avatar">'+avatarById(me.avatarId||DEFAULT_AVATAR_ID).emoji+'</span>')+'<span class="fdot" style="background:#ffd166"></span><div><b>⭐ شما</b></div><div class="meta"><b style="color:var(--gold)">💥'+fmt(me.dmg)+'</b></div></div>':'');
-    h+='<div class="card"><div class="q"><b>🎁 جایزه‌ها</b> (پایان فصل): 🥇 ۵۰۰۰🪙+اسکین • 🥈 ۳۰۰۰🪙+اسکین • 🥉 ۲۰۰۰🪙+اسکین • رتبه ۴ تا ۱۰: ۱۰۰۰🪙+اسکین • رتبه ۱۱ تا ۵۰: ۳۰۰🪙 • سایر شرکت‌کننده‌ها: ۵۰🪙</div></div>';}
-  if(S.pastSeasons&&S.pastSeasons.length)h+='<div class="q"><b>📚 کارنامه فصل‌های شما</b></div>'+S.pastSeasons.map(p=>'<div class="q">فصل '+p.season+': '+(p.rank?'رتبه #'+p.rank+' از '+p.total+' • 💥'+fmt(p.dmg):'شرکت نکردی')+' • '+p.label+'</div>').join('');
-  if(S.seasonHallOfFame?.length)h+='<div class="card"><div class="bhead"><b>🏆 تالار افتخارات فصل‌های گذشته</b></div>'+S.seasonHallOfFame.map(se=>'<div class="q"><b>فصل '+se.season+'</b></div>'+se.champions.slice(0,10).map(ch=>{const av=avatarById(ch.avatarId||DEFAULT_AVATAR_ID);return '<div class="res"><span class="rank">'+(['🥇','🥈','🥉'][ch.rank-1]||'#'+ch.rank)+'</span>'+(av.image?'<img class="rank-avatar" src="'+av.image+'" alt="آواتار">':'<span class="rank-avatar">'+av.emoji+'</span>')+'<div><b>'+safeHtml(ch.name)+'</b></div><div class="meta">💥'+fmt(ch.dmg)+'</div></div>';}).join('')).join('')+'</div>';
+  if(!ONLINE?.api){B.innerHTML='<div class="card hero"><div class="bhead">🚢 <b>تهاجم دزدان دریایی</b></div><div class="q">این رویداد، شمارش معکوس، نبردها و پاداش‌ها کاملاً سروری هستند و برای نمایش وضعیت واقعی باید به نسخه آنلاین متصل شوی.</div></div>';return;}
+  const ev=ONLINE?.pirateEvent||S.pirateEvent||{},event=ev.event||{},score=ev.myScore||{},board=ev.leaderboards?.players||[],clans=ev.leaderboards?.clans||[],winners=ev.winners||[],raids=ev.myRaids||[];
+  const now=Date.now(),arrival=event.arrivesAt?new Date(event.arrivesAt).getTime():0,retreat=event.retreatsAt?new Date(event.retreatsAt).getTime():0;
+  const phase=event.phase||'upcoming',remaining=phase==='active'?retreat-now:arrival-now;
+  const done=phase==='ended'?100:phase==='active'?Math.min(99,Math.max(0,Math.floor((now-arrival)/Math.max(1,retreat-arrival)*100))):Math.max(0,Math.min(99,Math.floor((42*86400000-Math.max(0,remaining))/ (42*86400000)*100)));
+  let h='<div class="card hero"><div class="bhead">🚢 <b>تهاجم بزرگ دزدان دریایی</b><span class="lvl">'+(phase==='active'?'تهاجم فعال':phase==='upcoming'?'در راه':'پایان‌یافته')+'</span></div>'
+    +'<div class="q">🏴‍☠️ فصل ۴۵ روزه • ۴۲ روز آماده‌سازی • سه روز نبرد دریایی (روزهای ۴۲ تا ۴۴)</div>'
+    +'<div class="bar"><i style="width:'+done+'%"></i></div>'
+    +(phase==='upcoming'?'<div class="q">⏳ تا ورود ناوگان: <b>'+ (arrival?fmtDur(remaining):'در انتظار زمان‌بندی سرور')+'</b></div>'
+      :phase==='active'?'<div class="q">⚔️ تا عقب‌نشینی ناوگان: <b>'+fmtDur(remaining)+'</b> • جبهه ساحلی: '+(event.landing?.x??'—')+' ، '+(event.landing?.y??'—')+'</div>'
+      :'<div class="q">🏁 تهاجم پایان یافته؛ نتایج و پاداش‌های فصل در ادامه ثبت شده‌اند.</div>')
+    +'<div class="q">روز ۴۲: ورود ناوگان و قفل‌شدن فهرست واجدان شرایط سندیکا • روزهای ۴۲ تا ۴۴: دفاع از قلعه‌ها و ضدحمله • روز ۴۵: عقب‌نشینی و تعیین برندگان</div>'
+    +'<div class="q">💥 امتیاز تو: <b>'+fmt(score.damage_score||0)+'</b> • ☠️ دزدان نابودشده: '+fmt(score.pirates_killed||0)+' • حمله‌ها: '+fmt(score.attacks||0)+' • تلفات: '+fmt(score.troops_lost||0)+'</div>'
+    +'<button class="btn sm" onclick="refreshPirateEvent()">↻ دریافت آخرین وضعیت از سرور</button></div>'
+    +(raids.length?'<div class="card"><b>🏰 حمله‌های ناوگان به قلعه تو</b>'+raids.map(r=>'<div class="res"><div><b>روز '+fmt(r.raid_day)+'</b><div class="meta">'+(r.status==='warning'?'⚠️ هشدار تا '+new Date(r.warning_until).toLocaleString():(r.outcome==='repelled'?'🛡 حمله دفع شد':'⚔️ خط دفاعی شکسته شد'))+'</div></div><div class="meta">'+(r.status==='resolved'?'تلفات: '+safeHtml(JSON.stringify(r.troop_losses||{})):'۱۰ دقیقه برای آماده‌سازی')+'</div></div>').join('')+'</div>':'')
+    +(board.length?'<div class="card"><b>🏆 برترین فرماندهان در برابر دزدان</b>'+board.slice(0,10).map((p,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(p.display_name||'فرمانروا')+'</b><div class="meta">☠ '+fmt(p.pirates_killed||0)+' • 💥 '+fmt(p.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
+    +(clans.length?'<div class="card"><b>🏴 برترین سندیکاها</b>'+clans.slice(0,10).map((c,i)=>'<div class="res"><span class="rank">#'+(i+1)+'</span><div><b>'+safeHtml(c.name||'سندیکا')+'</b><div class="meta">☠ '+fmt(c.pirates_killed||0)+' • 💥 '+fmt(c.damage_score||0)+'</div></div></div>').join('')+'</div>':'')
+    +(winners.length?'<div class="card"><b>🎁 برندگان و پاداش‌های قطعی</b>'+winners.slice(0,20).map(w=>{const clan=w.winner_kind==='clan',name=clan?(w.clan_name||'سندیکا'):(w.display_name||'فرمانروا'),gold=Number(w.reward_payload?.goldPerRecipient)||0,status=w.reward_status==='paid'?'پرداخت شد':w.reward_status==='pending'?'در صف پرداخت':'در انتظار تنظیم';return '<div class="res"><span class="rank">#'+fmt(w.rank)+'</span><div><b>'+safeHtml(name)+'</b><div class="meta">'+(clan?'🏴 سندیکا':'👑 بازیکن')+' • '+status+'</div></div><div class="meta">'+(gold?'🪙 '+fmt(gold)+(clan?' برای هر عضو واجدشرایط':''):'—')+'</div></div>';}).join('')+'</div>':'');
   B.innerHTML=h;}
 if(cur==='search'){
-  let h='<input id="searchIn" class="sinput" placeholder="🔍 نام قلعه یا قبیله… (مثلاً: اژدها)" value="'+searchQ+'" oninput="doSearch(this.value)">';
+  let h='<input id="searchIn" class="sinput" placeholder="🔍 نام قلعه یا سندیکا… (مثلاً: اژدها)" value="'+searchQ+'" oninput="doSearch(this.value)">';
   let list=S.tribes;
   if(searchQ.trim()){const q=searchQ.trim();
     list=list.filter(t=>t.name.includes(q)||(t.factionName||'').includes(q));}
@@ -1185,12 +1415,12 @@ if(cur==='search'){
   B.innerHTML=h;
   const inp=$('searchIn');if(inp&&searchQ){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);}}
 if(cur==='board'){
-  const tabs='<div class="seg">'+[['power','👑 قدرت'],['kills','☠️ کشتار'],['clans','🏳️ قبایل']].map(([k,l])=>'<button class="'+(boardTab===k?'on':'')+'" onclick="setBoardTab(\''+k+'\')">'+l+'</button>').join('')+'</div>';
+  const tabs='<div class="seg">'+[['power','👑 قدرت'],['kills','☠️ کشتار'],['clans','🏳️ سندیکاها']].map(([k,l])=>'<button class="'+(boardTab===k?'on':'')+'" onclick="setBoardTab(\''+k+'\')">'+l+'</button>').join('')+'</div>';
   if(boardTab==='clans'){
     const clans=window.__clanBoardData;
-    if(!Array.isArray(clans)){B.innerHTML=tabs+'<div class="card">در حال دریافت رتبه‌بندی قبایل…</div>';return;}
+    if(!Array.isArray(clans)){B.innerHTML=tabs+'<div class="card">در حال دریافت رتبه‌بندی سندیکاها…</div>';return;}
     const max=Math.max(1,...clans.map(c=>Number(c.power)||0));
-    B.innerHTML=tabs+(clans.length?clans.map((c,i)=>'<div class="res"><span class="rank">'+(['🥇','🥈','🥉'][i]||('#'+(i+1)))+'</span><span class="fdot" style="background:#c69b55"></span><div><b>'+escSocial(c.name)+'</b><br><span style="color:var(--dim);font-size:12px">👥 '+(Number(c.member_count)||0)+' عضو</span></div><div class="meta"><b style="color:var(--gold)">⚔ '+fmt(Number(c.power)||0)+'</b><br><span style="font-size:11px">قدرت مجموع اعضا</span></div></div><div class="bar"><i style="width:'+Math.floor((Number(c.power)||0)/max*100)+'%"></i></div>').join(''):'<div class="card">هنوز قبیله‌ای در جهان ساخته نشده است.</div>');
+    B.innerHTML=tabs+(clans.length?clans.map((c,i)=>'<div class="res"><span class="rank">'+(['🥇','🥈','🥉'][i]||('#'+(i+1)))+'</span><span class="fdot" style="background:#c69b55"></span><div><b>'+escSocial(c.name)+'</b><br><span style="color:var(--dim);font-size:12px">👥 '+(Number(c.member_count)||0)+' عضو</span></div><div class="meta"><b style="color:var(--gold)">⚔ '+fmt(Number(c.power)||0)+'</b><br><span style="font-size:11px">قدرت مجموع اعضا</span></div></div><div class="bar"><i style="width:'+Math.floor((Number(c.power)||0)/max*100)+'%"></i></div>').join(''):'<div class="card">هنوز سندیکایی در جهان ساخته نشده است.</div>');
   }else if(boardTab==='fac'){
     const fb=factionBoard(S,FACTIONS),mx=Math.max(1,...fb.map(f=>f.power));
     B.innerHTML=tabs+fb.map((f,i)=>'<div class="card"><div class="bhead"><span class="rank">'+(['🥇','🥈','🥉'][i]||(i+1))+'</span><span class="fdot" style="background:'+f.color+'"></span>'+f.icon+' <b>'+f.name+'</b><span class="lvl">'+f.castles+' قلعه</span></div>'
@@ -1254,7 +1484,7 @@ if(cur==='empire'){
     +'<div class="stat">🐉 قوی‌ترین باقی‌مانده<b>'+(strongest?strongest.name+' ⚔'+fmt(strongest.power):'—')+'</b></div></div>'
     +'<div class="bhead" style="margin:12px 0 2px">🗺 قلمروها</div>'+perFaction
     +'<div class="card">'+Object.keys(TROOPS).map(tid=>TROOPS[tid].icon+' '+TROOPS[tid].name+': <b>'+fmt(S.troops[tid]||0)+'</b>').join('<br>')+'</div>';}}
-window.setBoardTab=async(k)=>{boardTab=k;if(k==='clans'){window.__clanBoardData=null;renderSheet();try{const data=await ONLINE.api.clans('main');window.__clanBoardData=Array.isArray(data.clans)?data.clans:[];window.__clanBoardData.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));}catch(e){window.__clanBoardData=[];toast('دریافت رتبه‌بندی قبایل ناموفق بود: '+e.message);}if(cur==='board'&&boardTab==='clans')renderSheet();}else renderSheet();};
+window.setBoardTab=async(k)=>{boardTab=k;if(k==='clans'){window.__clanBoardData=null;renderSheet();try{const data=await ONLINE.api.clans('main');window.__clanBoardData=Array.isArray(data.clans)?data.clans:[];window.__clanBoardData.sort((a,b)=>(Number(b.power)||0)-(Number(a.power)||0));}catch(e){window.__clanBoardData=[];toast('دریافت رتبه‌بندی سندیکاها ناموفق بود: '+e.message);}if(cur==='board'&&boardTab==='clans')renderSheet();}else renderSheet();};
 
 window.openOwnProfile=()=>{profileTargetTribeId=null;profileTargetId=null;closeDrawer();openSheet('profile');};
 window.openTargetProfile=id=>{const t=getTarget(id);if(!t)return;profileTargetTribeId=t.id;profileTargetId=t.playerId||null;openSheet('profile');};
@@ -1386,6 +1616,14 @@ function renderProfile(){
   const achDone=self?Object.values(S.quests?.ach||{}).reduce((a,v)=>a+(v||0),0):0;
   const featured=self?ACH.filter(a=>(S.quests?.ach?.[a.id]||0)>=a.goals.length).slice(0,3):[];
   let h='<div class="profile-hero"><div class="profile-avatar '+(frame?'profile-frame-'+frame.id:'')+'">'+avatarMarkup+'</div><div><div class="pname">'+safeHtml(name)+'</div><div class="psub">'+safeHtml(title)+' • '+safeHtml(flag)+'</div><div class="psub">'+(self?'حساب من':'پروفایل فرمانروا')+'</div></div></div>';
+  if(self){
+    const streak=ONLINE?.streak||{};
+    const currentStreak=Math.max(0,Number(streak.currentStreak)||0);
+    const bestStreak=Math.max(currentStreak,Number(streak.bestStreak)||0);
+    const nextMilestone=Number(streak.nextMilestone)||0;
+    const streakRewards=Array.isArray(streak.rewards)?streak.rewards:[];
+    h+='<div class="card"><div class="bhead"><b>🔥 استریک روزانه</b><span class="lvl">دائمی</span></div><div class="statgrid"><div class="stat">🔥 استریک فعلی<b>'+fmt(currentStreak)+' روز</b></div><div class="stat">🏆 بیشترین استریک<b>'+fmt(bestStreak)+' روز</b></div></div><div class="q">ورود روزانه به بازی، رکوردت را حفظ می‌کند. استریک با پایان فصل پاک نمی‌شود.</div>'+(nextMilestone?'<div class="q">🎯 هدف بعدی: '+fmt(nextMilestone)+' روز • '+fmt(Math.max(0,nextMilestone-bestStreak))+' روز تا رکورد بعدی</div>':'<div class="q">👑 تمام رکوردهای فعلی استریک تکمیل شده‌اند.</div>')+(streakRewards.some(x=>x.code==='castle-streak-365')?'<div class="q">🏰 قلعه افسانه‌ای یک‌سال استریک برای حسابت آزاد شده است.</div>':'<div class="q">🎁 جایزه ویژه: قلعه افسانه‌ای پس از ۳۶۵ روز استریک</div>')+'</div>';
+  }
   h+='<div class="card castle-skin-preview '+(castleSkin?safeHtml(castleSkin.className):'')+'"><b>🏰 اسکین قلعه</b><div class="castle-skin-art">'+(castleSkin?safeHtml(castleSkin.emoji):'🏰')+'</div><div class="q">'+(castleSkin?safeHtml(castleSkin.name):'دژ پایه')+'</div></div>';
   h+='<div class="statgrid" style="margin-top:10px">'
     +'<div class="stat">🏆 رتبه قدرت<b>#'+rank+'</b></div>'
@@ -1418,17 +1656,17 @@ function renderProfile(){
   }
   B.innerHTML=h;
 }
-window.chooseAvatar=id=>{const p=S.profile||{};if(!BASE_AVATARS.some(a=>a.id===id)&&!(p.unlockedHeroSkins||[]).includes(id))return toast('این اسکین هنوز آزاد نشده است');p.avatarId=id;S.profile=p;save(S);renderSheet();updateDrawerUser();};
-window.buyProfileFrame=async id=>{const f=PROFILE_FRAMES.find(x=>x.id===id);if(!f)return;const p=S.profile||(S.profile={});p.unlockedFrames=Array.isArray(p.unlockedFrames)?p.unlockedFrames:[];if(!p.unlockedFrames.includes(id)){const balance=await spendOnlineGold(f.cost,'profile_frame');if(balance===null)return;S.resources.gold=balance;p.unlockedFrames.push(id);}p.frameId=id;save(S);updTop();renderSheet();toast('قاب پروفایل فعال شد');};
+window.chooseAvatar=async id=>{const p=S.profile||{};if(!BASE_AVATARS.some(a=>a.id===id)&&!(p.unlockedHeroSkins||[]).includes(id))return toast('این اسکین هنوز آزاد نشده است');p.avatarId=id;S.profile=p;save(S);if(ONLINE?.api)await syncOnlineProgress();renderSheet();updateDrawerUser();};
+window.buyProfileFrame=async id=>{const f=PROFILE_FRAMES.find(x=>x.id===id);if(!f)return;const p=S.profile||(S.profile={});p.unlockedFrames=Array.isArray(p.unlockedFrames)?p.unlockedFrames:[];if(!p.unlockedFrames.includes(id)){const balance=await spendOnlineGold(f.cost,'profile_frame');if(balance===null)return;S.resources.gold=balance;p.unlockedFrames.push(id);}p.frameId=id;save(S);if(ONLINE?.api)await syncOnlineProgress();updTop();renderSheet();toast('قاب پروفایل فعال شد');};
 window.chooseCastleSkin=async id=>{const p=S.profile||{};if(!(p.unlockedCastleSkins||[]).includes(id))return toast('این اسکین قلعه هنوز آزاد نشده است');try{if(ONLINE?.api?.setCastleSkin)await ONLINE.api.setCastleSkin(id);}catch(error){return toast('ثبت اسکین روی سرور ناموفق بود: '+(error?.message||'خطا'));}p.castleSkinId=id;S.profile=p;save(S);R.setState(S);renderSheet();toast('اسکین قلعه فعال شد');};
-window.saveProfile=()=>{
+window.saveProfile=async()=>{
   const name=$('profileName')?.value.trim()||'';
   if(name.length<3)return toast('نام فرمانروا حداقل ۳ نویسه باشد');
   const me=playerById(S,'me');
   const old=S.profile||{};S.profile={...old,name,avatarId:old.avatarId||DEFAULT_AVATAR_ID,flag:$('profileFlag')?.value.trim()||'🏰',
     title:$('profileTitle')?.value.trim()||'فرمانروا',bio:$('profileBio')?.value.trim()||'',unlockedHeroSkins:old.unlockedHeroSkins||[],unlockedCastleSkins:old.unlockedCastleSkins||[]};
   if(me){me.name=name;me.profile={...S.profile};}
-  save(S);updateDrawerUser();renderSheet();toast('پروفایل ذخیره شد');
+  save(S);if(ONLINE?.api)await syncOnlineProgress();updateDrawerUser();renderSheet();toast('پروفایل ذخیره شد');
 };
 function updateDrawerUser(){
   const p=S.profile||{},n=$('drawerName'),a=$('drawerAvatar');
@@ -1470,7 +1708,7 @@ async function renderOnlineThread(pid){
   const input=$('chatIn'),draft=input?.value||'',caret=input?.selectionStart??draft.length,wasFocused=input===document.activeElement;const B=$('sheetBody'),p=playerById(S,pid);if(!p){B.innerHTML='<div class="card">بازیکن پیدا نشد.</div>';return;}
   B.innerHTML='<div class="card">در حال دریافت پیام‌ها…</div>';
   try{const result=await waitOnlineSocial(ONLINE.api.chatHistory({peerId:pid})),messages=result.messages||[];
-    B.innerHTML='<button class="btn sm ghost" onclick="closeThread()">‹ بازگشت به چت‌ها</button><div class="q">🔐 اطلاعیه: همه پیام‌های خصوصی و قبیله‌ای برای آرشیو به گروه خصوصی تلگرام بازی ارسال می‌شوند.</div><div class="card" style="padding:8px 12px"><b>'+escSocial(p.name)+'</b></div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">شروع گفتگو با '+escSocial(p.name)+'</div>')+'</div><div class="chatbar"><input id="chatIn" maxlength="500" placeholder="پیام خصوصی…"><button class="btn" onclick="sendChat()">ارسال</button></div></div>';
+    B.innerHTML='<button class="btn sm ghost" onclick="closeThread()">‹ بازگشت به چت‌ها</button><div class="q">🔐 اطلاعیه: پیام‌های خصوصی و سندیکایی فقط در حافظه موقت همین فصل نگهداری می‌شوند و حداکثر پس از ۴۸ ساعت خودکار حذف می‌شوند؛ متن پیام‌ها در دیتابیس بازی ذخیره نمی‌شود.</div><div class="card" style="padding:8px 12px"><b>'+escSocial(p.name)+'</b></div><div class="chatwrap"><div class="chatlog">'+(messages.length?messages.map(m=>'<div class="msg'+(m.senderId===ONLINE.player.id?' me':'')+'">'+(m.senderId===ONLINE.player.id?'':'<div class="who">'+escSocial(m.senderName)+'</div>')+escSocial(m.body)+'<div class="who time">'+new Date(m.created_at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})+'</div></div>').join(''):'<div class="card">شروع گفتگو با '+escSocial(p.name)+'</div>')+'</div><div class="chatbar"><input id="chatIn" maxlength="500" placeholder="پیام خصوصی…"><button class="btn" onclick="sendChat()">ارسال</button></div></div>';
     const cl=B.querySelector('.chatlog');if(cl)cl.scrollTop=cl.scrollHeight;const ci=$('chatIn');if(ci){ci.value=draft;ci.onkeydown=e=>{if(e.key==='Enter')window.sendChat();};if(wasFocused){ci.focus();ci.setSelectionRange(caret,caret);}}
   }catch(e){B.innerHTML='<div class="card">خطا در دریافت پیام‌ها: '+escSocial(e.message)+'</div>';}
 }
@@ -1565,27 +1803,27 @@ function updateDetailTotals(){const el=$('selTotals');if(!el)return;
   const isSetup=cur==='campSetup',isBoss=!isSetup&&detailId==='boss',t=isSetup?null:(isBoss?BOSS_T:getTarget(detailId));
   if(!isSetup&&!t)return;
   const army={};let cnt=0;for(const tid in selTroops){const n=selTroops[tid]||0;if(n>0&&tid!=='spy'){army[tid]=n;cnt+=n;}}
-  const cmd=selCmd&&freeCmds(S).includes(selCmd)?selCmd:null,fx=cmdFx(S,cmd),cap=armyCap(S,expeditionCap(S),cmd),en='⚡ '+energyCost(S,cmd)+' از '+S.energy.v+' انرژی';
+  const siteTarget=!!(t&&t.kind),cmd=!siteTarget&&selCmd&&freeCmds(S).includes(selCmd)?selCmd:null,fx=cmdFx(S,cmd),cap=armyCap(S,expeditionCap(S),cmd),en='⚡ '+energyCost(S,cmd)+' از '+S.energy.v+' انرژی';
   if(!cnt){el.innerHTML='<div class="q">سربازی انتخاب نشده — از ردیف‌های بالا تعداد را وارد کن • '+en+'</div>';return;}
   const head=(txt,col)=>'<div class="trow"><b>👥 '+fmt(cnt)+'/'+fmt(cap)+'</b><span class="tpow" style="color:'+col+'">'+txt+'</span></div>';
-  if(isSetup){el.innerHTML=head('⚔ '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')+'<div class="q">'+(cmd?CMD[cmd].icon+' '+CMD[cmd].name:'⚠️ فرمانده انتخاب نشده (برای کمپ لازم است)')+' • '+en+'</div>';return;}
-  if(isBoss){const h=bossHit(S,army,fx);
-    el.innerHTML=head('💥 ضربه‌ی تخمینی '+fmt(h.damage),cnt>cap?'var(--red)':'var(--green)')
-     +'<div class="q">🎯 تقابل با نقطه‌ضعف فعلی ×'+h.mult.toFixed(2)+' • 📉 تلفات تخمینی: '+Math.round(h.lossFrac*100)+'٪ (بخشی مجروح 🏥) • '+en+'</div>';return;}
+  if(isSetup){el.innerHTML=head('⚔ '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')+'<div class="q">'+(cmd?CMD[cmd].icon+' '+CMD[cmd].name:'⚠️ فرمانده انتخاب نشده (برای کمپ لازم است)')+' • زمان و استقرار توسط سرور ثبت می‌شود.</div>';return;}
+  if(isBoss){
+    el.innerHTML=head('⚔ قدرت اعزامی '+fmt(armyPower(army)),cnt>cap?'var(--red)':'var(--green)')
+     +'<div class="q">🚢 ناوگان دزدان نیروی نامحدود دارد؛ امتیاز، تلفات و نتیجه پس از رسیدن لشکر فقط در سرور محاسبه می‌شود. • '+en+'</div>';return;}
   const it=intelOf(t);
   if(!it){el.innerHTML=head('⚔ '+fmt(armyPower(army))+' خام',cnt>cap?'var(--red)':'var(--dim)')+'<div class="q">🕵️ بدون جاسوسی پیش‌بینی دقیق نداری؛ دشمن ≈'+fmt(estPower(t))+' • '+en+'</div>';return;}
   const r=battle(army,{army:t.garrison||{},power:t.power},t.wall||0,15,battleMods(fx)),ok=r.win&&cnt<=cap;
   el.innerHTML=head('⚔'+fmt(r.atk)+' در برابر '+fmt(r.def)+' '+(cnt>cap?'⚠️ بیش از ظرفیت':ok?'✅ شانس پیروزی':'⚠️ کافی نیست'),ok?'var(--green)':'var(--red)')
    +'<div class="q">🎯 ضریب تقابل: شما ×'+r.atkMul.toFixed(2)+' • دشمن ×'+r.defMul.toFixed(2)+' • 📉 تلفات تخمینی: '+Math.round(r.aLoss*100)+'٪ • '+en+'</div>';}
 function openSheet(k){cur=k;if(k==='mapmenu')mapMenuTarget=mapMenuTarget;msgsPeer=msgsPeer;$('sheet').hidden=false;
-  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🗿 غول آخر فصل',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'قبیله',clanchat:'گفتگوی قبیله',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',settings:'⚙️ تنظیمات بازی',admin:'🛡 پنل مدیریت',help:'📖 راهنمای بازی'}[k]||'';
+  $('sheetTitle').textContent={build:'🏗️ ساخت و ارتقا',train:'⚔️ سربازخانه',attack:'🚩 لشکرکشی',detail:'🎯 جزئیات هدف',search:'🔍 جستجو در نقشه',reports:'📜 گزارش‌ها',empire:'👑 امپراتوری',board:'🏆 لیدربرد',hospital:'🏥 بیمارستان',quests:'🎯 ماموریت‌ها و دستاوردها',cmd:'🎖 فرماندهان ارشد',boss:'🚢 دزدان دریایی',campSetup:'استقرار نیروها',mapcell:'انتخاب نقطه',msgs:'✉️ پیام‌ها',mapmenu:'🎯 انتخاب عملیات',clan:'سندیکا',clanchat:'گفتگوی سندیکا',shop:'فروشگاه',profile:'👤 پروفایل فرمانروا',settings:'⚙️ تنظیمات بازی',admin:'🛡 پنل مدیریت',help:'📖 راهنمای بازی'}[k]||'';
   renderSheet();}
 function closeDrawer(){const d=$('sideDrawer');if(d)d.hidden=true;}
 function openDrawer(){const d=$('sideDrawer');if(d)d.hidden=false;}
 function setDock(){
   const world=R.view==='world';
   const items=world?[
-    ['attack','march','لشکرها'],['search','search','جستجو'],['board','trophy','رتبه‌ها'],['clan','clan','قبیله'],['msgs','messages','پیام‌ها']
+    ['attack','march','لشکرها'],['search','search','جستجو'],['board','trophy','رتبه‌ها'],['clan','clan','سندیکا'],['msgs','messages','پیام‌ها']
   ]:[
     ['build','buildings','ساخت'],['train','barracks','سربازخانه'],['hospital','hospital','بیمارستان'],['attack','march','لشکر'],['cmd','commander','فرمانده']
   ];
@@ -1605,6 +1843,7 @@ attachClassicNavigation({
   closeDrawer,
   openSheet,
   openOwnProfile:()=>window.openOwnProfile(),
+  openAdmin:()=>window.__admin?.open?.(),
   setQuestTab:()=>{qTab='ach';}
 });
 $('sheetClose').onclick=()=>$('sheet').hidden=true;
@@ -1731,14 +1970,34 @@ async function refreshOnlineMap(){
       reconcileOnlineArmy(synced?.leaderboard?.troops);
     }catch(syncError){console.warn('online_leaderboard_sync_failed',syncError?.message||syncError);}
     await claimServerLoot();
+    // Settle arrivals before reading the snapshot so returned troops are visible immediately.
+    let liveMarches=null;
+    try{liveMarches=await ONLINE.api.marches();}
+    catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
+    // Snapshot reads settle completed timers on the server; never award online troops or levels locally.
+    try{
+      const fresh=await ONLINE.api.snapshot('main'),remote=fresh?.snapshot?.state;
+      if(remote){
+        serverState=remote;
+        onlineStateVersion=Number(remote.stateVersion)||onlineStateVersion;
+        onlineSyncedResources={...(remote.resources||{})};
+        S=hydrateOnlinePlayerState(S,remote);
+        S.wounded={...(remote.wounded||{})};
+        S.healing=Array.isArray(remote.healing)?remote.healing:[];
+        S.resources.gold=Math.max(0,Number(fresh.snapshot.gold)||0);
+        if(remote.cmd)S.cmd=remote.cmd;
+        window.__S=S;R.setState(S);save(S);updTop();
+      }
+    }catch(snapshotError){console.warn('online_snapshot_refresh_failed',snapshotError?.message||snapshotError);}
     // Fetch live marches after syncOnlineProgress: state hydration intentionally drops stale server rows.
     try{
-      const live=await ONLINE.api.marches();
-      const serverRows=(live.marches||[]).map(m=>{
+      const live=liveMarches||await ONLINE.api.marches();
+      const serverRows=(live.marches||[]).filter(m=>m.status==='marching'||m.status==='returning').map(m=>{
         const left=Math.max(0,Number(m.seconds_left)||0),returning=m.status==='returning';
         const distance=Math.hypot(Number(m.target_x)-Number(m.origin_x),Number(m.target_y)-Number(m.origin_y));
         const outboundTotal=Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.launched_at).getTime())/1000)||left);
-        const total=returning?Math.max(left,Math.ceil(distance/.12),45):outboundTotal;
+        const returnTotal=m.resolved_at?Math.max(left,Math.ceil((new Date(m.arrives_at).getTime()-new Date(m.resolved_at).getTime())/1000)||left):outboundTotal;
+        const total=returning?returnTotal:outboundTotal;
         const route=Array.isArray(m.route)?(returning?[...m.route].reverse():m.route):[];
         return{id:m.id,serverManaged:true,cmd:m.command_id||null,army:m.army||{},sentArmy:m.sent_army||m.army||{},target:m.target_player_id||m.target_npc_id,targetName:returning?'بازگشت به قلعه':(m.attacker_player_id===ONLINE.player.id?(m.defender_name||'هدف'):(m.attacker_name||'مهاجم')),
           tx:Number(returning?m.origin_x:m.target_x),ty:Number(returning?m.origin_y:m.target_y),
@@ -1750,26 +2009,20 @@ async function refreshOnlineMap(){
       if(cur==='attack')renderSheet();
     }catch(marchError){console.warn('online_march_refresh_failed',marchError?.message||marchError);}
     const map=await ONLINE.api.map('main');
+    if(Array.isArray(map.sites))S.sites=map.sites;
+    if(Array.isArray(map.camps))S.camps=map.camps;
     if(Date.now()-serverNpcSyncAt>=60000)try{
       let npcData=await ONLINE.api.npcSettlements();
       if(npcData.bootstrapRequired&&Array.isArray(S.tribes)&&S.tribes.length===CASTLE_COUNT){
         npcData=await ONLINE.api.bootstrapNpcSettlements(S.tribes.map(t=>({id:t.id,x:t.x,y:t.y,level:t.level})));
       }
       serverTerritories=Array.isArray(npcData.territories)?npcData.territories:[];
-      const freshState=await ONLINE.api.snapshot('main');
-      const remoteState=freshState?.snapshot?.state;
-      if(remoteState){
-        const mergedWounds={...(S.wounded||{})};
-        for(const [kind,count] of Object.entries(remoteState.wounded||{}))
-          mergedWounds[kind]=Math.max(Number(mergedWounds[kind])||0,Number(count)||0);
-        S.wounded=mergedWounds;
-        if(remoteState.cmd)S.cmd=remoteState.cmd;
-        await syncHospitalOnline();
-      }
       if(Array.isArray(npcData.settlements)&&npcData.settlements.length){
-        const byId=new Map(npcData.settlements.map(t=>[t.id,t]));
+        const byId=new Map(npcData.settlements.map(t=>[String(t.id),t]));
         for(const tribe of S.tribes||[]){
-          const saved=byId.get(String(tribe.id));if(!saved)continue;
+          const index=Number(String(tribe.id||'').match(/^t(\d+)$/)?.[1]);
+          const saved=byId.get(String(tribe.serverId||tribe.id))||npcData.settlements[index];
+          if(!saved)continue;tribe.serverId=String(saved.id);
           tribe.x=Number(saved.x);tribe.y=Number(saved.y);tribe.level=Number(saved.level)||tribe.level;
           tribe.wall=Number(saved.wall)||0;tribe.garrison=saved.garrison||tribe.garrison;
           tribe.power=armyPower(tribe.garrison);tribe.loot=saved.loot||{};
@@ -1781,25 +2034,16 @@ async function refreshOnlineMap(){
       if(cur==='msgs'&&(msgsTab==='reports'||msgsTab==='report'))renderSheet();
       serverNpcSyncAt=Date.now();
     }catch(npcError){console.warn('online_npc_refresh_failed',npcError?.message||npcError);}
-    const spots=window.__RISE_PLAYER_SPOTS__||[];
-    const rows=(map.players||[]).slice().sort((a,b)=>Number(a.map_slot)-Number(b.map_slot));
-    const allocated=new Map(),occupied=[];
+    const rows=(map.players||[]).slice();
+    const allocated=new Map();
     const validPosition=pos=>pos&&Number.isFinite(Number(pos.x))&&Number.isFinite(Number(pos.y))&&Number(pos.x)>=3&&Number(pos.x)<=WORLD_W-3&&Number(pos.y)>=3&&Number(pos.y)<=WORLD_H-3;
-    const available=pos=>validPosition(pos)&&occupied.every(q=>Math.hypot(q.x-Number(pos.x),q.y-Number(pos.y))>=8);
+    // Preserve exact server coordinates on every refresh; no client-side reallocation.
     for(const p of rows){
-      const slot=Number(p.map_slot),fallback=Number.isInteger(slot)?spots[CASTLE_COUNT+slot]:null;
-      const st=p.state&&typeof p.state==='object'?p.state:{},saved=st.homePos;
-      let pos=validPosition(saved)&&available(saved)?{x:Number(saved.x),y:Number(saved.y)}:fallback;
-      if(!available(pos))pos=spots.slice(CASTLE_COUNT+rows.length).find(available)||null;
-      if(pos){const point={x:Number(pos.x),y:Number(pos.y)};allocated.set(p.player_id,point);occupied.push(point);}
+      const pos={x:Number(p.x??p.state?.homePos?.x),y:Number(p.y??p.state?.homePos?.y)};
+      if(validPosition(pos))allocated.set(p.player_id,pos);
     }
     const ownPosition=allocated.get(ONLINE.player.id);
-    if(ownPosition){
-      S.homePos={x:ownPosition.x,y:ownPosition.y};
-      const ownRow=rows.find(p=>p.player_id===ONLINE.player.id),saved=ownRow?.state?.homePos;
-      if(ONLINE.api?.setCastlePosition&&(!validPosition(saved)||Math.hypot(Number(saved.x)-ownPosition.x,Number(saved.y)-ownPosition.y)>=0.01))
-        ONLINE.api.setCastlePosition(ownPosition.x,ownPosition.y).catch(error=>console.warn('Could not persist refreshed castle position:',error?.message||error));
-    }
+    if(ownPosition)S.homePos={x:ownPosition.x,y:ownPosition.y};
     R.otherPlayers=rows.filter(p=>p.player_id!==ONLINE.player.id).map(p=>{
       const pos=allocated.get(p.player_id),st=p.state&&typeof p.state==='object'?p.state:{},lb=st.leaderboard||{};
       return pos?{id:p.player_id,name:p.display_name||'فرمانروا',x:pos.x,y:pos.y,clanId:p.clan_id,clanEmoji:p.clan_emblem||'🏳️',clanColor:p.clan_color||'#d4af37',castleSkinId:p.castle_skin_id||null,power:Number(lb.power)||0,level:Number(lb.level)||1,garrison:lb.troops||st.troops||{}}:null;
@@ -1838,30 +2082,31 @@ setInterval(()=>{
   const dt=Math.max(0,Math.min(2592000,(now-(S.lastTickAt||now))/1000));
   S.lastTickAt=now;
   ensureEnergy(S,now);
-  for(const e of ensureSeason(S,now)){
-    if(e.type==='spawn'){addLog(S,'win','🗿 غول آخر فصل در مرکز نقشه ظاهر شد! ۴۸ ساعت فرصت داری');toast('🗿 <b>غول آخر فصل ظاهر شد!</b>');}
-    if(e.type==='end'){const r=e.res;addLog(S,'win','🏁 فصل '+r.season+' تمام شد — رتبه '+(r.rank||'—')+' از '+r.total+' • '+r.label+' • 🪙'+r.gold+(r.emblems?' • 🎖×'+r.emblems:''));toast('🏁 فصل تمام شد: '+r.label+(r.rank?' (#'+r.rank+')':'')+(r.cosmetics?' • اسکین شخصیت و قلعه ویژه دریافت شد!':''));}}
-  R.bossOn=bossPhase(S,now)==='active';
-  const tk=grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');if(ONLINE?.api)syncOnlineProgress();}
+  if(!ONLINE?.api)for(const e of ensureSeason(S,now)){
+    if(e.type==='end'){const r=e.res;addLog(S,'info','🏁 فصل محلی '+r.season+' تمام شد. تهاجم دریایی و جوایز فقط با اتصال سرور ثبت می‌شوند.');toast('🏁 فصل تمام شد؛ برای ثبت نتایج دزدان دریایی آنلاین شو.');}}
+  R.bossOn=ONLINE?.pirateEvent?.event?.phase==='active';
+  const tk=ONLINE?.api?[]:grantTokens(S);if(tk.length){addLog(S,'info','🎫 توکن فرمانده گرفتی (قلعه Lv'+tk.join('، ')+')');toast('🎫 <b>توکن فرمانده ارشد</b> گرفتی! از ⚔️ سربازخانه ← 🎖 فرمانده انتخاب کن');}
   if(!ONLINE?.api){
     if(tickN%5===0)npcTick(S,Math.random,25);
     if(tickN%10===0)npcGrow(S,Math.random,40);
     if(tickN%NPC.warEverySec===0)startWar(S,Math.random,R.terr);
   }
   if(!ONLINE?.snapshot?.resourceAuthority)for(const b of S.buildings){const p=buildingProd(b.type,b.level);for(const k in p)S.resources[k]+=p[k]/60*20*dt;}
-  for(const u of[...S.upgrades]){u.left-=dt;
-    if(u.left<=0){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;
+  for(const u of[...S.upgrades]){u.left=Math.max(0,(Number(u.left)||0)-dt);
+    if(u.left<=0&&!ONLINE?.api){const b=S.buildings.find(x=>x.id===u.id);if(b)b.level++;
       S.upgrades=S.upgrades.filter(x=>x.id!==u.id);bump(S,'upgraded');
       addLog(S,'info','✅ '+BUILD_DEFS[u.type].name+' به Lv'+b.level+' رسید');
       toast('✅ '+BUILD_DEFS[u.type].name+' به Lv'+b.level+' رسید');}}
-  for(const barId in S.training){const q=S.training[barId][0];
-    if(q){q.left-=dt;if(q.left<=0){S.troops[q.tid]=(S.troops[q.tid]||0)+q.count;S.training[barId].shift();bump(S,'trained',q.count);
+  for(const barId in S.training){const q=S.training[barId]?.[0];
+    if(q){q.left=Math.max(0,(Number(q.left)||0)-dt);if(q.left<=0&&!ONLINE?.api){S.troops[q.tid]=(S.troops[q.tid]||0)+q.count;S.training[barId].shift();bump(S,'trained',q.count);
       addLog(S,'info','⚔ '+q.count+'× '+TROOPS[q.tid].name+' آماده شد');
       toast('✅ '+q.count+'× '+TROOPS[q.tid].name+' آماده شد');}}}
-  const hj=S.healing[0];
-  if(hj){hj.left-=dt;if(hj.left<=0){S.troops[hj.tid]=(S.troops[hj.tid]||0)+hj.count;bump(S,'healed',hj.count);S.healing.shift();
-    addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');if(ONLINE?.api)syncHospitalOnline();}}
-  for(const m of[...S.marches]){if(m.serverManaged){m.travelLeft=Math.max(0,(m.travelLeft||0)-dt);continue;}m.travelLeft-=dt;
+  if(!ONLINE?.api){
+    const hj=S.healing[0];
+    if(hj){hj.left-=dt;if(hj.left<=0){S.troops[hj.tid]=(S.troops[hj.tid]||0)+hj.count;bump(S,'healed',hj.count);S.healing.shift();
+      addLog(S,'info','🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');toast('🏥 '+fmt(hj.count)+'× '+TROOPS[hj.tid].name+' درمان شدند');}}
+  }
+  for(const m of[...S.marches]){if(m.serverManaged){m.travelLeft=Math.max(0,(m.travelLeft||0)-dt);continue;}if(ONLINE?.api)continue;m.travelLeft-=dt;
     if(m.travelLeft<=0){S.marches=S.marches.filter(x=>x!==m);
       if(m.returning){const kc=m.toCamp&&S.camps.find(k=>k.id===m.toCamp),dst=kc?kc.army:S.troops;for(const tid in m.army)dst[tid]=(dst[tid]||0)+m.army[tid];
         addLog(S,'info',kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');toast(kc?'⛺ لشکر به کمپ بازگشت':'🏳️ لشکر به خانه بازگشت');}

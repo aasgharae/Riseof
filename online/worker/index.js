@@ -1541,6 +1541,7 @@ export default {
         const world = url.searchParams.get("world") || "main";
         const sql = neon(env.DATABASE_URL);
         await sql.query("SELECT rise_settle_resources($1::uuid,$2::text)",[user.id,world]);
+        await sql.query("SELECT rise_settle_player_timers($1::uuid,$2::text)",[user.id,world]);
         const rows = await sql.query(
           "SELECT p.id::text AS player_id,p.display_name,p.state,wa.gold,w.slug AS world,w.season_number,w.season_started_at,w.season_ends_at " +
           "FROM players p JOIN worlds w ON w.id=p.world_id LEFT JOIN wallets wa ON wa.player_id=p.id " +
